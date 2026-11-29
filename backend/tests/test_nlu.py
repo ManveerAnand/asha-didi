@@ -540,3 +540,10 @@ def test_inflected_swelling_discomfort_and_fever(transcript, expected, household
 )
 def test_readback_and_save_confirmations(transcript, expected):
     assert classify(transcript) == expected
+
+
+def test_joined_and_misheard_save_commands_are_yes():
+    from app.nlu.intent import classify
+    for said in ["haan kardo darj", "हाँ करदो दर्ज", "हाँ, कर दूँ दर्ज?", "करदो", "haan kardo"]:
+        assert classify(said) == "yes", said
+    assert classify("haan kardo, lekin aath mahine") == "log_visit"

@@ -175,13 +175,17 @@ function recordAudio({ signal, setStop }: Capture): Promise<Blob> {
           audioContext.createMediaStreamSource(source).connect(analyser);
           void audioContext.resume().catch(() => {});
           const samples = new Float32Array(analyser.fftSize);
-          let lastSound = performance.now();
+          // Wait up to 7 s for her to start speaking; only then stop after 1.5 s of silence.
+          const started = performance.now();
+          let lastSound = started;
+          let heard = false;
           silence = setInterval(() => {
             if (audioContext?.state !== "running") return;
             analyser.getFloatTimeDomainData(samples);
             const rms = Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
-            if (rms > 0.016) lastSound = performance.now();
-            else if (performance.now() - lastSound >= 1500) stop();
+            const now = performance.now();
+            if (rms > 0.016) { lastSound = now; heard = true; }
+            else if (heard ? now - lastSound >= 1500 : now - started >= 7000) stop();
           }, 75);
         } catch { /* capture still stops on release or timeout */ }
       })

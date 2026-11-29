@@ -14,8 +14,11 @@ _ACK_SUPPORT = lex.normalized_set(
     "है हैं बा बाटे हउ हो गया गई गइल सब बात बिल्कुल बिलकुल एकदम यही ये यह वो लिखा लिखी लिखे"
 )
 _SAVE = lex.normalized_set("save sev darj darz record mark confirm jod सेव सेब दर्ज मार्क कन्फर्म जोड़")
-_IMPERATIVE = lex.normalized_set("kar karo kariye kijiye do dijiye please कर करो करें करिए कीजिए दो दीजिए")
-_SAVE_PHRASES = "mark it as done|mark as done|kar do|कर दो|jod do|जोड़ दो|likh lo|लिख लो"
+_IMPERATIVE = lex.normalized_set(
+    "kar karo kariye kijiye do dijiye please kardo kardijiye kardena doon dun "
+    "कर करो करें करिए कीजिए दो दीजिए करदो करदीजिए करदें दूँ दूं"
+)
+_SAVE_PHRASES = "mark it as done|mark as done|kar do|kardo|kar dijiye|कर दो|करदो|कर दीजिए|jod do|जोड़ दो|likh lo|लिख लो"
 _SAVE_SUPPORT = lex.normalized_set("mark it as done likh lo लिख लो")
 _STOP = lex.normalized_set("ruko rukko wait रुको रुकिए")
 _CANCEL = "cancel|cancel draft|cancel karo|draft hata do|visit hata do|mat jodo|कैंसल|रद्द करो|मसौदा हटा दो"
