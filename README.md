@@ -6,18 +6,52 @@
 
 Built for *India Runs on Voice* (Scaler × Wispr Flow), Healthcare track.
 
+| | |
+|---|---|
+| ▶ **Demo video** (3 min) | https://youtu.be/gLcjyfe-vo0 |
+| 🌐 **Live app** | https://asha-didi.onrender.com (free server: first open after idle takes ~50 s) |
+| 📄 **Pitch deck** | [docs/ASHA-Didi-pitch.pdf](docs/ASHA-Didi-pitch.pdf) |
+
+<p>
+  <img src="web/qa/today-390.png" width="19%" alt="Today: homes sorted by urgency">
+  <img src="web/qa/draft.png" width="19%" alt="Read-back before saving">
+  <img src="web/qa/result.png" width="19%" alt="Danger sign and claim">
+  <img src="web/qa/same-name-390.png" width="19%" alt="Choosing between households with the same name">
+  <img src="web/qa/anm-390.png" width="19%" alt="ANM review">
+</p>
+
 ## The problem
 
 Close to 10 lakh ASHAs (accredited social health activists) visit pregnant women, newborns and families every day. They are paid per task, not a salary, so their paper registers decide two things: whether a mother in danger gets referred in time, and whether the ASHA gets paid for work she already did. In one published survey, 72% of ASHAs said getting their incentive was difficult, and family planning incentives were the least claimed even though they pay the most ([PMC9242609](https://pmc.ncbi.nlm.nih.gov/articles/PMC9242609/)).
 
 ## What it does
 
-1. **Speak the visit at the doorstep**, in Hindi, Bhojpuri or Hinglish: *"Sunita, saat mahine, pairon mein sujan, sir dard bhi hai."*
-2. **Read-back**: *"Sunita Devi, saat (7) mahine pregnant, sujan aur sir dard. Sahi hai?"* She says *haan*, or corrects one detail by voice (*"nahi, aath mahine"*). Nothing is saved until she confirms.
-3. **Danger signs** are checked by a fixed rule table summarised from ASHA/HBNC training material. The app always says "danger sign, refer to PHC" and never diagnoses.
-4. **Every confirmed visit becomes a claim line.** Family planning referrals stay pending until the follow-up is done, so they are never forgotten.
-5. **"Mera hisaab"** speaks her month's earnings and what she can still claim. Her ANM approves or queries each line in the ANM view and gets a printable claim form.
-6. **Works with no signal**: a tap-icon danger checklist still raises alerts offline, and visits sync when she is back in range.
+She talks; Didi listens, asks back, and keeps the register.
+
+- **Speak the visit naturally**, in Hindi, Bhojpuri or Hinglish, with pauses and fillers: *"Haan to… Ramesh wali Sunita… aath mahina… pair bahut sooje hain, aur BP zyada tha."*
+- **Read-back before saving**: *"Sunita Devi, aath (8) mahine pregnant, sujan aur BP zyada. Sahi hai?"* Corrections work in plain speech (*"nahi nahi, saatvan chal raha hai"*) and change only what she corrected. A visit saves only after an explicit yes to a fresh read-back.
+- **Danger signs from a fixed rule table** (bleeding, high BP, swelling with headache, newborn fever, not feeding…), summarised from ASHA/HBNC training material. The app says "danger sign, refer to PHC" and never diagnoses.
+- **Every confirmed visit becomes a claim line**; family planning referrals stay pending until the follow-up, so they are never forgotten. *"Mera hisaab"* speaks the month's total.
+- **Same names, handled the way an ASHA thinks**: *"Kaun si Sunita? Ramesh ji wali, Suresh ji wali, ya Mahesh ji wali?"* — answered by husband's name, tola, landmark or life stage.
+- **Hands-free loop**: after Didi asks something the mic reopens by itself; tap the orb to interrupt her. *"Agla ghar?"* moves to the next house.
+- **Today sorted by urgency**, each card with its own reason (*"Kal (28 Nov) khoon aaya tha"*), and a household screen with history, open alerts and claims.
+- **No signal**: an icon checklist still fires danger alerts offline; visits sync later.
+- **ANM view**: danger visits pinned on top, referral status on each card, one tap approves routine claims, printable claim form.
+- **Guided tour** (Hinglish + English) on first visit, replay with **?**; **Samples** runs labelled example visits for people who don't speak Hindi.
+
+## AI listens. Rules decide.
+
+```
+voice → speech-to-text → understanding → validated fields → fixed danger rules → claim engine → voice reply
+        (Sarvam Saaras    (Gemini, then     (only known codes)  (never the model)   (exact maths)   (Sarvam Bulbul
+         or browser)       Sarvam LLM, then                                                           or browser)
+                           local Hinglish rules)
+```
+
+- The model only turns speech into fields and conversation. Safety and money are deterministic code with tests.
+- A turn never waits more than ~7 s on a model: Gemini → backup Gemini key → Sarvam LLM → local rules.
+- Yes / no / cancel, today's list and earnings are answered instantly in code, without a model call.
+- Audio with no detected speech is never uploaded, so silence can't become a false "haan".
 
 ## Run it
 
@@ -25,31 +59,28 @@ Close to 10 lakh ASHAs (accredited social health activists) visit pregnant women
 docker compose up --build
 ```
 
-Open http://localhost:3000 in Chrome. No `.env` and no API keys are needed:
+Open http://localhost:3000 in Chrome. **No `.env` and no API keys are needed**: the whole flow runs on browser speech and the local rule engine. Keys only make it better (copy `.env.example` to `.env`):
 
-| Step | Without keys (default) | With optional keys (`.env`, see `.env.example`) |
-|---|---|---|
-| Speech to text | Chrome's built-in Hindi recognition | Sarvam Saaras (better with Bhojpuri and code-mixing) |
-| Understanding the visit | Our own rule-based Hinglish/Devanagari extractor | Gemini free tier, only for sentences the rules cannot parse |
-| Speaking back | Best Hindi voice in the browser | Sarvam Bulbul natural Hindi voice |
-| Danger signs and money | Rule tables (never an AI model) | Same |
-
-Don't speak Hindi? Tap **Sample bolo** to run eight labelled sample visits through the same pipeline, or **Likhein** to type one.
+| Key | Adds |
+|---|---|
+| `GEMINI_API_KEY` (+ optional `GEMINI_API_KEY_2`) | Free-tier model that understands free, natural speech |
+| `SARVAM_API_KEY` | Better Hindi/Bhojpuri speech recognition and a natural Hindi voice; backup LLM |
 
 Views: ASHA app at `/`, ANM view at `/#/anm`, monthly claim form at `/api/claim-form`.
 
 ## How it is built
 
-- `backend/` FastAPI + SQLite. `app/nlu/` is the language layer (lexicons in both scripts, number words, fuzzy name matching against the household register, negation, intents). `app/danger.py` + `app/data/danger_rules.json` are the safety rules. `app/claims.py` is the incentive maths.
-- `web/` React + Vite PWA, mobile first. `src/voice/` handles speech in and out.
-- `CONTRACT.md` is the full spec the app was built against.
+- `backend/` FastAPI + SQLite. `app/brain/` is the conversation layer (`POST /api/converse`, provider failover, validated tools). `app/nlu/` is the keyless language layer (both scripts, number words and ordinals, fuzzy names, negation scope, intents). `app/danger.py` + `app/data/danger_rules.json` are the safety rules; `app/claims.py` is the incentive maths.
+- `web/` React + Vite PWA, mobile first. `src/voice/` handles capture (pause-tolerant, one mic stream for hands-free) and playback.
+- `brand/` identity, icons and guidelines. `CONTRACT.md` is the spec the app was built against.
 
-Tests: `cd backend && pip install -r requirements.txt && python -m pytest -q` (141 tests, including the seven scenarios in `CONTRACT.md`).
+**Tests**: `cd backend && pip install -r requirements.txt && python -m pytest -q` — 411 tests, including the contract scenarios and the exact Sarvam transcripts that failed during real-audio QA. Beyond unit tests, the app was exercised with a real-audio rig: synthesised Hindi/Bhojpuri clips with leading silence, mid-sentence pauses, fillers and background noise fed through Chrome's fake microphone into hands-free conversations.
 
 ## Honest labels
 
 - Incentive rates are **SAMPLE** values (ANC ₹100, HBNC ₹50, immunisation ₹50, FP referral ₹300). Real rates differ by state, which is why they live in one table.
-- The 20 households and their visits are invented demo data for a village in Gaya district.
-- Danger-sign rules are summarised from standard ASHA/HBNC training material and would need review by health officials before any real use.
+- The households and their visits are invented demo data for a village in Gaya district.
+- Danger-sign rules are summarised from standard ASHA/HBNC training material and need review by health officials before any real use.
+- Voices in the demo video are synthesised with Sarvam AI.
 
 Built by voice with Wispr Flow, Claude Code and Codex.
