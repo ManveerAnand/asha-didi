@@ -269,8 +269,9 @@ def test_voice_routes_without_key(voice_client):
         assert response.json() == {"error": "key not set"}
 
 
-def test_voice_routes_keyed_round_trip_without_network(voice_client, monkeypatch):
+def test_voice_routes_keyed_round_trip_without_network(voice_client, monkeypatch, tmp_path):
     monkeypatch.setenv("SARVAM_API_KEY", "test-key")
+    monkeypatch.setenv("TTS_CACHE_DIR", str(tmp_path))
     wav_header = b"RIFF\x00\x00\x00\x00WAVE"
     async_client = httpx.AsyncClient
 

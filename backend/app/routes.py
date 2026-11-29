@@ -501,6 +501,9 @@ def today():
     red_alerts = {}
     for alert in recent_alerts:
         red_alerts.setdefault(alert["household_id"], []).append(alert)
+    latest_by_household = {}
+    for (household_id, _), visit_date in last_visits.items():
+        latest_by_household[household_id] = max(visit_date, latest_by_household.get(household_id, ""))
     items = []
     for household_id, household in by_id.items():
         if household_id in red_alerts:
@@ -508,7 +511,10 @@ def today():
         else:
             due = due_reason(household, current_date, last_visits, pending_fp, household_id in vaccinated_ids)
         if due:
-            items.append(today_item(household, *due, household_id in done_ids))
+            done_today = household_id in done_ids
+            item = today_item(household, *due, done_today)
+            item["last_visit_date"] = day if done_today else latest_by_household.get(household_id)
+            items.append(item)
 
     items.sort(key=lambda item: (
         TRIAGE_RULES[item["urgency"]]["rank"],

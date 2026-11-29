@@ -1,16 +1,21 @@
+import asyncio
+import logging
 import os
 from typing import Annotated
+from weakref import WeakValueDictionary
 
 import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from . import sarvam
+from . import cache, sarvam
 
 
 router = APIRouter(prefix="/api")
 MAX_AUDIO_BYTES = 4 * 1024 * 1024
+tts_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+logger = logging.getLogger("uvicorn.error")
 
 
 class SpeechInput(BaseModel):
@@ -43,11 +48,32 @@ async def speech_to_text(key: Annotated[str, Depends(_api_key)], audio: Annotate
 
 
 @router.post("/tts")
-async def text_to_speech(key: Annotated[str, Depends(_api_key)], payload: SpeechInput):
-    if not payload.text.strip():
+async def text_to_speech(payload: SpeechInput):
+    text = cache.normalize_text(payload.text)
+    if not text:
         raise HTTPException(400, "empty text")
-    try:
-        audio = await sarvam.synthesize(key, payload.text, payload.lang)
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
-        raise HTTPException(502, "speech synthesis unavailable") from exc
-    return Response(audio, media_type="audio/wav")
+    key = cache.cache_key(text, payload.lang)
+    directory = cache.runtime_dir()
+    lock = tts_locks.get(key)
+    if lock is None:
+        lock = tts_locks[key] = asyncio.Lock()
+    async with lock:
+        found = cache.find_audio(key, directory)
+        if found:
+            audio, media_type, status = found
+        else:
+            api_key = _api_key()
+            logger.info("TTS cache miss; requesting Sarvam")
+            try:
+                wav = await sarvam.synthesize(api_key, text, payload.lang)
+            except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
+                raise HTTPException(502, "speech synthesis unavailable") from exc
+            audio, extension = await asyncio.to_thread(cache.runtime_format, wav)
+            media_type, status = cache.MEDIA_TYPES[extension], "miss"
+            try:
+                cache.store_runtime(directory, key, extension, audio)
+            except OSError:
+                logger.warning("TTS runtime cache write unavailable")
+    if status != "miss":
+        logger.info("TTS cache %s", status)
+    return Response(audio, media_type=media_type, headers={"X-TTS-Cache": status})

@@ -6,6 +6,7 @@ import {
 } from "./api";
 import { ConversationCards, type ConversationPanel } from "./conversation";
 import { Anm } from "./anm";
+import { DesktopHome, DesktopVoice } from "./desktop";
 import { HouseholdScreen } from "./household";
 import { offlineAlerts, readCache, visitQueue, writeCache } from "./offline";
 import { SAMPLE_UTTERANCES } from "./samples";
@@ -34,6 +35,8 @@ function householdIdFromHash() {
 }
 
 const retryMessage = "Abhi baat nahi ban paayi. Phir koshish kar sakti hain.";
+const desktopQuery = "(min-width: 1024px)";
+const tourSampleNames = ["Lalita Devi", "Neelam Devi", "Kavita Kumari", "Rekha Devi"];
 const voiceMessages: Record<string, string> = {
   "not-allowed": "Mic ki anumati nahi mili. Neeche se likh sakti hain.",
   unsupported: "Is phone mein mic se sunna uplabdh nahi hai. Neeche se likh sakti hain.",
@@ -67,6 +70,7 @@ function keepDraft(panels: ConversationPanel[]) {
 
 function App() {
   const [page, setPage] = useState(routeFromHash);
+  const [desktop, setDesktop] = useState(() => window.matchMedia(desktopQuery).matches);
   const [householdId, setHouseholdId] = useState(householdIdFromHash);
   const [householdAdded, setHouseholdAdded] = useState<number | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
@@ -100,11 +104,16 @@ function App() {
   const [phase, setPhase] = useState<VoicePhase | "opening">("idle");
   const [partial, setPartial] = useState("");
   const [spokenCaption, setSpokenCaption] = useState("");
+  const [lastHeard, setLastHeard] = useState("");
+  const [lastReply, setLastReply] = useState("");
   const [prompt, setPrompt] = useState("");
   const [voiceMessage, setVoiceMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [tourPending, setTourPending] = useState(() => !hasSeenTour());
+  const [tourStep, setTourStep] = useState(-1);
+  const [tourSample, setTourSample] = useState<Household | null>();
+  const [tourSaved, setTourSaved] = useState(false);
   const [failure, setFailure] = useState<{ text: string; retry: () => void } | null>(null);
   const listening = useRef<{ controller: AbortController; stopped: boolean }>();
   const voiceEpoch = useRef(0);
@@ -113,6 +122,23 @@ function App() {
   const todayScroll = useRef<number | null>(null);
   const actionLocked = useRef(false);
   const syncRunning = useRef(false);
+  const desktopInput = useRef<HTMLInputElement>(null);
+  const center = useRef<HTMLDivElement>(null);
+  const tourStage = useRef(-1);
+  const tourPrior = useRef<{ session: string | null; panels: ConversationPanel[] } | null>(null);
+  const tourUsed = useRef(new Set<number>());
+  const tourCue = useRef<(() => Promise<void>) | null>(null);
+
+  useEffect(() => {
+    const query = window.matchMedia(desktopQuery);
+    const update = () => setDesktop(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    center.current?.scrollTo(0, 0);
+  }, [page, householdId]);
 
   function stopVoice() {
     voiceEpoch.current += 1;
@@ -152,6 +178,8 @@ function App() {
 
   function goHome() {
     stopVoice();
+    setLastHeard("");
+    setLastReply("");
     setFailure(null);
     setPanels(keepDraft);
     setExpectReply(false);
@@ -167,12 +195,23 @@ function App() {
     if (!tourAvailable || listening.current || actionLocked.current) return;
     stopVoice();
     rememberTour();
+    moveTour(-1);
     setTourPending(false);
     setTourOpen(true);
   }
 
   function closeTour(finished: boolean) {
-    cancelSpeech();
+    stopVoice();
+    if (tourPrior.current) {
+      const prior = tourPrior.current;
+      tourPrior.current = null;
+      if (activePage.current === "draft" || activePage.current === "result") goHome();
+      sessionId.current = prior.session;
+      setPanels(prior.panels);
+      setExpectReply(false);
+      setPrompt("");
+    }
+    moveTour(-1);
     setTourOpen(false);
     if (finished) requestAnimationFrame(() => {
       const orb = document.querySelector<HTMLButtonElement>('[data-tour="orb"]');
@@ -190,6 +229,60 @@ function App() {
   useEffect(() => {
     if (tourPending && tourAvailable) openTour();
   }, [tourPending, tourAvailable]);
+
+  function moveTour(step: number) {
+    tourStage.current = step;
+    if (step === 2) setTourSample(undefined);
+    setTourStep(step);
+  }
+
+  function guideTo(step: number) {
+    if (actionLocked.current) return false;
+    if (tourStage.current === -1 && step === 0) {
+      tourPrior.current = { session: sessionId.current, panels: keepDraft(panels) };
+      sessionId.current = null;
+      tourUsed.current.clear();
+      setTourSaved(false);
+      setPanels([]);
+    }
+    if (step !== 3 && step < 6) {
+      goHome();
+      setPanels([]);
+    }
+    moveTour(step);
+    return true;
+  }
+
+  useEffect(() => {
+    if (!tourOpen || tourStep !== 2) return;
+    setTourSample(undefined);
+    if (!online) { setTourSample(null); return; }
+    if (!today?.date || !households.length) return;
+    const day = today.date;
+    let active = true;
+    async function chooseSample() {
+      for (const name of tourSampleNames) {
+        const household = households.find((item) => item.name === name && item.category === "pregnant" && item.pregnancy_month);
+        if (!household || tourUsed.current.has(household.id)) continue;
+        try {
+          const detail = await api.household(household.id);
+          if (!active) return;
+          if (!detail.open_alerts?.length && !detail.recent_visits.some((visit) => visit.visit_date === day)) {
+            setTourSample(household);
+            return;
+          }
+        } catch { /* Try the next seeded household. */ }
+      }
+      if (active) setTourSample(null);
+    }
+    void chooseSample();
+    return () => { active = false; };
+  }, [tourOpen, tourStep, online, today?.date, households]);
+
+  function runTourSample() {
+    if (tourStage.current !== 2 || !tourSample) return;
+    submit(`${tourSample.name}, ${tourSample.pregnancy_month} mahine, BP check kiya`, undefined, true, true);
+  }
 
   async function run(action: () => Promise<void>, text = retryMessage) {
     if (actionLocked.current) return;
@@ -290,7 +383,8 @@ function App() {
     const disconnect = () => { setOnline(false); stopVoice(); };
     const navigate = () => {
       stopVoice();
-      setTourOpen(false);
+      setLastHeard("");
+      setLastReply("");
       setFailure(null);
       setSheet(null);
       setPanels(keepDraft);
@@ -299,6 +393,12 @@ function App() {
       setHouseholdAdded(null);
       const previous = activePage.current;
       const next = routeFromHash();
+      const stage = tourStage.current;
+      if (stage >= 0 && !(stage === 1 && (next === "household" || next === "home"))
+        && !(stage === 4 && (next === "hisaab" || next === "home")) && !(stage === 5 && next === "anm")) {
+        closeTour(false);
+      }
+      if (stage === 1 && previous === "household" && next === "home") moveTour(2);
       if (previous === "home" && next === "household") todayScroll.current = window.scrollY;
       activePage.current = next;
       setPage(next);
@@ -329,13 +429,13 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (page !== "home" || !today?.items.some((item) => item.household_id === confirmedHousehold && item.done_today)) return;
+    if ((!desktop && page !== "home") || !today?.items.some((item) => item.household_id === confirmedHousehold && item.done_today)) return;
     const timer = window.setTimeout(() => setConfirmedHousehold(null), 650);
     return () => window.clearTimeout(timer);
-  }, [confirmedHousehold, page, today]);
+  }, [confirmedHousehold, desktop, page, today]);
 
   async function capture(auto: boolean) {
-    if (tourOpen) return;
+    if (tourOpen && tourStage.current !== 2 && tourStage.current !== 3) return;
     const epoch = stopVoice();
     const controller = new AbortController();
     const activeListen = { controller, stopped: false };
@@ -352,7 +452,14 @@ function App() {
             onPartial: (text) => { if (!controller.signal.aborted) setPartial(text); },
           });
           if (epoch === voiceEpoch.current && transcript.trim()) {
-            submit(transcript.trim());
+            if (tourStage.current === 2) {
+              const name = tourSample?.aliases.find((alias) => /^[a-z]+$/i.test(alias)) ?? tourSample?.name.split(" ")[0];
+              if (name && (transcript.toLowerCase().includes(name.toLowerCase()) || transcript.includes(tourSample!.name_hi.split(" ")[0]))) runTourSample();
+              else setVoiceMessage("Dikhaya hua naam boliye ya sample chalaiye.");
+            } else if (tourStage.current === 3) {
+              if (/^(haan|han|yes|हाँ|हां|सही है|sahi hai)(?:\s+(?:didi|दीदी))?[.!।]*$/iu.test(transcript.trim())) submit("haan darj karo");
+              else setVoiceMessage("Haan boliye ya darj karne ka button dabaiye.");
+            } else submit(transcript.trim());
             return;
           }
         } catch (error) {
@@ -375,8 +482,9 @@ function App() {
     }
   }
 
-  async function say(reply: SpokenText, expectReply: boolean, epoch: number, readToday: boolean) {
+  async function say(reply: SpokenText, expectReply: boolean, epoch: number, readToday: boolean, practiceCue = false) {
     setSpokenCaption(reply.text);
+    setLastReply(reply.text);
     setPhase("speaking");
     setHighlighted(readToday);
     await speak(reply.speech);
@@ -384,6 +492,8 @@ function App() {
     setSpokenCaption("");
     setPhase("idle");
     setHighlighted(false);
+    if (practiceCue) await tourCue.current?.();
+    if (epoch !== voiceEpoch.current) return;
     if (expectReply && navigator.onLine) void capture(true);
   }
 
@@ -450,14 +560,18 @@ function App() {
     if (actionLocked.current) return;
     const screen = activePage.current === "anm" ? "home" : activePage.current;
     const draft = pendingDraft(panels);
+    const stage = tourStage.current;
+    const guided = stage === 2 || stage === 3;
     const target = draft?.fields.beneficiary_id;
     const saving = target != null && /^(haan|han|yes|हाँ|हां|sahi hai|save kar|darj kar|nayi visit darj karein)/i.test(transcript.trim());
     void run(async () => {
       const epoch = stopVoice();
+      setLastHeard(transcript);
+      setLastReply("");
       const previous = saving ? await api.household(target) : null;
       let response: ConversationReply;
       try {
-        response = await api.converse(startHousehold ? null : sessionId.current, transcript, screen, selectedHousehold);
+        response = await api.converse(startHousehold ? null : sessionId.current, transcript, screen, selectedHousehold, guided || undefined);
       } catch (error) {
         if (!previous || target == null || !(error instanceof ApiError) || (error.status !== 0 && error.status < 500)) throw error;
         const check = async () => {
@@ -479,6 +593,25 @@ function App() {
       if (epoch !== voiceEpoch.current) return;
       const openedDraft = response.actions.find((action) => action.type === "show_draft");
       const beneficiary = openedDraft?.draft.fields.beneficiary_id;
+      const confirmed = response.actions.find((action) => action.type === "confirmed");
+      if (stage === 2) {
+        const fields = openedDraft?.draft.fields;
+        if (!fields || beneficiary !== tourSample?.id || fields.visit_type !== "ANC" || fields.symptoms.length
+          || !fields.services_given.includes("bp_check") || openedDraft.draft.missing.length) {
+          throw new Error("The practice draft did not match the prepared sample");
+        }
+        moveTour(3);
+      } else if (stage === 3 && response.actions.some((action) => action.type === "duplicate")) {
+        if (target != null) tourUsed.current.add(target);
+        setPanels([]);
+        goHome();
+        moveTour(2);
+        setVoiceMessage("Is ghar ki visit darj hai. Doosra sample taiyaar kar rahe hain.");
+        return;
+      } else if (stage === 3 && confirmed) {
+        setTourSaved(confirmed.result.claim_lines.length > 0);
+        moveTour(4);
+      }
       if (selectedHousehold !== undefined && beneficiary != null && beneficiary !== selectedHousehold) {
         throw new Error("Unexpected household in draft");
       }
@@ -486,10 +619,11 @@ function App() {
       if (epoch !== voiceEpoch.current) return;
       setBrain(response.brain);
       setSheet(null);
-      setExpectReply(response.expect_reply);
-      setPrompt(nextPrompt(response));
+      const expect = response.expect_reply && !(stage === 3 && confirmed);
+      setExpectReply(expect);
+      setPrompt(expect ? nextPrompt(response) : "");
       const readToday = applyReply(response);
-      void say(response.reply, response.expect_reply || (selectedHousehold !== undefined && beneficiary === selectedHousehold), epoch, readToday);
+      void say(response.reply, expect || (selectedHousehold !== undefined && beneficiary === selectedHousehold), epoch, readToday, stage === 2);
     }, isSample ? "Sample abhi nahi chal paaya. Dobara chalayein." : undefined);
   }
 
@@ -528,8 +662,33 @@ function App() {
     }, "Visit phone mein save nahi hui. Phir koshish karein.");
   }
 
+  useEffect(() => {
+    if (!desktop || page === "anm" || sheet || (tourOpen && tourStep !== 2 && tourStep !== 3)) return;
+    const keyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
+      if (event.key === "Escape" && (listening.current || phase !== "idle")) {
+        if (tourOpen) return;
+        event.preventDefault();
+        stopVoice();
+      }
+      if (event.code !== "Space" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, [role='textbox']"))) return;
+      event.preventDefault();
+      if (!event.repeat && !actionLocked.current && phase !== "transcribing" && (!tourOpen || phase !== "speaking")) tapMic();
+    };
+    window.addEventListener("keydown", keyDown);
+    return () => window.removeEventListener("keydown", keyDown);
+  });
+
   const failureNotice = failure && <Notice onRetry={failure.retry}>{failure.text}</Notice>;
-  const openType = () => openSheet("typing");
+  const openType = () => {
+    if (!desktop) openSheet("typing");
+    else {
+      stopVoice();
+      desktopInput.current?.focus();
+    }
+  };
   const quickReply = expectReply && online && !panels.some((panel) => panel.type === "show_draft" || panel.type === "disambiguate" || panel.type === "duplicate");
   const quickActions = quickReply && <div className="card stack quick-reply">
     {prompt && <p>{prompt}</p>}
@@ -541,32 +700,25 @@ function App() {
   const openingMic = phase === "opening";
   const viewingInfo = page === "home" || page === "hisaab" || page === "household";
   const suspendedDraft = viewingInfo ? pendingDraft(panels) : undefined;
-  const voice = page === "anm" ? null : online ? <VoiceDock phase={openingMic ? "idle" : phase} waiting={!openingMic && busy}
+  const voice = page === "anm" || desktop ? null : online ? <VoiceDock phase={openingMic ? "idle" : phase} waiting={!openingMic && busy}
     partial={partial} spoken={spokenCaption} prompt={prompt} message={openingMic ? "Mic khul raha hai…" : voiceMessage}
     offline={false} failure={!openingMic && !sheet ? failure : null}
     onMic={tapMic} onSamples={() => openSheet("samples")} onType={openType} /> : <aside className="voice-dock offline-dock">
     <button className="button button--gold" onClick={() => openSheet("offline")}><Icon name="paper" /> Bina internet visit darj karein</button>
     {queueCount > 0 && <p role="status">Phone mein save · bhejna baaki ({queueCount})</p>}
   </aside>;
-  return <div className={`app${page === "anm" ? " app--anm" : " app--has-dock"}${page === "home" ? " app--today" : ""}`}>
-    <Header anm={page === "anm"} onTour={openTour} tourAvailable={tourAvailable} onHome={(event) => {
-      if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-        event.preventDefault();
-        goHome();
-      }
-    }} />
-    {suspendedDraft && <button className="draft-resume" onClick={() => {
+  const resumeVisit = suspendedDraft && <button className="draft-resume" onClick={() => {
       setScreen("draft");
       window.scrollTo(0, 0);
     }}>
       <span>Visit jaari hai: <strong>{suspendedDraft.fields.beneficiary_name || "Naam baaki"}</strong></span>
       <span className="draft-resume-action">· Wapas jaayein <Icon name="arrow" size={17} /></span>
-    </button>}
-    {!online && page !== "anm" && <p className="offline-status" role="status"><Icon name="offline" size={19} /> Internet band hai</p>}
+    </button>;
+  const offlineStatus = !online && page !== "anm" && <p className="offline-status" role="status"><Icon name="offline" size={19} /> Internet band hai</p>;
+  const surface = <>
     {(page === "draft" || page === "result") && <ConversationCards panels={panels} expectReply={expectReply}
       reviewing={phase === "speaking"} prompt={prompt} busy={busy || !online}
       onTurn={submit} onType={openType} onDone={goHome} />}
-    {page === "anm" && <Anm households={households} />}
     {page === "household" && householdId !== null && <HouseholdScreen key={householdId} id={householdId}
       added={householdAdded === householdId}
       offline={!online} busy={busy} onStart={(household) =>
@@ -575,15 +727,54 @@ function App() {
       data={hisaab} failed={hisaabFailed} onRetry={() => void loadHisaab()} onSpeak={() => submit("Mera hisaab")}
       busy={busy || !online}
     />}
-    {page === "home" && <Home today={today} updatedAt={todayUpdatedAt} earned={earned} highlighted={highlighted} offline={!online} actions={quickActions} voice={voice}
+  </>;
+  const home = <Home today={today} updatedAt={todayUpdatedAt} earned={earned} highlighted={highlighted} offline={!online} actions={desktop ? undefined : quickActions} voice={voice} sidebar={desktop}
       failed={homeFailed} onRetry={() => void loadToday()} onSpeak={() => submit("Aaj kahan jaana hai?")}
-      onHisaab={() => submit("Mera hisaab")} busy={busy} confirmedHousehold={confirmedHousehold} />}
-    {page !== "home" && quickActions}
-    {page !== "anm" && online && queueCount > 0 && <Notice onRetry={syncFailed ? () => void syncQueue() : undefined}>
+      onHisaab={() => submit("Mera hisaab")} busy={busy} confirmedHousehold={confirmedHousehold} />;
+  const queueNotice = page !== "anm" && online && queueCount > 0 && <Notice onRetry={syncFailed ? () => void syncQueue() : undefined}>
       <Icon name="offline" /> Phone mein save hai · {queueCount} {queueCount === 1 ? "visit" : "visits"}
       {queueConflict && <><br />Ek visit pehle se judi hai. Uski offline copy phone mein hai.</>}
-    </Notice>}
-    {page !== "home" && voice}
+    </Notice>;
+  const heard = partial || lastHeard;
+  const desktopScreen = desktop && page !== "anm";
+  const practiceName = tourSample?.aliases.find((alias) => /^[a-z]+$/i.test(alias)) ?? tourSample?.name.split(" ")[0];
+  const guideTryBox = desktop && tourStep === 2 && !!practiceName && !!voiceMessage && phase === "idle";
+  return <div className={`app${page === "anm" ? " app--anm" : desktop ? " app--workspace" : " app--has-dock"}${!desktop && page === "home" ? " app--today" : ""}`}>
+    <Header anm={page === "anm"} desktop={desktop} onTour={openTour} tourAvailable={tourAvailable} onHome={(event) => {
+      if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+        event.preventDefault();
+        if (tourOpen && page === "anm") closeTour(false);
+        goHome();
+      }
+    }} />
+    {desktopScreen && <div className="desktop-workspace">
+      <aside className="desktop-sidebar" aria-label="Aaj ki visits aur kamai" data-tour="sidebar">{home}</aside>
+      <div className="desktop-center" ref={center}>
+        {resumeVisit}
+        {offlineStatus}
+        {heard && <div className="desktop-context"><Icon name="mic" size={20} /><div><strong>Aapne kaha</strong><p>{heard}</p></div></div>}
+        {page === "home" && <DesktopHome today={today} offline={!online} busy={busy}
+          onStart={(item) => submit(item.name, item.household_id, true)} />}
+        {surface}
+        {quickActions}
+        {lastReply && <div className="desktop-context desktop-context--reply"><Icon name="speaker" size={21} /><div><strong>Didi ka jawab</strong><p>{lastReply}</p></div></div>}
+        {queueNotice}
+      </div>
+      <DesktopVoice phase={phase} busy={busy} online={online}
+        caption={voiceMessage || (phase === "listening" ? partial : spokenCaption || prompt)} failure={!sheet ? failure : null}
+        inputRef={desktopInput} onMic={tapMic} onTurn={submit} onSample={(text) => submit(text, undefined, false, true)}
+        practiceName={guideTryBox ? practiceName : undefined} onPractice={runTourSample} />
+    </div>}
+    {page === "anm" && <Anm households={households} />}
+    {!desktop && <>
+      {resumeVisit}
+      {offlineStatus}
+      {surface}
+      {page === "home" && home}
+      {page !== "home" && quickActions}
+      {queueNotice}
+      {page !== "home" && voice}
+    </>}
     {sheet && <Sheet title={sheetTitles[sheet]} subtitle={sheet === "offline" ? checklistName : undefined} short={sheet !== "offline"} onClose={closeSheet} locked={busy}>
       {sheet !== "samples" && failureNotice}
       {sheet === "samples" && <div className="stack samples">
@@ -605,7 +796,10 @@ function App() {
       {sheet === "offline" && <OfflineChecklist households={households} cachedAt={householdsCachedAt} rules={rules} onSave={saveOffline} busy={busy} onHouseholdChange={setChecklistName}
         onRetry={() => void cacheChecklist()} />}
     </Sheet>}
-    {tourOpen && <GuidedTour onStart={goHome} onClose={closeTour} todayReady={Boolean(today)} />}
+    {tourOpen && <GuidedTour index={tourStep} onMove={guideTo} onClose={closeTour} todayReady={Boolean(today)}
+      desktop={desktop} page={page} practiceName={practiceName} tryBox={guideTryBox} practiceCue={tourCue}
+      sampleMissing={tourSample === null} onSample={runTourSample} saved={tourSaved} phase={phase}
+      message={failure?.text || voiceMessage} busy={busy} />}
   </div>;
 }
 

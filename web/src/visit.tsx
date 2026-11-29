@@ -130,7 +130,7 @@ export function Result({ result, onDone, showDone = true }: { result: ConfirmRes
         {referralError && <p className="referral-status" role="status">Referral darj nahi hui. Dobara koshish karein.</p>}
       </>
     } />}
-    <article className="result-card card">
+    <article className="result-card card" data-tour="claim">
       <div className="tile-icon tile-icon--ok"><Icon name="check" size={30} /></div>
       <h3>{earned.length ? "Claim jud gaya" : pending.length ? "Follow-up baaki" : "Visit jud gayi"}</h3>
       {total > 0 && <strong className="result-amount">{money(total)}</strong>}

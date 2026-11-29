@@ -467,11 +467,13 @@ export function stopListening(): void {
   listening?.stop();
 }
 
-async function playAudio(audioData: Blob, signal: AbortSignal): Promise<boolean> {
+async function playAudio(audioData: Blob | HTMLAudioElement, signal: AbortSignal): Promise<boolean> {
   if (signal.aborted) return false;
-  const url = URL.createObjectURL(audioData);
+  const url = audioData instanceof Blob ? URL.createObjectURL(audioData) : undefined;
   try {
-    const player = new Audio(url);
+    const player = audioData instanceof Blob ? new Audio(url) : audioData;
+    if (player.error) return false;
+    if (player.currentTime > 0) player.currentTime = 0;
     return await new Promise<boolean>((resolve) => {
       let finished = false;
       let started = false;
@@ -512,7 +514,7 @@ async function playAudio(audioData: Blob, signal: AbortSignal): Promise<boolean>
   } catch {
     return false;
   } finally {
-    URL.revokeObjectURL(url);
+    if (url) URL.revokeObjectURL(url);
   }
 }
 
@@ -593,7 +595,7 @@ function speechText(text: string): string {
     })[abbr.toUpperCase()] ?? abbr);
 }
 
-export async function speak(speech: string): Promise<void> {
+export async function speak(speech: string, localAudio?: HTMLAudioElement): Promise<void> {
   if (!speech.trim()) return;
   cancelSpeech();
   listening?.abort();
@@ -602,8 +604,17 @@ export async function speak(speech: string): Promise<void> {
   const { signal } = controller;
   speaking = controller;
   const text = speechText(speech);
-  const hardCap = setTimeout(() => controller.abort(), Math.max(6000, 90 * text.length));
+  const lineCap = Math.max(6000, 90 * text.length);
+  async function browserFallback() {
+    const hardCap = setTimeout(() => controller.abort(), lineCap);
+    try { await browserSpeak(text, signal); }
+    finally { clearTimeout(hardCap); }
+  }
   try {
+    if (localAudio) {
+      if (!await playAudio(localAudio, signal)) await browserFallback();
+      return;
+    }
     const cached = audioCache.get(text);
     let audio = cached;
     if (!audio && await sarvamAvailable() && !signal.aborted) {
@@ -612,7 +623,7 @@ export async function speak(speech: string): Promise<void> {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text, lang: "hi-IN" }),
-          signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(Math.min(15_000, lineCap))]),
         });
         if (response.ok) audio = await response.blob();
       } catch { /* use browser synthesis */ }
@@ -627,10 +638,9 @@ export async function speak(speech: string): Promise<void> {
       }
       if (cached && !signal.aborted) audioCache.delete(text);
     }
-    await browserSpeak(text, signal);
+    await browserFallback();
   } catch { /* speech is optional */ }
   finally {
-    clearTimeout(hardCap);
     if (speaking === controller) {
       speaking = undefined;
       idleMicrophone();

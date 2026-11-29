@@ -70,7 +70,7 @@ export function TodayTriage({ today, offline, failed, busy, highlighted, confirm
   const todo = items.filter((item) => !item.done_today || urgencyOf(item) === "danger");
   const progress = today?.progress ?? { done: items.filter((item) => item.done_today).length, total: items.length };
   const justDone = done.some((item) => item.household_id === confirmedHousehold);
-  return <section className={`today-list${highlighted ? " today-list--speaking" : ""}`} aria-labelledby="today-title">
+  return <section className={`today-list${highlighted ? " today-list--speaking" : ""}`} aria-labelledby="today-title" data-tour="today-list">
     <div className="section-heading" data-tour="today">
       <div>
         <h2 id="today-title">Aaj ki visits</h2>

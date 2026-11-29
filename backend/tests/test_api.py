@@ -400,6 +400,7 @@ def test_triage_uses_scheduled_dates_and_keeps_completed_vaccine_visible(client)
     overdue = [item for item in before["items"] if item["urgency"] == "overdue"]
     assert [item["household_id"] for item in overdue][:2] == [6, 3]
     assert overdue[0]["due_by"] == (today - timedelta(days=5)).isoformat()
+    assert overdue[0]["last_visit_date"] == (today - timedelta(days=35)).isoformat()
     assert "5 din" in overdue[0]["why_text"] and "पाँच दिन" in overdue[0]["why_speech"]
     assert overdue[1]["due_by"] == (today - timedelta(days=1)).isoformat()
 
@@ -411,6 +412,7 @@ def test_triage_uses_scheduled_dates_and_keeps_completed_vaccine_visible(client)
     after = client.get("/api/today").json()
     anjali = next(item for item in after["items"] if item["household_id"] == 5)
     assert anjali["done_today"] and anjali["urgency"] == "today"
+    assert anjali["last_visit_date"] == today.isoformat()
     assert after["progress"] == {
         "done": before["progress"]["done"] + 1, "total": before["progress"]["total"],
     }

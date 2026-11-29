@@ -34,7 +34,7 @@ export function HouseholdScreen({ id, added, offline, busy, onStart }: {
   ].filter(Boolean).join(" · ");
 
   return <main className="stack household-screen">
-    <a className="household-back" href="#/"><Icon name="back" size={20} /> Aaj ki visits</a>
+    <a className="household-back" href="#/" data-tour="household-back"><Icon name="back" size={20} /> Aaj ki visits</a>
     {failure && <Notice onRetry={() => setAttempt((value) => value + 1)}>{failure}</Notice>}
     {!detail && !failure && <p role="status">Ghar ki jankari aa rahi hai…</p>}
     {detail && household && <>

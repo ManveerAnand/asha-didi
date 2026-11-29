@@ -4,8 +4,8 @@ import { TodayTriage } from "./today";
 import { claimVisitType, Icon, money, Notice, SampleRate, shortDate, Status, visitTypeInfo } from "./ui";
 import { VoiceOrb, type VoicePhase } from "./voice-orb";
 
-export function Header({ anm, onHome, onTour, tourAvailable }: {
-  anm: boolean; onHome: MouseEventHandler<HTMLAnchorElement>; onTour: () => void; tourAvailable: boolean;
+export function Header({ anm, desktop, onHome, onTour, tourAvailable }: {
+  anm: boolean; desktop: boolean; onHome: MouseEventHandler<HTMLAnchorElement>; onTour: () => void; tourAvailable: boolean;
 }) {
   return <header className="app-header">
     <a className="brand" href="#/" onClick={onHome}>
@@ -14,25 +14,30 @@ export function Header({ anm, onHome, onTour, tourAvailable }: {
     </a>
     <div className="header-actions">
       <button className="tour-help" type="button" aria-label="ASHA Didi ka tour" disabled={!tourAvailable} onClick={onTour}>?</button>
-      <a className="role-switch" href={anm ? "#/" : "#/anm"} data-tour="anm">{anm ? "ASHA view" : "ANM view"}<Icon name="arrow" size={18} /></a>
+      {desktop ? <nav className="desktop-role-switch" aria-label="View">
+        <a href="#/" onClick={onHome} data-tour="asha" aria-current={anm ? undefined : "page"}>ASHA view</a>
+        <span aria-hidden="true">⇄</span>
+        <a href="#/anm" data-tour="anm" aria-current={anm ? "page" : undefined}>ANM view</a>
+      </nav> : <a className="role-switch" href={anm ? "#/" : "#/anm"} data-tour={anm ? "asha" : "anm"}>{anm ? "ASHA view" : "ANM view"}<Icon name="arrow" size={18} /></a>}
     </div>
   </header>;
 }
 
-export function Home({ today, updatedAt, earned, highlighted, offline, failed, onRetry, onSpeak, onHisaab, busy, confirmedHousehold, actions, voice }: {
+export function Home({ today, updatedAt, earned, highlighted, offline, failed, onRetry, onSpeak, onHisaab, busy, confirmedHousehold, actions, voice, sidebar }: {
   today: Today | null; earned: number | null; highlighted: boolean;
   offline: boolean; failed: boolean; onRetry: () => void; onSpeak: () => void; onHisaab: () => void; busy: boolean;
-  confirmedHousehold: number | null; updatedAt: string | null; actions?: ReactNode; voice: ReactNode;
+  confirmedHousehold: number | null; updatedAt: string | null; actions?: ReactNode; voice?: ReactNode; sidebar?: boolean;
 }) {
   const hour = new Date().getHours();
   const salutation = hour < 11 ? "Suprabhat" : hour < 17 ? "Namaste" : "Shubh sandhya";
-  return <main className="home">
+  const Container = sidebar ? "div" : "main";
+  return <Container className="home">
     <div className="home-side">
     <section className="greeting">
       <h1>{salutation}, Meena didi</h1>
       <p className="greeting-date">{today ? `${shortDate(today.date)} · ` : ""}Bakraur, Bihar</p>
       <a className="earned-chip" data-tour="earnings" href="#/hisaab" onClick={(event) => {
-        if (offline || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (sidebar || offline || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         if (!busy) onHisaab();
       }}>
@@ -56,7 +61,7 @@ export function Home({ today, updatedAt, earned, highlighted, offline, failed, o
     <TodayTriage today={today} offline={offline} failed={failed} busy={busy} highlighted={highlighted}
       confirmedHousehold={confirmedHousehold} onSpeak={onSpeak} />
     </div>
-  </main>;
+  </Container>;
 }
 
 export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, offline, failure, onMic, onSamples, onType }: {
@@ -130,7 +135,7 @@ export function Hisaab({ data, failed, onRetry, onSpeak, busy }: {
       <button className="icon-button" onClick={onSpeak} aria-label="Hisaab sunein" disabled={busy}><Icon name="speaker" /></button>
     </div>
     {failed && <Notice onRetry={onRetry}>Naya hisaab abhi nahi aa raha.</Notice>}
-    <section className="hisaab-hero">
+    <section className="hisaab-hero" data-tour="hisaab">
       <p>{month} · Is mahine ke claims</p>
       <h2>{money(data.earned)}</h2>
       <SampleRate />

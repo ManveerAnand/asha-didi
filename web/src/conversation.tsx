@@ -52,7 +52,7 @@ export function ConversationCards({ panels, expectReply, busy, reviewing, prompt
             {!picking && <>
               {panel.draft.missing.length > 0 && <p role="status">{panel.draft.question?.text || prompt || "Baaki jankari boliye."}</p>}
               <div className="answer-actions">
-                <button className="button button--gold" disabled={busy || reviewing || !!panel.draft.missing.length || !!panel.draft.candidates.length}
+                <button className="button button--gold" data-tour="confirm" disabled={busy || reviewing || !!panel.draft.missing.length || !!panel.draft.candidates.length}
                   onClick={() => onTurn("haan darj karo")}><Icon name="check" /> Haan, darj karein</button>
                 <button className="button button--outline" disabled={busy} onClick={onType}><Icon name="edit" /> Badlein</button>
               </div>

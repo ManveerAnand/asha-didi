@@ -55,6 +55,7 @@ export interface TodayItem {
   due_by?: string;
   rupees_at_stake?: number;
   done_today?: boolean;
+  last_visit_date?: string | null;
 }
 
 export interface Today extends SpokenText {
@@ -229,8 +230,8 @@ export const api = {
   households: () => request<Household[]>("/households"),
   household: (id: number) => request<HouseholdDetail>(`/households/${id}`),
   today: () => request<Today>("/today"),
-  converse: (session_id: string | null, transcript: string, screen: ConversationScreen, household_id?: number) =>
-    request<ConversationReply>("/converse", { session_id, transcript, screen, household_id }),
+  converse: (session_id: string | null, transcript: string, screen: ConversationScreen, household_id?: number, guided?: boolean) =>
+    request<ConversationReply>("/converse", { session_id, transcript, screen, household_id, guided }),
   referral: (visitId: number) => request<Visit>(`/visits/${visitId}/referral`, {}),
   sync: (visit: QueuedVisit) => request<ConfirmResult>("/visits/sync", visit),
   rules: () => request<RuleData>("/rules"),
