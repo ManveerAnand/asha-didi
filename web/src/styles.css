@@ -270,6 +270,27 @@ svg { flex: none; vertical-align: middle; }
 
 .stack { display: grid; gap: 13px; }
 .conversation-cards { margin-bottom: 13px; }
+.draft-resume {
+  position: sticky;
+  z-index: 2;
+  top: env(safe-area-inset-top);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 56px;
+  margin-bottom: 12px;
+  padding: 7px 12px;
+  border: 1px solid #ad6904;
+  border-radius: 13px;
+  background: var(--gold-soft);
+  font-size: 16px;
+  text-align: left;
+}
+.draft-resume > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.draft-resume:focus-visible { outline-color: var(--ink); }
+.draft-resume-action { flex: none; white-space: nowrap; font-weight: 700; }
 .quick-reply { margin-block: 13px; padding: 13px; }
 .cancel-turn { justify-self: center; }
 .household-profile, .household-history { padding: 14px; }

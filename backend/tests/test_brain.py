@@ -774,8 +774,7 @@ def test_qa_entry_pakki_affirmatives(client, text):
     "नहीं, अभी दर्ज मत करो। ये visit रद्द कर दो।",
     "नहीं, अभी दर्ज मत करो। यह विजिट रद्द कर दो",
     "nahi, draft hata do",
-    "nahi mat likho",
-    "mat karo darj",
+    "nahi, ise hata do",
 ])
 def test_qa_explicit_cancellation_returns_next_house(client, text):
     draft = turn(client, "नीलम देवी 5 महीने की गर्भवती है, iron की गोली दी।")
@@ -786,7 +785,19 @@ def test_qa_explicit_cancellation_returns_next_house(client, text):
     assert client.get("/api/hisaab").json()["earned"] == 3350
 
 
-@pytest.mark.parametrize("text", ["ना दीदी, अभी मत लिखें।", "ना दीदी, अभी मत लिखीं", "nahi abhi mat likho"])
+@pytest.mark.parametrize("text", [
+    "ना दीदी, अभी मत लिखें।",
+    "ना दीदी, अभी मत लिखीं",
+    "nahi abhi mat likho",
+    "nahi mat likho",
+    "mat karo darj",
+    "ना दीदी, अब भी मत लिखें",
+    "अब भी लिखो मत।",
+    "दर्ज अभी नहीं करना।",
+    "didi, ab bhi save mat karo?",
+    "na didi jod do",
+    "अभी जोड़ना नहीं।",
+])
 def test_qa_temporary_denial_preserves_draft(client, text):
     first = turn(client, "ललिता देवी 4 महीने से गर्भवती है, BP check किया?")
     draft = action(first, "show_draft")["draft"]
@@ -797,6 +808,12 @@ def test_qa_temporary_denial_preserves_draft(client, text):
     corrected = turn(client, "पाँच महीने", denied, "draft")
     assert action(corrected, "show_draft")["draft"]["draft_id"] == draft["draft_id"]
     assert client.get("/api/hisaab").json()["earned"] == 3350
+
+
+def test_negation_in_another_clause_does_not_deny_writing(client):
+    draft = turn(client, "ललिता देवी 4 महीने से गर्भवती है, BP check किया?")
+    correction = turn(client, "सूजन नहीं। पाँच महीने दर्ज करो।", draft, "draft")
+    assert action(correction, "show_draft")["draft"]["fields"]["pregnancy_month"] == 5
 
 
 @pytest.mark.parametrize(("narration", "denial"), [

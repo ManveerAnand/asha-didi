@@ -56,6 +56,14 @@ function nextPrompt({ actions, expect_reply, reply }: ConversationReply) {
   return reply.text.trim().split(/(?<=[.!?])\s+/).reverse().find((sentence) => sentence.endsWith("?")) ?? reply.text;
 }
 
+function pendingDraft(panels: ConversationPanel[]) {
+  return panels.find((panel) => panel.type === "show_draft" || panel.type === "duplicate")?.draft;
+}
+
+function keepDraft(panels: ConversationPanel[]) {
+  return pendingDraft(panels) ? panels.filter((panel) => panel.type !== "confirmed") : [];
+}
+
 function App() {
   const [page, setPage] = useState(routeFromHash);
   const [householdId, setHouseholdId] = useState(householdIdFromHash);
@@ -142,7 +150,7 @@ function App() {
   function goHome() {
     stopVoice();
     setFailure(null);
-    setPanels([]);
+    setPanels(keepDraft);
     setExpectReply(false);
     setPrompt("");
     setHouseholdAdded(null);
@@ -251,7 +259,7 @@ function App() {
       stopVoice();
       setFailure(null);
       setSheet(null);
-      setPanels([]);
+      setPanels(keepDraft);
       setExpectReply(false);
       setPrompt("");
       setHouseholdAdded(null);
@@ -347,6 +355,7 @@ function App() {
   function applyReply(response: ConversationReply) {
     const currentPage = activePage.current;
     let nextPage = currentPage;
+    let infoPage: "home" | "hisaab" | "household" | null = null;
     let nextHousehold: number | null = null;
     let nextPanels: ConversationPanel[] | null = null;
     for (const action of response.actions) {
@@ -369,17 +378,18 @@ function App() {
           setToday(action.today);
           setTodayUpdatedAt(new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }));
           setHomeFailed(false);
-          nextPage = "home";
+          nextPage = infoPage = "home";
           nextPanels ??= [];
           break;
         case "show_hisaab":
           applyHisaab(action.hisaab);
-          nextPage = "hisaab";
+          nextPage = infoPage = "hisaab";
           nextPanels ??= [];
           break;
         case "show_household":
         case "household_added":
           nextPage = "household";
+          if (action.type === "show_household") infoPage = "household";
           nextHousehold = action.household.id;
           nextPanels ??= [];
           setHouseholdAdded(action.type === "household_added" ? nextHousehold : null);
@@ -391,6 +401,7 @@ function App() {
           break;
       }
     }
+    if (infoPage !== null && nextPanels?.some((panel) => panel.type === "show_draft")) nextPage = infoPage;
     if (nextPanels) setPanels(nextPanels);
     if (nextPage !== currentPage || nextHousehold !== null) {
       if (currentPage === "home" && nextHousehold !== null) todayScroll.current = window.scrollY;
@@ -403,7 +414,7 @@ function App() {
   function submit(transcript: string, selectedHousehold?: number, startHousehold = false, isSample = false) {
     if (actionLocked.current) return;
     const screen = activePage.current === "anm" ? "home" : activePage.current;
-    const draft = panels.find((panel) => panel.type === "show_draft" || panel.type === "duplicate")?.draft;
+    const draft = pendingDraft(panels);
     const target = draft?.fields.beneficiary_id;
     const saving = target != null && /^(haan|han|yes|हाँ|हां|sahi hai|save kar|darj kar|nayi visit darj karein)/i.test(transcript.trim());
     void run(async () => {
@@ -493,6 +504,8 @@ function App() {
     </div>
   </div>;
   const openingMic = phase === "opening";
+  const viewingInfo = page === "home" || page === "hisaab" || page === "household";
+  const suspendedDraft = viewingInfo ? pendingDraft(panels) : undefined;
   const voice = page === "anm" ? null : online ? <VoiceDock phase={openingMic ? "idle" : phase} waiting={!openingMic && busy}
     partial={partial} spoken={spokenCaption} prompt={prompt} message={openingMic ? "Mic khul raha hai…" : voiceMessage}
     offline={false} failure={!openingMic && !sheet ? failure : null}
@@ -507,9 +520,17 @@ function App() {
         goHome();
       }
     }} />
+    {suspendedDraft && <button className="draft-resume" onClick={() => {
+      setScreen("draft");
+      window.scrollTo(0, 0);
+    }}>
+      <span>Visit jaari hai: <strong>{suspendedDraft.fields.beneficiary_name || "Naam baaki"}</strong></span>
+      <span className="draft-resume-action">· Wapas jaayein <Icon name="arrow" size={17} /></span>
+    </button>}
     {!online && page !== "anm" && <p className="offline-status" role="status"><Icon name="offline" size={19} /> Internet band hai</p>}
-    <ConversationCards panels={panels} expectReply={expectReply} reviewing={phase === "speaking"} prompt={prompt} busy={busy || !online}
-      onTurn={submit} onType={openType} onDone={goHome} />
+    {(page === "draft" || page === "result") && <ConversationCards panels={panels} expectReply={expectReply}
+      reviewing={phase === "speaking"} prompt={prompt} busy={busy || !online}
+      onTurn={submit} onType={openType} onDone={goHome} />}
     {page === "anm" && <Anm households={households} />}
     {page === "household" && householdId !== null && <HouseholdScreen key={householdId} id={householdId}
       added={householdAdded === householdId}

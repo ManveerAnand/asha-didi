@@ -7,16 +7,18 @@ _ASSENT = lex.normalized_set(
     "haan han ha yes ji sahi theek thik bilkul ok okay done save sev confirm "
     "हाँ हां हँ हा जी सही ठीक बिल्कुल बिलकुल ओके डन सेव कन्फर्म"
 )
-_DENIAL = lex.normalized_set(" ".join(lex.NEGATIONS) + " galat wrong mat गलत मत")
+_NEGATION = lex.normalized_set(" ".join(lex.NEGATIONS) + " mat मत")
+_DENIAL = _NEGATION | lex.normalized_set("galat wrong गलत")
 _COURTESY = lex.normalized_set("ji didi जी दीदी")
 _ACK_SUPPORT = lex.normalized_set(
     "hai hain ba bate hau ho gaya gayi gail sab baat bilkul ekdam exactly yahi ye yeh vo woh likha likhi likhe "
     "है हैं बा बाटे हउ हो गया गई गइल सब बात बिल्कुल बिलकुल एकदम यही ये यह वो लिखा लिखी लिखे"
 )
-_SAVE = lex.normalized_set(
-    "save sev darj darz record mark confirm jod entry pakka pakki likh likho likhen likhin "
-    "सेव सेब दर्ज मार्क कन्फर्म जोड़ एंट्री पक्का पक्की लिख लिखो लिखें लिखीं"
+_WRITE = lex.normalized_set(
+    "save sev darj darz jod jodo jodna jode joden likh likho likhe likhen likhin likhi likha likhna likhiye "
+    "सेव सेब दर्ज जोड़ जोड़ो जोड़ना जोड़े जोड़ें लिख लिखो लिखे लिखें लिखीं लिखी लिखा लिखना लिखिए"
 )
+_SAVE = _WRITE | lex.normalized_set("record mark confirm entry pakka pakki मार्क कन्फर्म एंट्री पक्का पक्की")
 _STRONG_YES = lex.normalized_set("haan han ha yes ji ok okay theek thik हाँ हां हँ हा जी ओके ठीक")
 _DEFER = lex.normalized_set("abhi abahi filhal अभी अभिए फिलहाल")
 _IMPERATIVE = lex.normalized_set(
@@ -43,9 +45,9 @@ _UNCERTAIN = {
     tuple(lex.normalize_token(word) for word in lex.tokenize(phrase))
     for phrase in ("pata nahi", "pata nahin", "maloom nahi", "not sure", "पता नहीं", "मालूम नहीं")
 }
-_CANCEL = "cancel|radd|rad|draft hata do|visit hata do|mat jodo|कैंसल|रद्द|रद|मसौदा हटा दो|विजिट हटा दो"
+_CANCEL = "cancel|radd|rad|draft hata do|visit hata do|कैंसल|रद्द|रद|मसौदा हटा दो|विजिट हटा दो"
 _CANCEL_DENIED = "do not cancel|dont cancel|don't cancel|cancel mat karo|radd mat karo|कैंसल मत करो|रद्द मत करो"
-_DRAFT_DISCARD = "mat likho|मत लिखो|mat karo darj|मत करो दर्ज|hata do|हटा दो"
+_DRAFT_DISCARD = "hata do|हटा दो"
 _DISCARD_SUPPORT = lex.normalized_set("hata ise isko isse हटा इसे इसको इससे")
 _FIELD_WORDS = lex.normalized_set(
     "mahina mahine month months age umar naam nam name symptom seva service number bp tika "
@@ -107,6 +109,18 @@ def readback_assent(transcript: str, name_tokens: set[str]) -> bool:
     return len(noise) <= 1 and all(len(word) <= 3 and parse_number(word, allow_ordinal=True) is None for word in noise)
 
 
+def _denies_write(words: tuple[str, ...]) -> bool:
+    clause = set()
+    for word in map(lex.normalize_token, words):
+        if word in lex.BOUNDARY:
+            clause.clear()
+        else:
+            clause.add(word)
+            if clause & _NEGATION and clause & _WRITE:
+                return True
+    return False
+
+
 def classify(transcript: str, *, draft_open: bool = False) -> str:
     words = lex.tokenize(transcript)
     if is_filler(transcript):
@@ -118,6 +132,8 @@ def classify(transcript: str, *, draft_open: bool = False) -> str:
     if (draft_open and lex.contains(words, _DRAFT_DISCARD)
             and tokens <= _DENIAL | _COURTESY | _IMPERATIVE | _SAVE | _ACK_SUPPORT | _DISCARD_SUPPORT):
         return "cancel"
+    if draft_open and _denies_write(words):
+        return "no"
     short_bonus = 1 if len(core) <= 4 else 0
     assent = sum(2 if word not in _COURTESY else 1 for word in core if word in _ASSENT)
     assent += 2 if lex.contains(words, "ho gaya|ho gayi|ho gail|हो गया|हो गई|हो गइल") else 0
