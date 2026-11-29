@@ -1,4 +1,5 @@
 import re
+from collections import Counter
 from datetime import date, datetime, timedelta
 from uuid import uuid4
 
@@ -163,22 +164,29 @@ def find_matches(query, households, *, in_candidates=False):
 
 
 def disambiguation(candidates):
+    first_names = [h["name"].split()[0] for h in candidates]
+    text, speech = "Kaun sa ghar?", "कौन सा घर?"
+    if len({words(name) for name in first_names}) == 1:
+        text = f"Kaun si {first_names[0]}?"
+        speech = f"कौन सी {candidates[0]['name_hi'].split()[0]}?"
+
+    relatives = [h.get("husband_name") or h.get("father_name") or "" for h in candidates]
+    relative_counts = Counter(words(name) for name in relatives)
+    tola_counts = Counter(words(h.get("tola") or "") for h in candidates)
     options = []
-    for h in candidates:
-        text, speech = h["name"], h["name_hi"]
-        if h.get("husband_name"):
-            text += f", {h['husband_name']} ji ki patni"
-            speech += f", {hi_name(h['husband_name'])} जी की पत्नी"
-        elif h.get("father_name"):
-            text += f", {h['father_name']} ji ki beti ya beta"
-            speech += f", {hi_name(h['father_name'])} जी की संतान"
-        details = [h[field] for field in ("tola", "landmark") if h.get(field)]
-        if details:
-            text += f" ({', '.join(details)})"
-            speech += f" ({', '.join(hi_name(detail) for detail in details)})"
-        options.append(pair(f"{text}, {CATEGORIES[h['category']][0]}", f"{speech}, {CATEGORIES[h['category']][1]}"))
-    return pair("Didi, kaun si? " + " ya ".join(option["text"] for option in options) + "?",
-                "दीदी, कौन सी? " + " या ".join(option["speech"] for option in options) + "?")
+    for h, relative in zip(candidates, relatives, strict=True):
+        if relative and relative_counts[words(relative)] == 1:
+            options.append(pair(f"{relative} ji wali", f"{hi_name(relative)} जी वाली"))
+        elif relative and (tola := h.get("tola")) and tola_counts[words(tola)] == 1:
+            options.append(pair(f"{tola} wali", f"{hi_name(tola)} वाली"))
+        else:
+            return pair(f"{text} Screen par sahi ghar chuniye.", f"{speech} स्क्रीन पर सही घर चुनिए।")
+
+    separator = ", " if len(options) > 2 else " "
+    roman = ", ".join(option["text"] for option in options[:-1])
+    hindi = ", ".join(option["speech"] for option in options[:-1])
+    return pair(f"{text} {roman}{separator}ya {options[-1]['text']}?",
+                f"{speech} {hindi}{separator}या {options[-1]['speech']}?")
 
 
 def household_question(transcript):

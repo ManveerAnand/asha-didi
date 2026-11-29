@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.brain import agent
 from app.brain.llm import GEMINI_MODEL, SARVAM_MODEL, SARVAM_URL
+from app.db import connect
 from app.main import app
 
 
@@ -118,10 +119,29 @@ def test_three_sunitas_and_husband_disambiguation(client, monkeypatch):
     choices = action(first, "disambiguate")
     assert len(choices["candidates"]) == 3
     assert {"Ramesh", "Suresh", "Mahesh"} == {h["husband_name"] for h in choices["candidates"]}
-    assert "Purab tola" in choices["question"]["text"]
+    assert first["reply"] == choices["question"] == {
+        "text": "Kaun si Sunita? Ramesh ji wali, Suresh ji wali, ya Mahesh ji wali?",
+        "speech": "कौन सी सुनीता? रमेश जी वाली, सुरेश जी वाली, या महेश जी वाली?",
+    }
+    assert choices["candidates"][0]["tola"] == "Purab tola"
+    assert choices["candidates"][0]["landmark"] == "Peepal ke paas"
+    assert "Ramesh" in choices["candidates"][0]["summary_text"]
     second = turn(client, "Ramesh ji wali", first, "draft")
     assert action(second, "show_draft")["draft"]["fields"]["beneficiary_id"] == 1
     assert not any(item["type"] == "disambiguate" for item in second["actions"])
+
+
+def test_disambiguation_uses_tola_only_for_shared_relative(client):
+    with connect(write=True) as db:
+        db.execute("UPDATE households SET husband_name = 'Ramesh' WHERE id = 2")
+        db.execute("UPDATE households SET father_name = husband_name, husband_name = NULL WHERE id = 17")
+    first = turn(client, "Sunita aayi thi")
+    assert first["reply"] == {
+        "text": "Kaun si Sunita? Purab tola wali, Mandir tola wali, ya Mahesh ji wali?",
+        "speech": "कौन सी सुनीता? पूरब टोला वाली, मंदिर टोला वाली, या महेश जी वाली?",
+    }
+    picked = turn(client, "Mandir tola wali", first, "draft")
+    assert action(picked, "show_draft")["draft"]["fields"]["beneficiary_id"] == 2
 
 
 def test_gemini_household_question_without_draft(client, monkeypatch):
