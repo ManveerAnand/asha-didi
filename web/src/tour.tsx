@@ -77,7 +77,7 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
   const atAnm = index === 5 && page === "anm";
   const targetName = viewedHome ? "household-back" : showedClaim ? "claim" : atHisaab ? "hisaab" : atAnm ? "asha"
     : index === 1 ? "today-list" : index === 2 && tryBox ? "try-saying"
-      : desktop && step.target === "orb" ? "orb-panel" : step.target;
+      : desktop && step.target === "orb" ? "orb-panel" : desktop && step.target === "earnings" ? "header-totals" : step.target;
   const title = viewedHome ? "Ghar ki jankari khul gayi" : showedClaim ? "Visit darj ho gayi" : atHisaab ? "Yahan visit ka hisaab hai" : atAnm ? "Wapas ASHA view"
     : index === 2 && practiceName ? step.title.replace("Lalita", practiceName)
       : index === 4 && !saved ? "Har visit ka hisaab" : step.title;
@@ -147,13 +147,15 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
     const allowed = viewedHome || atAnm ? [target]
       : index === 1 ? Array.from(app.querySelectorAll<HTMLElement>(".today-list .triage-link, .triage-done > summary"))
         : index === 2 && practiceName ? [targetFor(tryBox ? "tour-sample" : "orb")]
-          : index === 3 ? [targetFor("confirm")] : index === 5 || (index === 4 && !showedClaim && !atHisaab) ? [target] : [];
+          : index === 3 ? [targetFor("confirm")] : index === 5 ? [target]
+            : index === 4 && !showedClaim && !atHisaab ? [targetFor("earnings")] : [];
     controls.current = allowed.filter((element): element is HTMLElement => element !== null);
     const unlock = allowOnly(app, [modal, ...controls.current]);
     const scrollPane = desktop ? target?.closest<HTMLElement>(".desktop-sidebar, .desktop-center") : null;
     const dock = document.querySelector(".voice-dock");
     const inDock = dock?.contains(target);
     const firstHome = targetName === "today" ? targetFor("household") : null;
+    const featured = desktop && targetName === "today" ? targetFor("featured-visit") : null;
     const margin = 12;
     const gap = 15;
 
@@ -161,8 +163,9 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
       if (!target) return null;
       const bounds = target.getBoundingClientRect();
       const first = firstHome?.getBoundingClientRect();
-      return { left: bounds.left, top: bounds.top, right: bounds.right,
-        bottom: first ? Math.min(first.bottom, bounds.top + 235) : bounds.bottom };
+      const featuredBounds = featured?.getBoundingClientRect();
+      return { left: bounds.left, top: bounds.top, right: Math.max(bounds.right, featuredBounds?.right ?? 0),
+        bottom: Math.max(first ? Math.min(first.bottom, bounds.top + 235) : bounds.bottom, featuredBounds?.bottom ?? 0) };
     }
 
     function fixedDock() {
@@ -237,6 +240,7 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
     observer.observe(panel);
     observer.observe(app);
     if (target) observer.observe(target);
+    if (featured) observer.observe(featured);
     window.addEventListener("resize", position);
     window.addEventListener("scroll", position, { passive: true });
     scrollPane?.addEventListener("scroll", position, { passive: true });

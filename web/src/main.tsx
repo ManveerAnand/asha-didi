@@ -11,6 +11,7 @@ import { HouseholdScreen } from "./household";
 import { offlineAlerts, readCache, visitQueue, writeCache } from "./offline";
 import { SAMPLE_UTTERANCES } from "./samples";
 import { Header, Hisaab, Home, VoiceDock } from "./screens";
+import { urgencyOf } from "./today";
 import { GuidedTour, hasSeenTour, rememberTour } from "./tour";
 import { Icon, Notice } from "./ui";
 import { OfflineChecklist, Sheet, TranscriptForm } from "./visit";
@@ -728,7 +729,8 @@ function App() {
       busy={busy || !online}
     />}
   </>;
-  const home = <Home today={today} updatedAt={todayUpdatedAt} earned={earned} highlighted={highlighted} offline={!online} actions={desktop ? undefined : quickActions} voice={voice} sidebar={desktop}
+  const featured = desktop ? today?.items.find((item) => urgencyOf(item) === "danger") ?? today?.items.find((item) => !item.done_today) : undefined;
+  const home = <Home today={today} updatedAt={todayUpdatedAt} earned={earned} highlighted={highlighted} offline={!online} actions={desktop ? undefined : quickActions} voice={voice} sidebar={desktop} featuredId={featured?.household_id}
       failed={homeFailed} onRetry={() => void loadToday()} onSpeak={() => submit("Aaj kahan jaana hai?")}
       onHisaab={() => submit("Mera hisaab")} busy={busy} confirmedHousehold={confirmedHousehold} />;
   const queueNotice = page !== "anm" && online && queueCount > 0 && <Notice onRetry={syncFailed ? () => void syncQueue() : undefined}>
@@ -740,7 +742,7 @@ function App() {
   const practiceName = tourSample?.aliases.find((alias) => /^[a-z]+$/i.test(alias)) ?? tourSample?.name.split(" ")[0];
   const guideTryBox = desktop && tourStep === 2 && !!practiceName && !!voiceMessage && phase === "idle";
   return <div className={`app${page === "anm" ? " app--anm" : desktop ? " app--workspace" : " app--has-dock"}${!desktop && page === "home" ? " app--today" : ""}`}>
-    <Header anm={page === "anm"} desktop={desktop} onTour={openTour} tourAvailable={tourAvailable} onHome={(event) => {
+    <Header anm={page === "anm"} desktop={desktop} today={today} earned={earned} onTour={openTour} tourAvailable={tourAvailable} onHome={(event) => {
       if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
         event.preventDefault();
         if (tourOpen && page === "anm") closeTour(false);
@@ -750,15 +752,17 @@ function App() {
     {desktopScreen && <div className="desktop-workspace">
       <aside className="desktop-sidebar" aria-label="Aaj ki visits aur kamai" data-tour="sidebar">{home}</aside>
       <div className="desktop-center" ref={center}>
+        <div className="desktop-center-content">
         {resumeVisit}
         {offlineStatus}
         {heard && <div className="desktop-context"><Icon name="mic" size={20} /><div><strong>Aapne kaha</strong><p>{heard}</p></div></div>}
-        {page === "home" && <DesktopHome today={today} offline={!online} busy={busy}
+        {page === "home" && <DesktopHome today={today} featured={featured} hisaab={hisaab} earned={earned} offline={!online} busy={busy}
           onStart={(item) => submit(item.name, item.household_id, true)} />}
         {surface}
         {quickActions}
         {lastReply && <div className="desktop-context desktop-context--reply"><Icon name="speaker" size={21} /><div><strong>Didi ka jawab</strong><p>{lastReply}</p></div></div>}
         {queueNotice}
+        </div>
       </div>
       <DesktopVoice phase={phase} busy={busy} online={online}
         caption={voiceMessage || (phase === "listening" ? partial : spokenCaption || prompt)} failure={!sheet ? failure : null}

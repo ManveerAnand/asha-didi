@@ -1,43 +1,65 @@
 import { useEffect, useState, type MouseEventHandler, type ReactNode } from "react";
 import { api, type HisaabData, type Today } from "./api";
-import { TodayTriage } from "./today";
+import { ProgressRing, TodayTriage, todayProgress } from "./today";
 import { claimVisitType, Icon, money, Notice, SampleRate, shortDate, Status, visitTypeInfo } from "./ui";
 import { VoiceOrb, type VoicePhase } from "./voice-orb";
 
-export function Header({ anm, desktop, onHome, onTour, tourAvailable }: {
+export function Header({ anm, desktop, onHome, onTour, tourAvailable, today, earned }: {
   anm: boolean; desktop: boolean; onHome: MouseEventHandler<HTMLAnchorElement>; onTour: () => void; tourAvailable: boolean;
+  today: Today | null; earned: number | null;
 }) {
-  return <header className="app-header">
-    <a className="brand" href="#/" onClick={onHome}>
+  const brand = <a className="brand" href="#/" onClick={onHome}>
       <img src="/icons/favicon.svg" width="38" height="38" alt="" />
       <span>ASHA Didi</span>
-    </a>
-    <div className="header-actions">
-      <button className="tour-help" type="button" aria-label="ASHA Didi ka tour" disabled={!tourAvailable} onClick={onTour}>?</button>
-      {desktop ? <nav className="desktop-role-switch" aria-label="View">
+    </a>;
+  const help = <button className="tour-help" type="button" aria-label="ASHA Didi ka tour" disabled={!tourAvailable} onClick={onTour}>?</button>;
+  if (desktop) {
+    const now = new Date();
+    const hour = now.getHours();
+    const salutation = hour < 12 ? "Suprabhat" : hour < 17 ? "Namaste" : "Shubh sandhya";
+    const date = today ? new Date(`${today.date}T00:00:00`) : now;
+    return <header className="app-header desktop-header">
+      <div className="desktop-header-content">
+        {brand}
+        <p className="desktop-greeting"><strong>{salutation}, Meena didi</strong> · {date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · Bakraur</p>
+        <div className="desktop-totals" data-tour="header-totals">
+          <a className="desktop-earnings" data-tour="earnings" href="#/hisaab" aria-label={earned === null ? "Hisaab dekhein" : `Is mahine ki kamai ${money(earned)}, SAMPLE rate`}>
+            <Icon name="purse" size={20} /><strong>{earned === null ? "Hisaab" : money(earned)}</strong>{earned !== null && <SampleRate />}
+          </a>
+          {today && <ProgressRing {...todayProgress(today)} />}
+        </div>
+        <div className="header-actions">{help}<nav className="desktop-role-switch" aria-label="View">
         <a href="#/" onClick={onHome} data-tour="asha" aria-current={anm ? undefined : "page"}>ASHA view</a>
         <span aria-hidden="true">⇄</span>
         <a href="#/anm" data-tour="anm" aria-current={anm ? "page" : undefined}>ANM view</a>
-      </nav> : <a className="role-switch" href={anm ? "#/" : "#/anm"} data-tour={anm ? "asha" : "anm"}>{anm ? "ASHA view" : "ANM view"}<Icon name="arrow" size={18} /></a>}
+        </nav></div>
+      </div>
+    </header>;
+  }
+  return <header className="app-header">
+    {brand}
+    <div className="header-actions">
+      {help}
+      <a className="role-switch" href={anm ? "#/" : "#/anm"} data-tour={anm ? "asha" : "anm"}>{anm ? "ASHA view" : "ANM view"}<Icon name="arrow" size={18} /></a>
     </div>
   </header>;
 }
 
-export function Home({ today, updatedAt, earned, highlighted, offline, failed, onRetry, onSpeak, onHisaab, busy, confirmedHousehold, actions, voice, sidebar }: {
+export function Home({ today, updatedAt, earned, highlighted, offline, failed, onRetry, onSpeak, onHisaab, busy, confirmedHousehold, actions, voice, sidebar, featuredId }: {
   today: Today | null; earned: number | null; highlighted: boolean;
   offline: boolean; failed: boolean; onRetry: () => void; onSpeak: () => void; onHisaab: () => void; busy: boolean;
-  confirmedHousehold: number | null; updatedAt: string | null; actions?: ReactNode; voice?: ReactNode; sidebar?: boolean;
+  confirmedHousehold: number | null; updatedAt: string | null; actions?: ReactNode; voice?: ReactNode; sidebar?: boolean; featuredId?: number;
 }) {
   const hour = new Date().getHours();
   const salutation = hour < 11 ? "Suprabhat" : hour < 17 ? "Namaste" : "Shubh sandhya";
   const Container = sidebar ? "div" : "main";
   return <Container className="home">
-    <div className="home-side">
+    {!sidebar && <div className="home-side">
     <section className="greeting">
       <h1>{salutation}, Meena didi</h1>
       <p className="greeting-date">{today ? `${shortDate(today.date)} · ` : ""}Bakraur, Bihar</p>
       <a className="earned-chip" data-tour="earnings" href="#/hisaab" onClick={(event) => {
-        if (sidebar || offline || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (offline || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         if (!busy) onHisaab();
       }}>
@@ -52,14 +74,14 @@ export function Home({ today, updatedAt, earned, highlighted, offline, failed, o
     </section>
     {actions}
     {voice}
-    </div>
+    </div>}
     <div className="home-list">
     {failed && !offline && <div className="notice today-failure" role="status" tabIndex={-1} ref={(el) => el?.focus({ preventScroll: true })}>
       <span>Aaj ki list update nahi hui{updatedAt ? ` · aakhri update ${updatedAt}` : ""}.</span>
       <button className="button button--outline" onClick={onRetry}>List dobara laayein</button>
     </div>}
     <TodayTriage today={today} offline={offline} failed={failed} busy={busy} highlighted={highlighted}
-      confirmedHousehold={confirmedHousehold} onSpeak={onSpeak} />
+      confirmedHousehold={confirmedHousehold} onSpeak={onSpeak} desktop={sidebar} featuredId={featuredId} />
     </div>
   </Container>;
 }

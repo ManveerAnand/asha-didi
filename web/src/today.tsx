@@ -7,11 +7,16 @@ const groups = [
 ] as const;
 let hasShownToday = false;
 
-function urgencyOf(item: TodayItem): Urgency {
+export function urgencyOf(item: TodayItem): Urgency {
   return item.urgency ?? (item.priority === "red" ? "danger" : "today");
 }
 
-function ProgressRing({ done, total }: { done: number; total: number }) {
+export function todayProgress(today: Today | null) {
+  const items = today?.items ?? [];
+  return today?.progress ?? { done: items.filter((item) => item.done_today).length, total: items.length };
+}
+
+export function ProgressRing({ done, total }: { done: number; total: number }) {
   const remaining = total ? Math.max(0, 1 - done / total) : 1;
   return <div className="progress-ring" role="img" aria-label={`${total} mein se ${done} visits ho gayi`}>
     <svg aria-hidden="true" viewBox="0 0 64 64">
@@ -22,8 +27,8 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
   </div>;
 }
 
-function TriageCard({ item, date, entering, index, done }: {
-  item: TodayItem; date: string; entering: boolean; index: number; done?: boolean;
+function TriageCard({ item, date, entering, index, done, featured }: {
+  item: TodayItem; date: string; entering: boolean; index: number; done?: boolean; featured?: boolean;
 }) {
   const urgency = urgencyOf(item);
   const info = visitTypeInfo[item.kind];
@@ -37,6 +42,7 @@ function TriageCard({ item, date, entering, index, done }: {
       <span className="tile-icon"><Icon name={done ? "check" : urgent ? "warning" : info.icon} size={26} /></span>
       <div className="triage-card-body">
         <h3>{item.name}</h3>
+        {featured && <span className="desktop-featured-tag">Sabse pehle</span>}
         {urgent ? <>
           <p className="triage-observation">{reason.split(" — ")[0]}</p>
           <p>{item.action_text || "Pichhli visit dekhein"}</p>
@@ -50,9 +56,9 @@ function TriageCard({ item, date, entering, index, done }: {
   </li>;
 }
 
-export function TodayTriage({ today, offline, failed, busy, highlighted, confirmedHousehold, onSpeak }: {
+export function TodayTriage({ today, offline, failed, busy, highlighted, confirmedHousehold, onSpeak, desktop, featuredId }: {
   today: Today | null; offline: boolean; failed: boolean; busy: boolean; highlighted: boolean;
-  confirmedHousehold: number | null; onSpeak: () => void;
+  confirmedHousehold: number | null; onSpeak: () => void; desktop?: boolean; featuredId?: number;
 }) {
   const [entering, setEntering] = useState(false);
   const hasItems = Boolean(today?.items.length);
@@ -68,7 +74,7 @@ export function TodayTriage({ today, offline, failed, busy, highlighted, confirm
   // A recorded visit can still need urgent follow-up when it raised a danger alert.
   const done = items.filter((item) => item.done_today && urgencyOf(item) !== "danger");
   const todo = items.filter((item) => !item.done_today || urgencyOf(item) === "danger");
-  const progress = today?.progress ?? { done: items.filter((item) => item.done_today).length, total: items.length };
+  const progress = todayProgress(today);
   const justDone = done.some((item) => item.household_id === confirmedHousehold);
   return <section className={`today-list${highlighted ? " today-list--speaking" : ""}`} aria-labelledby="today-title" data-tour="today-list">
     <div className="section-heading" data-tour="today">
@@ -77,7 +83,7 @@ export function TodayTriage({ today, offline, failed, busy, highlighted, confirm
         {items.some((item) => (item.rupees_at_stake ?? 0) > 0) && <SampleRate />}
       </div>
       {today && <div className="today-tools">
-        <ProgressRing {...progress} />
+        {!desktop && <ProgressRing {...progress} />}
         {!offline && <button className="icon-button" aria-label="Aaj ki visits sunein" onClick={onSpeak}
           disabled={busy}><Icon name="speaker" /></button>}
       </div>}
@@ -92,7 +98,7 @@ export function TodayTriage({ today, offline, failed, busy, highlighted, confirm
           <h3 className={`triage-heading triage-heading--${urgency}`}>{label}</h3>
           <ul className="today-items">
             {members.map((item) => <TriageCard key={`${item.household_id}-${item.kind}`} item={item}
-              date={today.date} entering={entering} index={items.indexOf(item)} />)}
+              date={today.date} entering={entering} index={items.indexOf(item)} featured={item.household_id === featuredId} />)}
           </ul>
         </section>;
       })}
