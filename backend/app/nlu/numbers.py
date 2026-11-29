@@ -1,4 +1,7 @@
+import re
 import unicodedata
+
+from .lexicon import normalize_token, normalized_set
 
 
 HINDI = (
@@ -36,14 +39,54 @@ for value, forms in {
 }.items():
     _VALUES.update(dict.fromkeys(forms.split(), value))
 
-MONTH_UNITS = frozenset("mahina mahine mahinaon mahino maheena maheene mahinaa mahinae month months महीना महीने महीनों महिना महिने माह मास मासा".split())
-DAY_UNITS = frozenset("din dino days day दिन दिनों दिनवा दिवस".split())
+_FOLDED_VALUES: dict[str, set[int]] = {}
+for word, value in _VALUES.items():
+    _FOLDED_VALUES.setdefault(normalize_token(word), set()).add(value)
+
+_ORDINALS = {
+    normalize_token(word): value
+    for value, forms in enumerate((
+        "pehla pahla pehle pahle pehli पहला पहले पहली",
+        "doosra dusra doosre dusre doosri दूसरा दूसरे दूसरी",
+        "teesra tisra teesre tisre teesri तीसरा तीसरे तीसरी",
+        "chautha chauthaa chauthe chauthi चौथा चौथे चौथी",
+        "paanchvan paanchva paanchwan panchvan panchva paanchve पांचवां पाँचवां पांचवाँ पाँचवाँ पांचवें पाँचवें पांचवीं पाँचवीं",
+        "chhatha chhata chhathaa chhattha chhathe chhathi छठा छठे छठी",
+        "saatvan satvan saatva satva saatwan saatwaan saatve saatven सातवां सातवाँ सातवें सातवीं",
+        "aathvan athvan aathva aathwan aathwaan aathve aathven आठवां आठवाँ आठवें आठवीं",
+        "nauvan nauva nauwan nauwaan nauve nauven navan नौवां नौवाँ नौवें नौवीं",
+    ), 1)
+    for word in forms.split()
+}
+
+_ORDINAL_STEMS = {
+    stem: value
+    for value, forms in ((4, "chauth चौथ"), (5, "paanch panch पाँच पंच"), (7, "saat सात सत"),
+                         (8, "aath आठ अठ"), (9, "nau nav नौ नव"))
+    for stem in normalized_set(forms)
+}
+
+MONTH_UNITS = normalized_set("mahina mahine mahinaon mahino maheena maheene mahinaa mahinae month months महीना महीने महीनों महिना महिने माह मास मासा")
+DAY_UNITS = normalized_set("din dino days day दिन दिनों दिनवा दिवस")
 
 
-def parse_number(word: str) -> int | None:
+def parse_number(word: str, *, allow_ordinal: bool = False) -> int | None:
+    word = unicodedata.normalize("NFKC", word).casefold()
     if word.isdecimal() and len(word) <= 5:
         return int(word)
-    return _VALUES.get(word)
+    if word in _VALUES:
+        return _VALUES[word]
+    word = normalize_token(word)
+    values = _FOLDED_VALUES.get(word)
+    if values:
+        return next(iter(values)) if len(values) == 1 else None
+    if not allow_ordinal:
+        return None
+    if word in _ORDINALS:
+        return _ORDINALS[word]
+    # Strip the inflected ordinal ending after folding nasal marks and Roman vowel length.
+    root = re.sub(r"(?:व[ाेी]|v[aei]n?)$", "", word)
+    return _ORDINAL_STEMS.get(root) if root != word else None
 
 
 def number_words_hi(n: int) -> str:

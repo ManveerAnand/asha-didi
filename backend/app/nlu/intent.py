@@ -1,23 +1,66 @@
 from . import lexicon as lex
 from .numbers import DAY_UNITS, MONTH_UNITS
+from .symptoms import symptoms_in
+
+
+_ASSENT = lex.normalized_set("haan han ha yes ji sahi theek bilkul ok okay हाँ हां हँ हा जी सही ठीक बिल्कुल बिलकुल ओके")
+_DENIAL = lex.normalized_set(" ".join(lex.NEGATIONS) + " galat wrong mat गलत मत")
+_COURTESY = lex.normalized_set("ji didi जी दीदी")
+_ACK_SUPPORT = lex.normalized_set(
+    "hai hain ba bate hau ho gaya gayi gail sab baat bilkul ekdam exactly yahi ye yeh vo woh likha likhi likhe "
+    "है हैं बा बाटे हउ हो गया गई गइल सब बात बिल्कुल बिलकुल एकदम यही ये यह वो लिखा लिखी लिखे"
+)
+_SAVE = lex.normalized_set("save sev darj darz record सेव सेब दर्ज")
+_IMPERATIVE = lex.normalized_set("kar karo kariye kijiye do dijiye please कर करो करें करिए कीजिए दो दीजिए")
+_FIELD_WORDS = lex.normalized_set(
+    "mahina mahine month months age umar naam nam name symptom seva service number "
+    "महीना महीने माह उम्र नाम लक्षण सेवा संख्या"
+) | MONTH_UNITS | DAY_UNITS
+_CONTRAST = lex.normalized_set("lekin magar par but lakini लेकिन मगर पर परंतु परन्तु")
+_WHERE = lex.normalized_set("kahan kahaan kaha kidhar kis kiske kiska kin kaun where कहाँ कहां किधर किस किसके किसका किनके कौन")
+_DESTINATION = lex.normalized_set("jana jaana jaai jaaye jaye jaun jaaun go janae visit जाना जाए जाऊं जाएँ जाएब विजिट")
+_EARNINGS = lex.normalized_set("rupaye rupye rupiya rupee rupees paisa paise kamai rakam earned payment incentive रुपये रुपया रुपए पैसा पैसे कमाई रकम पेमेंट")
+_AMOUNT = lex.normalized_set("kitna kitne kitni kata ketna how much many total kul कितना कितने कितनी कुल टोटल")
+_TODAY_LIST = (
+    "aaj kahan jaana|aaj kahan jana|aaj kahaan jana|aaj kidhar jana|aaj kidhar jaana|aaj kaha jana|"
+    "aaj kis ghar jana|aaj kis ghar jaana|aaj kaun se ghar|list batao|aaj ki list|kahan jaana hai|"
+    "kahan jana hai|kahaan jana hai|today list|आज कहाँ जाना|आज कहां जाना|आज किधर जाना|आज किस घर जाना|"
+    "आज कौन से घर|कहाँ जाना है|कहां जाना है|लिस्ट बताओ|आज की लिस्ट|आज की सूची|आज कहाँ जाएँ|"
+    "आज कहाँ जाएं|आज कहाँ जाए|aaj ke ghar|आज कहाँ जाएब|aaj kahan jaai|aaj kis ghar jaai"
+)
+_VISIT_CUES = "|".join((
+    lex.PREGNANCY, lex.NEWBORN, lex.IMMUNISATION, lex.FP_CONTEXT, lex.OTHER, lex.REFERRAL_DONE,
+    *lex.SYMPTOMS.values(), *lex.SERVICES.values(),
+    "visit|mulaqat|ghar gayi|ghar gaya|aayi thi|aai thi|mili thi|भेंट|मुलाकात|घर गई|घर गयी|आई थी|आयी थी",
+))
 
 
 def classify(transcript: str) -> str:
     words = lex.tokenize(transcript)
-    command = " ".join(word for word in words if word != "|")
-    if command in {"haan", "han", "ha", "haan didi", "haan ji", "haan sahi hai", "yes", "sahi", "sahi hai", "theek hai", "thik hai", "ji", "ji haan", "हाँ", "हां", "हाँ दीदी", "हाँ जी", "हाँ सही है", "सही", "सही है", "ठीक है", "जी", "जी हाँ", "हँ", "ठीक बा", "हँ दीदी"}:
-        return "yes"
-    if command in lex.NEGATIONS or command in {"galat", "galat hai", "nahi didi", "nahi ji", "nahi galat hai", "गलत", "गलत है", "नहीं दीदी", "नहीं जी", "नहीं गलत है"}:
+    core = tuple(lex.normalize_token(word) for word in words if word != "|")
+    tokens = set(core)
+    short_bonus = 1 if len(core) <= 4 else 0
+    assent = sum(2 if word not in _COURTESY else 1 for word in core if word in _ASSENT)
+    assent += 2 if lex.contains(words, "ho gaya|ho gayi|ho gail|हो गया|हो गई|हो गइल") else 0
+    save_request = bool(tokens & _SAVE and tokens & _IMPERATIVE)
+    denial = sum(2 for word in core if word in _DENIAL)
+    scaffolding = _ASSENT | _ACK_SUPPORT | _COURTESY
+    if save_request:
+        assent += 2
+        scaffolding |= _SAVE | _IMPERATIVE
+    if denial >= 2 and tokens <= scaffolding | _DENIAL | _FIELD_WORDS:
         return "no"
-    if lex.contains(words, "hisaab|hisab|mera hisaab|kitna paisa|kitne paise|kitna kamaya|kitni kamai|earnings|हिसाब|कितना पैसा|कितने पैसे|कितना कमाया|कितनी कमाई|हमार हिसाब"):
+    if assent + short_bonus >= 2 and assent and tokens <= scaffolding:
+        if tokens - _COURTESY or len(core) == 1:
+            return "yes"
+    if core and core[0] in _ASSENT and _CONTRAST.intersection(core[1:-1]):
+        return "log_visit"
+    if (tokens & _EARNINGS and tokens & _AMOUNT) or lex.contains(
+        words, "hisaab|hisab|kitna kamaya|earnings|हिसाब|कितना कमाया",
+    ):
         return "hisaab"
-    if lex.contains(words, "aaj kahan jaana|aaj kahan jana|aaj kahaan jana|aaj kidhar jana|aaj kidhar jaana|aaj kaha jana|list batao|aaj ki list|kahan jaana hai|today list|आज कहाँ जाना|आज कहां जाना|आज किधर जाना|लिस्ट बताओ|आज की लिस्ट|आज की सूची|आज कहाँ जाएँ|आज कहाँ जाएं|आज कहाँ जाए|aaj ke ghar|आज कहाँ जाएब"):
+    if (tokens & _WHERE and tokens & _DESTINATION) or lex.contains(words, _TODAY_LIST):
         return "today_list"
-    visit_cues = "|".join((
-        lex.PREGNANCY, lex.NEWBORN, lex.IMMUNISATION, lex.FP_CONTEXT, lex.OTHER, lex.REFERRAL_DONE,
-        *lex.SYMPTOMS.values(), *lex.SERVICES.values(),
-        "visit|mulaqat|ghar gayi|ghar gaya|aayi thi|aai thi|mili thi|भेंट|मुलाकात|घर गई|घर गयी|आई थी|आयी थी",
-    ))
-    if lex.contains(words, visit_cues) or any(word in MONTH_UNITS or word in DAY_UNITS for word in words):
+    if lex.contains(words, _VISIT_CUES) or tokens & (MONTH_UNITS | DAY_UNITS) or symptoms_in(words)[1]:
         return "log_visit"
     return "unknown"

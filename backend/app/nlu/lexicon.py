@@ -1,18 +1,19 @@
+import re
 import unicodedata
 from functools import lru_cache
 
 
 SYMPTOMS = {
-    "swelling": "sujan|soojan|sujjan|sujaan|sujal|sooj|suj gaye|pair phool gaye|paon phool gaya|pair phoolal|phoolna|सूजन|सुजन|सूज|सूजा|सूजे|सूजल|फूलना|फूल गए|फूल गइल|पाँव फूलल|पैर फूले",
-    "headache": "sir dard|sar dard|sir mein dard|sar me dard|sar mein dard|mathe mein dard|kapar darad|kapaar darad|kapar dard|matha dukhata|headache|सिर दर्द|सर दर्द|सिर में दर्द|सर में दर्द|सिरदर्द|माथे में दर्द|माथा दुखता|कपार दरद|कपार दर्द",
+    "swelling": "sujan|soojan|sujjan|sujaan|sujal|sooj|suj gaya|suj gaye|suj gayi|suj gail|pair phool gaye|paon phool gaya|pair phoolal|phoolna|सूजन|सुजन|सूज|सूजा|सूजे|सूजल|फूलना|फूल गए|फूल गये|फूल गइल|पाँव फूलल|पैर फूले",
+    "headache": "sir dard|sar dard|sir mein dard|sar me dard|sar mein dard|mathe mein dard|sar dukh|sir dukh|matha dukh|sar dukhta|sir dukhta|kapar darad|kapaar darad|kapar dard|matha dukhata|headache|सिर दर्द|सर दर्द|सिर में दर्द|सर में दर्द|सिरदर्द|माथे में दर्द|सिर दुख|सर दुख|माथा दुख|सिर दुखता|सर दुखता|माथा दुखता|कपार दरद|कपार दर्द|कपार दुखता",
     "blurred_vision": "dhundhla|dhundla|dhundhali nazar|dhundhla dikh|aankhon se saaf nahi|blurred vision|धुंधला|धुँधला|धुंधली नज़र|धुंधलापन|साफ नहीं दिख|अँधेरा दिख",
     "bleeding": "khoon|khun|khon|bleeding|raktasrav|खून|ख़ून|ब्लीडिंग|रक्तस्राव|खून गिरता",
     "fits": "jhatka|jhatke|jhatakan|mirgi|daura|daure|fits|seizure|दौरा|दौरे|झटका|झटके|मिर्गी|फिट्स",
     "high_fever": "tez bukhar|tej bukhar|tez bukhaar|bahut bukhar|bahut tez bukhar|zyada bukhar|high fever|bahut taap|तेज बुखार|तेज़ बुखार|बहुत बुखार|बहुत तेज बुखार|बहुत तेज़ बुखार|ज़्यादा बुखार|तेज ताप|तेज़ ताप",
     "severe_abdominal_pain": "pet mein bahut dard|pet me bahut dard|pet mein tez dard|pet me tez dard|pet mein tej dard|pet mein bahut tez dard|pet mein zyada dard|bahut tez pet dard|tez pet dard|severe abdominal pain|पेट में तेज दर्द|पेट में तेज़ दर्द|पेट में बहुत दर्द|पेट में बहुत तेज दर्द|पेट में बहुत तेज़ दर्द|पेट में ज़्यादा दर्द|बहुत तेज पेट दर्द|जोर का पेट दर्द|पेट में जोर का दरद",
-    "reduced_fetal_movement": "bachcha kam hil|baccha kam hil|bacha kam hil|bachha kam hil|bachcha nahi hil|bachcha nahin hil|baccha nahi hil|bacha nahi hil|bachcha hil nahi|bachcha hila nahi|bachcha ka hilna kam|pet mein bachcha nahi hil|movement kam|baby not moving|baby kam hil|हलचल कम|बच्चा कम हिल|बच्चा नहीं हिल|बच्चा हिल नहीं|बच्चा हिला नहीं|पेट में बच्चा नहीं हिल|बच्चे की हरकत कम|हरकत नहीं",
+    "reduced_fetal_movement": "bachcha kam hil|baccha kam hil|bacha kam hil|bachha kam hil|bachcha nahi hil|bachcha nahin hil|baccha nahi hil|bacha nahi hil|bachcha hil nahi|bachwa hil nahi|bachcha hila nahi|bachcha ka hilna kam|pet mein bachcha nahi hil|pet mein hil nahi|pet mein nahi hil|pet me hil nahi|halchal kam|halchal nahi|movement kam|baby not moving|baby kam hil|हलचल कम|हलचल नहीं|बच्चा कम हिल|बच्चा नहीं हिल|बच्चा हिल नहीं|बच्चा हिला नहीं|पेट में बच्चा नहीं हिल|पेट में बच्चा हिल नहीं|पेट में हिल नहीं|पेट में नहीं हिल|बच्चे की हरकत कम|हरकत नहीं",
     "fever": "bukhar|bukhaar|bukhara|taap|tap|fever|बुखार|बुख़ार|ताप|ज्वर|बोखार",
-    "not_feeding": "doodh nahi pi|doodh nahi pee|doodh nahin pi|doodh nahin pee|dudh nahi pi|dudh nahi pee|doodh na pi|dudh na pi|doodh na piye|dudh na piye|doodh nahi le|doodh nahi pita|doodh nahi peeta|doodh nahi piti|doodh pi nahi|doodh pee nahi|stanpan nahi|not feeding|दूध नहीं पी|दूध नही पी|दूध नहीं पीता|दूध नहीं पीती|दूध नहीं पिया|दूध नहीं ले|दूध पी नहीं|दूध ना पी|दूध नइखे पी|दूध ना पियत|दूध नहीं पियत|दूध नाहीं पी|स्तनपान नहीं|दूध नहीं पी रहा",
+    "not_feeding": "doodh nahi pi|doodh nahi pee|doodh nahin pi|doodh nahin pee|dudh nahi pi|dudh nahi pee|doodh na pi|dudh na pi|doodh na piye|dudh na piye|doodh naikhe pi|dudh naikhe pi|dudh naikhe piyat|doodh nahi le|doodh nahi pita|doodh nahi peeta|doodh nahi piti|doodh pi nahi|doodh pee nahi|stanpan nahi|not feeding|दूध नहीं पी|दूध नही पी|दूध नहीं पीता|दूध नहीं पीती|दूध नहीं पिया|दूध नहीं ले|दूध पी नहीं|दूध ना पी|दूध नइखे पी|दूध ना पियत|दूध नहीं पियत|दूध नाहीं पी|स्तनपान नहीं|दूध नहीं पी रहा",
     "fast_breathing": "tez saans|tej sans|tezi se saans|saans tez|saans tej|saans phool|sans ful|jaldi jaldi saans|fast breathing|तेज सांस|तेज साँस|तेज़ सांस|तेज़ साँस|सांस तेज|साँस तेज|सांस फूल|साँस फूल|जल्दी जल्दी सांस|जल्दी जल्दी साँस|साँस फूले",
     "cold_body": "thanda|thandi|thandaa|cold body|deh thanda|ठंडा|ठण्डा|ठंडी|ठण्डी|देह ठंढा",
     "jaundice": "peela|pila|piliya|peeliya|peeli|pili|jaundice|पीलिया|पीला|पीली|पियर|पियराइल",
@@ -31,25 +32,44 @@ SERVICES = {
     "referral_slip": "referral slip|refer slip|refer ki parchi|refer parchi|referral parchi|referal slip|रेफरल स्लिप|रेफर स्लिप|रेफर की पर्ची|रेफरल पर्ची|रेफर पर्ची|रेफ़रल पर्ची",
 }
 
-PREGNANCY = "pregnant|pregnancy|garbhavati|garbhvati|garbhwati|garbh|garbh se|hamil|anc|antenatal|baccha pet mein|pet mein bachcha|गर्भवती|गर्भवति|गर्भावस्था|गर्भ|हमिल|प्रेग्नेंट|प्रेगनेंट|प्रेग्नेंसी|एएनसी|ए एन सी|पेट में बच्चा|गाभिन"
+PREGNANCY_DANGER_CUES = frozenset({
+    "fits", "bleeding", "blurred_vision", "reduced_fetal_movement", "swelling", "severe_abdominal_pain",
+})
+PREGNANCY = "pregnant|pregnancy|garbhavati|garbhvati|garbhwati|garbh|garbh se|hamil|anc|antenatal|baccha pet mein|bachcha pet mein|bachcha pet me|pet mein bachcha|pet me bachcha|pet mein bachwa|गर्भवती|गर्भवति|गर्भावस्था|गर्भ|हमिल|प्रेग्नेंट|प्रेगनेंट|प्रेग्नेंसी|एएनसी|ए एन सी|पेट में बच्चा|बच्चा पेट में|पेट में बच्चवा|बच्चवा पेट में|गाभिन"
 NEWBORN = "bachcha|bachche|baccha|bacche|bacha|bache|bachha|bachhe|bachwa|baby|newborn|hbnc|navjaat|navjat|janam|बच्चा|बच्चे|बच्चवा|बेबी|नवजात|नवजात शिशु|जन्म|एचबीएनसी|एच बी एन सी|लइका"
 IMMUNISATION = SERVICES["vaccine_given"] + "|immunisation|immunization|टीकाकरण"
 FP_METHOD = "copper t|coppert|koper t|कॉपर टी|कापर टी|कोपर टी|कॉपरटी|nasbandi|nas bandi|नसबंदी|नस बंदी|antara|antra|अंतरा|अन्तरा|अंतराल की गोली|garbh nirodhak goli|garbhnirodhak goli|गर्भनिरोधक गोली|spacing pill|spacing ki goli|chhaya goli|छाया गोली|iucd|आईयूसीडी"
 FP_CONTEXT = FP_METHOD + "|fp|parivar niyojan|pariwaar niyojan|parivaar niyojan|family planning|spacing|परिवार नियोजन|फैमिली प्लानिंग|एफपी"
 OTHER = "other visit|general visit|routine visit|aam mulaqat|सामान्य मुलाकात|सामान्य भेंट"
-FP_DONE = "lag gaya|lag gayi|lag gail|lagal|lagwa liya|lagwa li|lagwa diya|laga diya|ho gayi|ho gai|ho gaya|ho gail|karwa li|karwa liya|kara li|kara liya|kar diya|shuru ki|done|inserted|लग गया|लग गई|लग गयी|लग गइल|लगल|लगवा लिया|लगवा ली|लगवा दिया|लगा दिया|हो गई|हो गयी|हो गया|हो गइल|करवा ली|करा ली|करा लिया|कर दी|शुरू की"
+FP_DONE = "laga|lagi|lag gaya|lag gayi|lag gail|lagal|lagwa liya|lagwa li|lagwa diya|laga diya|ho gayi|ho gai|ho gaya|ho gail|karwa li|karwa liya|kara li|kara liya|kar diya|shuru ki|done|inserted|लगा|लगी|लग गया|लग गई|लग गयी|लग गइल|लगल|लगवा लिया|लगवा ली|लगवा दिया|लगा दिया|हो गई|हो गयी|हो गया|हो गइल|करवा ली|करा ली|करा लिया|कर दी|शुरू की"
 COUNSELLED = "bataya|samjhaya|salah di|baat ki|counselled|counseled|batavle|बताया|समझाया|सलाह दी|बात की|बतवले"
 REFERRAL_DONE = "refer kiya|refer ki|refer kar diya|referred|phc bheja|health centre bheja|रेफर किया|रेफ़र किया|रेफर कर दिया|पीएचसी भेजा|phc भेजा|स्वास्थ्य केंद्र भेजा"
 PLANNED = "ke liye|liye|ke khatir|lagwana|lagwana hai|lagwana tha|lagana|lagana hai|lagna hai|karana|karani hai|karwana|karwana hai|karvani hai|dena hai|deni hai|dilana hai|due|pending|scheduled|lagne wala|के लिए|के खातिर|लगवाना|लगवानी|लगाना|लगना|कराना|करानी|करवाना|करवानी|देना है|देनी है|देना बा|लगने वाला|बाकी|देनी थी"
 NEGATIONS = frozenset("nahi nahin nai na naa no not none without nahiin nhi nahee nahiye naikhe naikhi naikhan नहीं नही न ना नाही नाहीं नइखे नइखी नइखन बिना".split())
-NEGATION_FILLERS = frozenset("hai hain tha thi the ba baa rahe raha rahi gaya gayi bhi bilkul koi ab abhi kuch ka ki ke ko mein me kauno abahi नहीं है हैं था थी थे बा रहे रहा रही गया गई भी बिल्कुल कोई अब अभी कुछ का की के को में कौनो".split()) - NEGATIONS
+NEGATION_FILLERS = frozenset("hai hain tha thi the ba baa bate hau rahe raha rahi rahal gaya gayi gaye bhi bilkul koi ab abhi kuch ka ki ke ko mein me kauno abahi है हैं था थी थे बा बाटे हउ रहे रहा रही रहल गया गई गए गये भी बिल्कुल कोई अब अभी कुछ का की के को में कौनो".split())
 BOUNDARY = frozenset("| aur or and par lekin magar but balki sirf only और या पर लेकिन मगर बल्कि सिर्फ केवल".split())
+_COPULAS = frozenset("hai hain tha thi ba baa bate hau है हैं था थी बा बाटे हउ".split())
+_DEVANAGARI_MARKS = str.maketrans("", "", "़ँं")
+_LONG_VOWELS = {"a": "a", "e": "i", "i": "i", "o": "u", "u": "u"}
+
+
+@lru_cache(maxsize=4096)
+def normalize_token(token: str) -> str:
+    token = unicodedata.normalize("NFKC", token).casefold().translate(_DEVANAGARI_MARKS)
+    return re.sub(r"([aeiou])\1+", lambda match: _LONG_VOWELS[match[1]], token).replace("w", "v").replace("sh", "s")
+
+
+def normalized_set(forms: str) -> frozenset[str]:
+    return frozenset(map(normalize_token, forms.split()))
 
 
 def tokenize(text: str) -> tuple[str, ...]:
     words = []
-    for char in unicodedata.normalize("NFKC", text).casefold():
+    text = unicodedata.normalize("NFKC", text).casefold()
+    for i, char in enumerate(text):
         if unicodedata.category(char)[0] in "LMN":
+            words.append(char)
+        elif char in ".-/–" and 0 < i < len(text) - 1 and text[i - 1].isdecimal() and text[i + 1].isdecimal():
             words.append(char)
         elif char in ",;.!?।॥\n":
             words.append(" | ")
@@ -60,30 +80,60 @@ def tokenize(text: str) -> tuple[str, ...]:
 
 @lru_cache(maxsize=None)
 def _phrases(forms: str) -> tuple[tuple[str, ...], ...]:
-    return tuple(sorted({tokenize(form) for form in forms.split("|")}, key=len, reverse=True))
+    phrases = {tuple(map(normalize_token, tokenize(form))) for form in forms.split("|")}
+    return tuple(sorted(filter(None, phrases), key=len, reverse=True))
 
 
-def mentions(words: tuple[str, ...], forms: str) -> set[tuple[int, int]]:
-    return {
-        (i, i + len(phrase))
-        for phrase in _phrases(forms)
-        for i in range(len(words) - len(phrase) + 1)
-        if words[i:i + len(phrase)] == phrase
-    }
+def token_matches(a: str, b: str) -> bool:
+    if a == b:
+        return True
+    if min(len(a), len(b)) < 5 or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) > len(b):
+        a, b = b, a
+    for i, (left, right) in enumerate(zip(a, b)):
+        if left != right:
+            return a[i + (len(a) == len(b)):] == b[i + 1:]
+    return True
+
+
+def mentions(words: tuple[str, ...], forms: str, *, fuzzy: bool = False) -> set[tuple[int, int]]:
+    words = tuple(map(normalize_token, words))
+    matches = set()
+    for phrase in _phrases(forms):
+        for i in range(len(words) - len(phrase) + 1):
+            end = i + len(phrase)
+            span = words[i:end]
+            if span == phrase or (fuzzy and all(token_matches(a, b) for a, b in zip(span, phrase))):
+                matches.add((i, end))
+    return matches
 
 
 def contains(words: tuple[str, ...], forms: str) -> bool:
     return bool(mentions(words, forms))
 
 
+def trailing_negation(
+    words: tuple[str, ...], end: int, stop: int, *, fillers: frozenset[str] = NEGATION_FILLERS, window: int = 4,
+) -> int | None:
+    for i in range(end, min(stop, end + window)):
+        word = words[i]
+        if word in NEGATIONS:
+            # A clause-final "hai na" is a conversational tag. "Bukhar na ba" still denies fever.
+            if (word in {"na", "naa", "न", "ना"} and i > end and words[i - 1] in _COPULAS
+                    and (i + 1 == len(words) or words[i + 1] in BOUNDARY)):
+                return None
+            return i
+        if word not in fillers:
+            break
+    return None
+
+
 def affirmed(words: tuple[str, ...], span: tuple[int, int], other_mentions: set[tuple[int, int]]) -> bool:
     start, end = span
     stop = min((left for left, _ in other_mentions if left >= end), default=len(words))
-    for word in words[end:min(stop, end + 4)]:
-        if word in NEGATIONS:
-            return False
-        if word not in NEGATION_FILLERS:
-            break
+    if trailing_negation(words, end, stop) is not None:
+        return False
     stop = max((right for _, right in other_mentions if right <= start), default=0)
     for i in range(start - 1, max(stop - 1, start - 4), -1):
         word = words[i]

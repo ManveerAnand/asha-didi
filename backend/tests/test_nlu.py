@@ -297,3 +297,232 @@ def test_voice_routes_keyed_round_trip_without_network(voice_client, monkeypatch
     tts = voice_client.post("/api/tts", json={"text": "ठीक है", "lang": "hi-IN"})
     assert tts.headers["content-type"] == "audio/wav"
     assert tts.content == wav_header
+
+
+@pytest.mark.parametrize(
+    "transcript, beneficiary, kind, month, symptoms, services",
+    [
+        ("Matlab Sunita, woh pehla mahina hai abhi, BP naap liya",
+         1, "ANC", 1, [], ["bp_check"]),
+        ("दीदी सुनीता ने बताया दूसरा महीना लगा है। कल फिर जाऊँगी।",
+         1, "ANC", 2, [], []),
+        ("Ramesh ki patni ke ghar gayil rahal, teesra mahina ba, लोहे की गोली दी",
+         1, "ANC", 3, [], ["ifa_tablets"]),
+        ("हाँ, सुनीता को चौथा मास लगा है, कह रही थीं कि कोई दिक्कत नहीं",
+         1, "ANC", 4, [], []),
+        ("सुनीता दीदी, पाँचवाँ महिना चलत बा, माथा दुख रहा है",
+         1, "ANC", 5, ["headache"], []),
+        ("Kal gayi thi, Sunita ka chhatha mahina chal raha hau, pet me bahut dard",
+         1, "ANC", 6, ["severe_abdominal_pain"], []),
+        ("सुनिता के घर गए थे ना, सातवें महीने में पेट में बच्चा हिल नहीं रहा",
+         1, "ANC", 7, ["reduced_fetal_movement"], []),
+        ("Ramesh ki patni ka aathwaan mahina chal raha ba, pair suj gail",
+         1, "ANC", 8, ["swelling"], []),
+        ("वो सुनीता का नौवाँ महीना है न। सर दुखता है और पाँव फूलल बा।",
+         1, "ANC", 9, ["headache", "swelling"], []),
+        ("Are woh सुनिता ke पैर सूज गए हैं आज subah se",
+         1, "ANC", 7, ["swelling"], []),
+        ("Woh Sunita ko daure pad rahe hain didi, abhi ghar se aa rahi hoon",
+         1, "ANC", 7, ["fits"], []),
+        ("Sunita ko dekhne gayi thi na, aankhon se saaf nahi dikh raha",
+         1, "ANC", 7, ["blurred_vision"], []),
+        ("हाँ दीदी, सुनीता के यहाँ गई थी, खून भी निकला",
+         1, "ANC", 7, ["bleeding"], []),
+        ("Woh Sunita bolat rahal halchal kam ba abahi",
+         1, "ANC", 7, ["reduced_fetal_movement"], []),
+        ("सुनीता कह रही थी ना, पेट में बहुत तेज़ दर्द उठा",
+         1, "ANC", 7, ["severe_abdominal_pain"], []),
+        ("रेखा का नवजात बच्चा दू दिन का है, उसको झटके आए",
+         3, "HBNC", None, ["fits"], []),
+        ("Rekha ke baby ki saans tej chal rahi ba, do din ka hai",
+         3, "HBNC", None, ["fast_breathing"], []),
+        ("Are Rekha Kumari ka baby hai na, dudh naikhe piyat",
+         3, "HBNC", None, ["not_feeding"], []),
+        ("Rekha ka bachcha, अरे ठंडा है, बुखार बिल्कुल नहीं बा",
+         3, "HBNC", None, ["cold_body"], []),
+        ("Anjli ke ghar gayi thi, पोलियो का टीका लगवा दिया",
+         5, "IMMUNISATION", None, [], ["vaccine_given"]),
+        ("Pooja didi se nas bandi ke khatir baat ki, kal phir dekhungi",
+         4, "FP_REFERRAL", None, [], ["fp_counselling"]),
+        ("पूजा ने कहा ना, कॉपर टी आज लग गया बा",
+         4, "FP_REFERRAL", None, [], ["fp_service_done"]),
+        ("रमेश की पत्नी के घर जा के आए, आज सातवां महीना है, कपार दुखता बा",
+         1, "ANC", 7, ["headache"], []),
+        ("Didi Sunita ke ghar gayi thi, झटके नहीं आए aur baaki theek",
+         None, None, None, [], []),
+    ],
+)
+def test_conversational_visit_transcripts(transcript, beneficiary, kind, month, symptoms, services, households):
+    result = extract(transcript, households)
+    fields = result["fields"]
+    assert (fields["beneficiary_id"], fields["visit_type"], fields["pregnancy_month"]) == (beneficiary, kind, month)
+    assert fields["symptoms"] == symptoms
+    assert fields["services_given"] == services
+    if beneficiary is None:
+        assert [h["id"] for h in result["candidates"]] == [1, 2]
+
+
+@pytest.mark.parametrize(
+    "transcript, expected",
+    [
+        ("दीदी, हां जी, सही है।", "yes"),
+        ("Bilkul sahi ji!", "yes"),
+        ("Haan didi, bilkul sahi hai", "yes"),
+        ("ठीक है, दीदी", "yes"),
+        ("हाँ, जी", "yes"),
+        ("दीदी, हो गया।", "yes"),
+        ("जी, सही बात।", "yes"),
+        ("हँ, ठीक बाटे।", "yes"),
+        ("दीदी, आज किस घर जाना है पहले?", "today_list"),
+        ("Didi jara aaj ki list bata do", "today_list"),
+        ("Matlab kahan jana hai abhi didi", "today_list"),
+        ("हाँ दीदी, मगर रेखा कुमारी", "log_visit"),
+        ("Haan lekin mera matlab Sunita Kumari tha", "log_visit"),
+        ("दीदी हमार हिसाब आज बताईं", "hisaab"),
+    ],
+)
+def test_conversational_intents(transcript, expected):
+    assert classify(transcript) == expected
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["Haan ji, lekin aathvan mahina chal raha ba", "हाँ मगर आठवाँ महीना चल रहा है दीदी"],
+)
+def test_ordinal_after_assent_is_a_correction(answer, households):
+    draft = extract("सुनीता को सात महीने हैं और पैर में सूजन है", households)
+    assert classify(answer) == "log_visit"
+    assert apply_correction(draft["fields"], answer, households)["fields"] == {
+        **draft["fields"], "pregnancy_month": 8,
+    }
+
+
+@pytest.mark.parametrize(
+    "transcript, expected",
+    [
+        ("आठवां महीना है हाथ पैर में सूजन है माथा भी दुखता है",
+         {"pregnancy_month": 8, "symptoms": ["swelling", "headache"]}),
+        ("सुनीता का पैर सूजल बा, कपार दुखाता",
+         {"beneficiary_id": 1, "symptoms": ["swelling", "headache"]}),
+        ("ललिता देवी पांचवा महीना", {"pregnancy_month": 5}),
+        ("ललिता देवी पाँचवाँ महीना", {"pregnancy_month": 5}),
+        ("ललिता देवी पांचवां महीना", {"pregnancy_month": 5}),
+        ("ललिता देवी पंचवा महीना", {"pregnancy_month": 5}),
+        ("naal mein pus hai", {"symptoms": ["umbilical_infection"]}),
+        ("बच्चा ठंडा पड़ गया है सांस जल्दी जल्दी ले रहा है", {"symptoms": ["cold_body", "fast_breathing"]}),
+        ("ना सूजन ना बुखार", {"symptoms": []}),
+        ("पूजा को अंतरा का इंजेक्शन लगा", {"beneficiary_id": 4, "services_given": ["fp_service_done"]}),
+        # Additional conversational visits.
+        ("सुनीता सात महिने, कपार कल से दुखात बा", {"pregnancy_month": 7, "symptoms": ["headache"]}),
+        ("Ramesh ki patni ka saatwaan mahina, sir zyada dukhta raha",
+         {"beneficiary_id": 1, "pregnancy_month": 7, "symptoms": ["headache"]}),
+        ("ललिता को माथा बिल्कुल नहीं दुख रहा लेकिन खून भी आया", {"symptoms": ["bleeding"]}),
+        ("सुनीता के पाँव सूजने लगे जब से घर आई हैं", {"visit_type": "ANC", "symptoms": ["swelling"]}),
+        ("ललिता का पचहत्तर महीना चल रहा है", {"pregnancy_month": None}),
+        ("ललिता का सड़वा महीना बताया", {"pregnancy_month": None}),
+        ("Lalita panch ya chhe mahine pregnant hai", {"pregnancy_month": None}),
+        ("ललिता ५-६ महीने की गर्भवती है", {"pregnancy_month": None}),
+        ("Lallita 5.5 months pregnant", {"pregnancy_month": None}),
+        ("रेखा के नवजात की naal से पीप आ रहा है", {"symptoms": ["umbilical_infection"]}),
+        ("रेखा का बच्चा साँस बहुत तेज़ तेज़ ले रहा है", {"symptoms": ["fast_breathing"]}),
+        ("रेखा का बच्चा साँसें एकदम जल्दी जल्दी खींचता है", {"symptoms": ["fast_breathing"]}),
+        ("Sunita ke yahan koi sujan ya bukhar kuch bhi nahi hai", {"symptoms": [], "beneficiary_id": None}),
+        ("Sunita Devi ko na sujan thi na bukhar tha lekin kapar ab dukhata hai", {"symptoms": ["headache"]}),
+        ("Rekha ke newborn ko bukharr hai abhi", {"symptoms": ["fever"]}),
+        ("रेखा के नवजात को बुखार है और नाल में मवाद नहीं", {"symptoms": ["fever"]}),
+        ("Pooja ka antara ka injection abhi nahi laga", {"services_given": []}),
+    ],
+)
+def test_morphology_and_scope_in_visit_transcripts(transcript, expected, households):
+    result = extract(transcript, households)
+    assert {key: result["fields"][key] for key in expected} == expected
+    if "pregnancy_month" in expected and expected["pregnancy_month"] is None:
+        assert "pregnancy_month" in result["missing"]
+
+
+@pytest.mark.parametrize(
+    "transcript, expected",
+    [
+        ("हाँ बिल्कुल ठीक है", "yes"),
+        ("सब सही है", "yes"),
+        ("theek", "yes"),
+        ("nahi nahi", "no"),
+        ("नहीं महीना गलत है", "no"),
+        ("आज किसके घर जाना है", "today_list"),
+        ("इस महीने कितने रुपये बने", "hisaab"),
+        # Additional conversational intents.
+        ("हां जी सब एकदम सही", "yes"),
+        ("Haan didi, bilkul thik ba", "yes"),
+        ("दीदी, सब सही है लेकिन सातवाँ महीना", "log_visit"),
+        ("Haan lekin kapar bahut dukhat ba", "log_visit"),
+        ("नहीं ये नाम सही नहीं है दीदी", "no"),
+        ("नहीं दीदी छठा महीना चल रहा है", "log_visit"),
+        ("दिदी बताइए आज किनके घर जाऊँ", "today_list"),
+        ("Kitni kamai is month ki hui didi", "hisaab"),
+        ("कपार आज से दुखात बा", "log_visit"),
+        ("हां पता नहीं शायद", "unknown"),
+    ],
+)
+def test_compositional_intent_scoring(transcript, expected):
+    assert classify(transcript) == expected
+
+
+@pytest.mark.parametrize(
+    "answer, expected",
+    [
+        ("koi taklif nahi", {"symptoms": []}),
+        ("सूजन या सिर दर्द जैसी कोई समस्या नहीं", {"symptoms": []}),
+        ("दीदी माथा आज नहीं दुखा, पर हलचल कम बा", {"symptoms": ["reduced_fetal_movement"]}),
+        ("चार नहीं, अठवा महीना चल रहा है", {"pregnancy_month": 8}),
+    ],
+)
+def test_morphology_in_draft_corrections(answer, expected, households):
+    draft = extract("ललिता चार महीने सूजन और सिर दर्द", households)
+    result = apply_correction(draft["fields"], answer, households)
+    assert result["fields"] == {**draft["fields"], **expected}
+
+
+@pytest.mark.parametrize(
+    "transcript, expected",
+    [
+        ("सुनीता के दोनों पैर फूले हुए हैं", ["swelling"]),
+        ("ललिता का चेहरा फूला हुआ है", ["swelling"]),
+        ("सुनिता की देह फूली है", ["swelling"]),
+        ("फूले हुए", ["swelling"]),
+        ("Sunita ke paon phoole nahin hain", []),
+        ("रेखा के बच्चे की साँस फूली हुई है", ["fast_breathing"]),
+        ("ललिता का सिर भारी है", ["headache"]),
+        ("माथा भी भारीपन लग रहा है", ["headache"]),
+        ("Kapaar ab bahut bhaari ba", ["headache"]),
+        ("रेखा के बच्चे की देह गरम है", ["fever"]),
+        ("बच्चे का बदन बहुत गर्म है", ["fever"]),
+        ("Rekha ke bachche ka badan garam bate", ["fever"]),
+        ("Didi, bachwa tapat ba", ["fever"]),
+        ("देह बिल्कुल गरम नहीं है", []),
+        ("रेखा ने गरम पानी दिया", []),
+        ("रोटी फूली हुई है", []),
+    ],
+)
+def test_inflected_swelling_discomfort_and_fever(transcript, expected, households):
+    assert extract(transcript, households)["fields"]["symptoms"] == expected
+
+
+@pytest.mark.parametrize(
+    "transcript, expected",
+    [
+        ("सही लिखा है", "yes"),
+        ("जी, एकदम सही लिखा है दीदी", "yes"),
+        ("कर दो सेव", "yes"),
+        ("save kar do", "yes"),
+        ("darj karo", "yes"),
+        ("दीदी सेव कर दीजिए", "yes"),
+        ("ok", "yes"),
+        ("okay", "yes"),
+        ("thik hai", "yes"),
+        ("save mat karo", "no"),
+        ("Okay, lekin aath mahine", "log_visit"),
+        ("सही नहीं लिखा है", "no"),
+    ],
+)
+def test_readback_and_save_confirmations(transcript, expected):
+    assert classify(transcript) == expected

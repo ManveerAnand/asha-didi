@@ -1,10 +1,10 @@
 import os
-import re
 from datetime import date
 from difflib import SequenceMatcher
 
 from . import lexicon as lex
 from .numbers import DAY_UNITS, MONTH_UNITS, parse_number
+from .symptoms import symptoms_in
 
 
 VISIT_TYPES = ("ANC", "HBNC", "IMMUNISATION", "FP_REFERRAL", "OTHER")
@@ -16,6 +16,9 @@ _CONSONANTS = dict(zip(
 ))
 _VOWELS = dict(zip("अआइईउऊऋएऐओऔ", "a a i i u u ri e ai o au".split()))
 _SIGNS = dict(zip("ािीुूृेैोौंँः", "a i i u u ri e ai o au n n h".split()))
+_CALENDAR_MONTH = lex.normalized_set("is iss us har last next this every pichle agle mera uska इस उस हर पिछले अगले मेरा उसका")
+_NUMBER_ALTERNATIVES = lex.normalized_set("ya or se to या से")
+_AGE_ENDINGS = lex.normalized_set("ka ki ke old का की के")
 
 
 def _name_token(word: str) -> str:
@@ -35,7 +38,7 @@ def _name_token(word: str) -> str:
             inherent = False
     if inherent:
         fragments.pop()
-    return re.sub(r"([aeiou])\1+", r"\1", "".join(fragments)).replace("w", "v")
+    return lex.normalize_token("".join(fragments))
 
 
 def _beneficiary(words: tuple[str, ...], households: list[dict], visit_type: str | None) -> tuple[list[dict], bool]:
@@ -43,9 +46,11 @@ def _beneficiary(words: tuple[str, ...], households: list[dict], visit_type: str
     ranked = []
     for household in households:
         score = (0, 0, 0.0)
-        names = [household["name"], household.get("name_hi", ""), *(household.get("aliases") or [])]
-        first = lex.tokenize(household["name"])[:1]
-        variants = {tuple(map(_name_token, lex.tokenize(name))) for name in names if name} | {tuple(map(_name_token, first))}
+        names = [household["name"], household.get("name_hi") or ""]
+        full_names = [tuple(map(_name_token, lex.tokenize(name))) for name in names if name]
+        variants = set(full_names)
+        variants.update(name[:1] for name in full_names)
+        variants.update(tuple(map(_name_token, lex.tokenize(alias))) for alias in household.get("aliases") or [])
         exact = {
             (i, i + len(variant))
             for variant in variants if variant
@@ -85,39 +90,61 @@ def _beneficiary(words: tuple[str, ...], households: list[dict], visit_type: str
     return by_category or matches, best[1] == 1
 
 
-def _quantity(words: tuple[str, ...], units: frozenset[str], minimum: int, maximum: int) -> tuple[int | None, bool]:
-    found = None
+def _quantity(
+    words: tuple[str, ...], units: frozenset[str], minimum: int, maximum: int, *, correction: bool = False,
+) -> tuple[int | None, bool]:
+    values = set()
     mentioned = False
-    for i, unit in enumerate(words[1:], 1):
-        if unit not in units:
+    unknown = False
+    is_month = units == MONTH_UNITS
+    for i, unit in enumerate(words):
+        if lex.normalize_token(unit) not in units:
             continue
-        if units == DAY_UNITS and words[i + 1:i + 2] in {("se",), ("से",), ("since",), ("tak",), ("तक",)}:
+        if not is_month and words[i + 1:i + 2] in {("se",), ("से",), ("since",), ("tak",), ("तक",)}:
             continue
-        value = parse_number(words[i - 1])
-        if value is None:
+        previous = words[i - 1] if i else ""
+        if is_month and (lex.normalize_token(previous) in _CALENDAR_MONTH or correction and previous in {"", "|"}):
+            continue
+        value = parse_number(previous, allow_ordinal=is_month)
+        age_context = any(char.isdecimal() for char in previous) or (
+            i + 1 < len(words) and lex.normalize_token(words[i + 1]) in _AGE_ENDINGS
+        )
+        if value is None and not is_month and not age_context:
             continue
         mentioned = True
-        if lex.affirmed(words, (i - 1, i + 1), set()):
-            found = value if minimum <= value <= maximum else None
-    return found, mentioned
+        if not lex.affirmed(words, (max(0, i - 1), i + 1), set()):
+            continue
+        range_start = i - 2
+        if range_start >= 0 and lex.normalize_token(words[range_start]) in _NUMBER_ALTERNATIVES:
+            range_start -= 1
+        is_range = range_start >= 0 and parse_number(words[range_start], allow_ordinal=is_month) is not None
+        if value is None or not minimum <= value <= maximum or is_range:
+            unknown = True
+        else:
+            values.add(value)
+    return (next(iter(values)) if len(values) == 1 and not unknown else None), mentioned
 
 
-def _visit_type(words: tuple[str, ...], month_mentioned: bool, days_mentioned: bool) -> str | None:
+def _visit_type(
+    words: tuple[str, ...], month_mentioned: bool, days_mentioned: bool, symptoms: list[str],
+) -> str | None:
     if lex.contains(words, lex.FP_CONTEXT):
         return "FP_REFERRAL"
     if lex.contains(words, lex.PREGNANCY + "|" + lex.SERVICES["tt_injection"]):
         return "ANC"
-    vaccine = lex.contains(words, lex.IMMUNISATION)
+    newborn = lex.contains(words, lex.NEWBORN)
     if month_mentioned and not days_mentioned and (
-        not lex.contains(words, lex.NEWBORN) or lex.contains(words, lex.SYMPTOMS["reduced_fetal_movement"])
+        not newborn or "reduced_fetal_movement" in symptoms
     ):
         return "ANC"
-    if vaccine:
+    if lex.contains(words, lex.IMMUNISATION):
         return "IMMUNISATION"
-    if days_mentioned or lex.contains(words, lex.NEWBORN):
+    if days_mentioned or newborn:
         return "HBNC"
     if lex.contains(words, lex.OTHER):
         return "OTHER"
+    if lex.PREGNANCY_DANGER_CUES.intersection(symptoms):
+        return "ANC"
     return None
 
 
@@ -136,14 +163,10 @@ def _find_codes(words: tuple[str, ...], forms: dict[str, str]) -> tuple[list[str
     return sorted(positive, key=positive.get), [code for code in spans if spans[code]]
 
 
-def _symptoms(words: tuple[str, ...], visit_type: str | None) -> tuple[list[str], bool]:
-    codes, mentioned = _find_codes(words, lex.SYMPTOMS)
+def _symptoms_for_visit(codes: list[str], visit_type: str | None) -> list[str]:
     if "high_fever" in codes and visit_type in {"HBNC", "IMMUNISATION"}:
         codes = list(dict.fromkeys("fever" if code == "high_fever" else code for code in codes))
-    if visit_type != "ANC" and "reduced_fetal_movement" in codes:
-        codes.remove("reduced_fetal_movement")
-    clear = lex.contains(words, "koi lakshan nahi|koi dikkat nahi|no symptoms|koi takleef nahi|कोई लक्षण नहीं|कोई दिक्कत नहीं|कोई तकलीफ नहीं")
-    return codes, bool(mentioned) or clear
+    return [code for code in codes if code != "reduced_fetal_movement" or visit_type == "ANC"]
 
 
 def _clause_end(words: tuple[str, ...], start: int, limit: int, spans: set[tuple[int, int]]) -> int:
@@ -172,6 +195,8 @@ def _services(words: tuple[str, ...], visit_type: str | None) -> tuple[list[str]
 
     methods = lex.mentions(words, lex.FP_METHOD)
     completed = lex.mentions(words, lex.FP_DONE)
+    completed = {(start, end) for start, end in completed
+                 if not any(start == left and end < right for left, right in completed)}
     advised = lex.mentions(words, lex.COUNSELLED)
     fp_mentions = lex.mentions(words, lex.FP_CONTEXT)
     fp_fillers = lex.NEGATION_FILLERS | {
@@ -232,7 +257,8 @@ def extract(transcript: str, households: list[dict]) -> dict:
     words = lex.tokenize(transcript)
     month, month_mentioned = _quantity(words, MONTH_UNITS, 1, 9)
     days, days_mentioned = _quantity(words, DAY_UNITS, 0, 366)
-    visit_type = _visit_type(words, month_mentioned, days_mentioned)
+    symptom_codes, _ = symptoms_in(words)
+    visit_type = _visit_type(words, month_mentioned, days_mentioned, symptom_codes)
     matches, fuzzy = _beneficiary(words, households, visit_type)
     household = matches[0] if len(matches) == 1 else None
     source = "rules"
@@ -254,7 +280,7 @@ def extract(transcript: str, households: list[dict]) -> dict:
                 if household:
                     fuzzy, source = True, "llm"
 
-    symptoms, _ = _symptoms(words, visit_type)
+    symptoms = _symptoms_for_visit(symptom_codes, visit_type)
     services, _, referred = _services(words, visit_type)
     fields = {
         "beneficiary_id": household["id"] if household else None,
@@ -276,18 +302,22 @@ def apply_correction(fields: dict, utterance: str, households: list[dict]) -> di
     words = lex.tokenize(utterance)
     # Leading "nahi" often rejects the readback without punctuation in speech transcripts.
     correction = words[1:] if words and words[0] in lex.NEGATIONS else words
-    month, month_mentioned = _quantity(correction, MONTH_UNITS, 1, 9)
-    days, days_mentioned = _quantity(correction, DAY_UNITS, 0, 366)
+    month, month_mentioned = _quantity(correction, MONTH_UNITS, 1, 9, correction=True)
+    days, days_mentioned = _quantity(correction, DAY_UNITS, 0, 366, correction=True)
     answer = [word for word in words if word != "|"]
     if len(answer) == 1:
-        number = parse_number(answer[0])
+        number = parse_number(answer[0], allow_ordinal=fields.get("visit_type") == "ANC")
         if number is not None:
             if fields.get("visit_type") == "ANC" and 1 <= number <= 9 and fields.get("pregnancy_month") is None:
                 month = number
             if fields.get("visit_type") == "HBNC" and 0 <= number <= 366 and fields.get("child_age_days") is None:
                 days = number
     # A duration correction must not reclassify an already identified visit.
-    visit_type = _visit_type(words, month_mentioned and not fields.get("visit_type"), days_mentioned and not fields.get("visit_type"))
+    known_type = bool(fields.get("visit_type"))
+    symptom_codes, symptom_mentioned = symptoms_in(words)
+    visit_type = _visit_type(
+        words, month_mentioned and not known_type, days_mentioned and not known_type, [] if known_type else symptom_codes,
+    )
     if visit_type == "IMMUNISATION" and fields.get("visit_type") == "ANC" and not lex.contains(words, lex.NEWBORN):
         visit_type = "ANC"
     matches, fuzzy = _beneficiary(words, households, visit_type or revised.get("visit_type"))
@@ -297,13 +327,12 @@ def apply_correction(fields: dict, utterance: str, households: list[dict]) -> di
         revised["beneficiary_id"] = revised["beneficiary_name"] = None
     if visit_type:
         revised["visit_type"] = visit_type
-    if month is not None:
+    if month is not None or month_mentioned:
         revised["pregnancy_month"] = month
-    if days is not None:
+    if days is not None or days_mentioned:
         revised["child_age_days"] = days
-    symptoms, symptom_mentioned = _symptoms(words, revised.get("visit_type"))
     if symptom_mentioned:
-        revised["symptoms"] = symptoms
+        revised["symptoms"] = _symptoms_for_visit(symptom_codes, revised.get("visit_type"))
     services, mentioned, referred = _services(words, revised.get("visit_type"))
     if mentioned:
         revised["services_given"] = list(dict.fromkeys(
