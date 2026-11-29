@@ -1,5 +1,5 @@
 from . import lexicon as lex
-from .numbers import DAY_UNITS, MONTH_UNITS
+from .numbers import DAY_UNITS, MONTH_UNITS, parse_number
 from .symptoms import symptoms_in
 
 
@@ -13,7 +13,12 @@ _ACK_SUPPORT = lex.normalized_set(
     "hai hain ba bate hau ho gaya gayi gail sab baat bilkul ekdam exactly yahi ye yeh vo woh likha likhi likhe "
     "है हैं बा बाटे हउ हो गया गई गइल सब बात बिल्कुल बिलकुल एकदम यही ये यह वो लिखा लिखी लिखे"
 )
-_SAVE = lex.normalized_set("save sev darj darz record mark confirm jod सेव सेब दर्ज मार्क कन्फर्म जोड़")
+_SAVE = lex.normalized_set(
+    "save sev darj darz record mark confirm jod entry pakka pakki likh likho likhen likhin "
+    "सेव सेब दर्ज मार्क कन्फर्म जोड़ एंट्री पक्का पक्की लिख लिखो लिखें लिखीं"
+)
+_STRONG_YES = lex.normalized_set("haan han ha yes ji ok okay theek thik हाँ हां हँ हा जी ओके ठीक")
+_DEFER = lex.normalized_set("abhi abahi filhal अभी अभिए फिलहाल")
 _IMPERATIVE = lex.normalized_set(
     "kar karo kariye kijiye do dijiye please kardo kardijiye kardena doon dun "
     "कर करो करें करिए कीजिए दो दीजिए करदो करदीजिए करदें दूँ दूं"
@@ -38,10 +43,13 @@ _UNCERTAIN = {
     tuple(lex.normalize_token(word) for word in lex.tokenize(phrase))
     for phrase in ("pata nahi", "pata nahin", "maloom nahi", "not sure", "पता नहीं", "मालूम नहीं")
 }
-_CANCEL = "cancel|cancel draft|cancel karo|draft hata do|visit hata do|mat jodo|कैंसल|रद्द करो|मसौदा हटा दो"
+_CANCEL = "cancel|radd|rad|draft hata do|visit hata do|mat jodo|कैंसल|रद्द|रद|मसौदा हटा दो|विजिट हटा दो"
+_CANCEL_DENIED = "do not cancel|dont cancel|don't cancel|cancel mat karo|radd mat karo|कैंसल मत करो|रद्द मत करो"
+_DRAFT_DISCARD = "mat likho|मत लिखो|mat karo darj|मत करो दर्ज|hata do|हटा दो"
+_DISCARD_SUPPORT = lex.normalized_set("hata ise isko isse हटा इसे इसको इससे")
 _FIELD_WORDS = lex.normalized_set(
-    "mahina mahine month months age umar naam nam name symptom seva service number "
-    "महीना महीने माह उम्र नाम लक्षण सेवा संख्या"
+    "mahina mahine month months age umar naam nam name symptom seva service number bp tika "
+    "महीना महीने माह उम्र नाम लक्षण सेवा संख्या बीपी टीका"
 ) | MONTH_UNITS | DAY_UNITS
 _CONTRAST = lex.normalized_set("lekin magar par but lakini लेकिन मगर पर परंतु परन्तु")
 _WHERE = lex.normalized_set("kahan kahaan kaha kidhar kis kiske kiska kin kaun where कहाँ कहां किधर किस किसके किसका किनके कौन")
@@ -53,7 +61,8 @@ _TODAY_LIST = (
     "aaj kis ghar jana|aaj kis ghar jaana|aaj kaun se ghar|list batao|aaj ki list|kahan jaana hai|"
     "kahan jana hai|kahaan jana hai|today list|आज कहाँ जाना|आज कहां जाना|आज किधर जाना|आज किस घर जाना|"
     "आज कौन से घर|कहाँ जाना है|कहां जाना है|लिस्ट बताओ|आज की लिस्ट|आज की सूची|आज कहाँ जाएँ|"
-    "आज कहाँ जाएं|आज कहाँ जाए|aaj ke ghar|आज कहाँ जाएब|aaj kahan jaai|aaj kis ghar jaai"
+    "आज कहाँ जाएं|आज कहाँ जाए|aaj ke ghar|आज कहाँ जाएब|aaj kahan jaai|aaj kis ghar jaai|"
+    "आज कहाँ जाया के बा|आज कहां जाया के बा|aaj kahan jaya ke ba"
 )
 _VISIT_CUES = "|".join((
     lex.PREGNANCY, lex.NEWBORN, lex.IMMUNISATION, lex.FP_CONTEXT, lex.OTHER, lex.REFERRAL_DONE,
@@ -83,13 +92,31 @@ def is_uncertain(transcript: str) -> bool:
     return tuple(lex.normalize_token(word) for word in lex.tokenize(transcript) if word != "|") in _UNCERTAIN
 
 
-def classify(transcript: str) -> str:
+def readback_assent(transcript: str, name_tokens: set[str]) -> bool:
+    words = lex.tokenize(transcript)
+    core = tuple(lex.normalize_token(word) for word in words if word != "|")
+    tokens = set(core)
+    if not core or core[0] not in _STRONG_YES or not tokens & _SAVE:
+        return False
+    if (tokens & (_DENIAL | _FIELD_WORDS | _CONTRAST | name_tokens)
+            or any(char.isnumeric() for word in core for char in word)
+            or lex.contains(words, _VISIT_CUES) or symptoms_in(words)[1]):
+        return False
+    known = _ASSENT | _ACK_SUPPORT | _COURTESY | _SAVE | _IMPERATIVE | _SAVE_SUPPORT | _DEFER | _FILLERS
+    noise = [word for word in core if word not in known]
+    return len(noise) <= 1 and all(len(word) <= 3 and parse_number(word, allow_ordinal=True) is None for word in noise)
+
+
+def classify(transcript: str, *, draft_open: bool = False) -> str:
     words = lex.tokenize(transcript)
     if is_filler(transcript):
         return "unknown"
     core = tuple(lex.normalize_token(word) for word in words if word != "|")
     tokens = set(core)
-    if lex.contains(words, _CANCEL):
+    if lex.contains(words, _CANCEL) and not lex.contains(words, _CANCEL_DENIED):
+        return "cancel"
+    if (draft_open and lex.contains(words, _DRAFT_DISCARD)
+            and tokens <= _DENIAL | _COURTESY | _IMPERATIVE | _SAVE | _ACK_SUPPORT | _DISCARD_SUPPORT):
         return "cancel"
     short_bonus = 1 if len(core) <= 4 else 0
     assent = sum(2 if word not in _COURTESY else 1 for word in core if word in _ASSENT)
@@ -100,7 +127,7 @@ def classify(transcript: str) -> str:
     if save_request:
         assent += 2
         scaffolding |= _SAVE | _IMPERATIVE | _SAVE_SUPPORT
-    if denial >= 2 and tokens <= scaffolding | _DENIAL | _FIELD_WORDS | _STOP | _IMPERATIVE:
+    if denial >= 2 and tokens <= scaffolding | _DENIAL | _FIELD_WORDS | _STOP | _IMPERATIVE | _SAVE | _DEFER:
         return "no"
     if assent + short_bonus >= 2 and assent and tokens <= scaffolding:
         if tokens - _COURTESY or len(core) == 1:

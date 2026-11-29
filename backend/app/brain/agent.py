@@ -7,13 +7,14 @@ from datetime import date
 import httpx
 
 from app.nlu.extract import _household_age
-from app.nlu.intent import classify, is_filler, is_no_symptoms, is_uncertain
-from app.nlu.lexicon import contains, tokenize
+from app.nlu.intent import classify, is_filler, is_no_symptoms, is_uncertain, readback_assent
+from app.nlu.lexicon import contains, normalize_token, tokenize
 
 from . import llm
-from .rules_brain import ADD, ASK, pending_turn, rules_turn, select_household
+from .rules_brain import ADD, ASK, is_work_query, pending_turn, rules_turn, select_household
 from .tools import (
-    DRAFT_STATE_KEYS, IDENTITY, TOOLS, Turn, find_matches, household_question, identity_query, name_visit_matches, pair,
+    DRAFT_STATE_KEYS, IDENTITY, TOOLS, Turn, find_matches, has_recent_readback, household_question, identity_query,
+    name_visit_matches, pair,
 )
 
 
@@ -134,7 +135,14 @@ async def provider_turn(make_turn, providers, budget, visit_statement):
 
 
 async def converse_turn(transcript, screen, state, draft, households, budget, *, allow_model=True, household_id=None):
-    intent = classify(transcript)
+    intent = classify(transcript, draft_open=draft is not None)
+    if intent == "unknown" and draft and has_recent_readback(draft, state):
+        name_tokens = {
+            normalize_token(word) for household in households for key in ("name", "name_hi", "husband_name", "father_name")
+            for word in tokenize(household.get(key) or "")
+        }
+        if readback_assent(transcript, name_tokens):
+            intent = "yes"
     clear_response = intent in {"yes", "no", "cancel"}
     waiting = state.get("switch_visit") if draft and household_id is None else None
     discarded = waiting and intent == "no"
@@ -178,6 +186,11 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
         await asyncio.to_thread(pending_turn, turn, intent)
         return turn
 
+    if draft and is_work_query(transcript, intent):
+        turn = make_turn("rules")
+        await asyncio.to_thread(rules_turn, turn, intent, skip_pending=True)
+        return turn
+
     if is_filler(transcript):
         turn = make_turn("rules")
         turn.filler = True
@@ -186,7 +199,7 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
 
     if draft and not state.get("new_household") and is_no_symptoms(transcript):
         turn = make_turn("rules")
-        await asyncio.to_thread(rules_turn, turn)
+        await asyncio.to_thread(rules_turn, turn, intent)
         return turn
 
     if waiting and intent != "cancel":
@@ -247,5 +260,5 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
         modeled = await provider_turn(make_turn, configured, budget, visit_statement)
         if modeled:
             return modeled
-    await asyncio.to_thread(rules_turn, turn)
+    await asyncio.to_thread(rules_turn, turn, intent)
     return turn

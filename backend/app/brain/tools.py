@@ -164,6 +164,14 @@ def words(value):
     return tuple(map(_name_token, lex.tokenize(value)))
 
 
+def has_recent_readback(draft, state):
+    return (
+        state.get("last_readback_draft_id") == draft["draft_id"]
+        and state.get("last_readback_turn_index") == state.get("turn_index")
+        and state.get("confirm_offered")
+    )
+
+
 def duplicate_choice(transcript):
     tokens = tuple(lex.normalize_token(word) for word in lex.tokenize(transcript) if word != "|")
     return next((choice for choice, phrases in DUPLICATE_CHOICES.items() if tokens in {
@@ -327,7 +335,8 @@ def disambiguation(candidates):
 def household_question(transcript):
     if lex.contains(lex.tokenize(transcript), "kaun sa mahina|kaunsa mahina|kitne mahine|kaunse mahine|कौन सा महीना|कौनसा महीना|कितने महीने"):
         return "month"
-    if lex.contains(lex.tokenize(transcript), "follow up hua|follow-up hua|follow up baaki|फॉलो अप हुआ|फ़ॉलो अप हुआ|फॉलोअप हुआ"):
+    if lex.contains(lex.tokenize(transcript),
+                    "follow up hua|follow up baaki|follow up हुआ|follow up बाकी|फॉलो अप हुआ|फॉलोअप हुआ"):
         return "followup"
     return None
 
@@ -597,7 +606,7 @@ class Turn:
         household = next((h for h in self.households if h["id"] == id), None)
         if not household:
             raise ValueError("unknown household id")
-        purpose = (self.state.get("pending") or {}).get("purpose") or household_question(self.transcript) or question
+        purpose = household_question(self.transcript) or (self.state.get("pending") or {}).get("purpose") or question
         detail = routes.household_detail(id)
         lines = detail["open_claims"]
         self.state.pop("pending", None)
@@ -689,16 +698,10 @@ class Turn:
                 raise ValueError("force requires an explicit new-visit choice for the duplicate")
             self.write = ("confirm", True)
             return {"accepted": True}
-        last_turn = self.state.get("turn_index")
-        recent_readback = (
-            self.state.get("last_readback_draft_id") == self.draft["draft_id"]
-            and self.state.get("last_readback_turn_index") == last_turn
-            and self.state.get("confirm_offered")
-        )
         replied_at = self.state.get("reply_sent_at")
         bare = len([word for word in lex.tokenize(self.transcript) if word != "|"]) == 1
         too_soon = bare and replied_at is not None and time.time() - replied_at < 1.0
-        if not recent_readback or too_soon:
+        if not has_recent_readback(self.draft, self.state) or too_soon:
             self.review_draft()
             return {"accepted": False, "reason": "fresh_readback_required"}
         self.write = ("confirm", force)
@@ -715,6 +718,30 @@ class Turn:
         self.state.pop("awaiting_next_house", None)
         self.say(summary, {"type": "show_hisaab", "hisaab": summary})
         return {key: value for key, value in summary.items() if key not in ("lines", "pending_followup")}
+
+    def resume_draft_after_query(self):
+        if not self.draft or self.draft_dirty or not any(
+            action["type"] in {"show_hisaab", "show_today", "show_household"} for action in self.actions
+        ):
+            return
+        fields = self.draft["fields"]
+        household = next((h for h in self.households if h["id"] == fields["beneficiary_id"]), None)
+        name, name_hi = (household["name"], household["name_hi"]) if household else ("is ghar", "इस घर")
+        answer = self.reply
+        intro = pair(f"{answer['text']} Ab {name} ki visit.", f"{answer['speech']} अब {name_hi} की मुलाकात।")
+        self.actions.append({"type": "show_draft", "draft": self.draft})
+        if waiting := self.state.get("switch_visit"):
+            self.ask_to_switch_visit(waiting)
+        elif self.draft["candidates"]:
+            ids = {h["id"] for h in self.draft["candidates"]}
+            self.clarify([h for h in self.households if h["id"] in ids], "draft")
+        elif not self.draft["missing"]:
+            self.review_draft(introduction=intro)
+            return
+        else:
+            question = self.draft["question"] or pair("Is visit mein kya dekha?", "इस मुलाकात में क्या देखा?")
+            self.say(question, expect_reply=True)
+        self.reply = pair(f"{intro['text']} {self.reply['text']}", f"{intro['speech']} {self.reply['speech']}")
 
     def add_household(self, fields):
         fields = {key: value.strip() if isinstance(value, str) else value for key, value in fields.items()}
@@ -755,11 +782,21 @@ class Turn:
         return {"pending_confirmation": True}
 
     def cancel_draft(self):
+        household = next((h for h in self.households if self.draft and
+                          h["id"] == self.draft["fields"]["beneficiary_id"]), None)
         for key in (*DRAFT_STATE_KEYS, "remaining_visits", "new_household", "awaiting_next_house"):
             self.state.pop(key, None)
+        reply = pair("Theek hai didi, draft hata diya.", "ठीक है दीदी, मसौदा हटा दिया।")
+        if self.draft:
+            self.state["awaiting_next_house"] = True
+            reply = pair("Theek hai didi, draft hata diya. Agla ghar?", "ठीक है दीदी, मसौदा हटा दिया। अगला घर?")
+            if household:
+                name, name_hi = household["name"].split()[0], household["name_hi"].split()[0]
+                reply = pair(f"Theek hai, {name} ki visit hata di. Agla ghar?",
+                             f"ठीक है, {name_hi} की मुलाकात हटा दी। अगला घर?")
         self.draft = None
         self.draft_dirty = False
-        self.say(pair("Theek hai didi, draft hata diya.", "ठीक है दीदी, मसौदा हटा दिया।"), {"type": "cancelled"})
+        self.say(reply, {"type": "cancelled"})
         return {"cancelled": True}
 
     def dispatch(self, name, args):

@@ -40,6 +40,12 @@ AGE_PHRASE = re.compile(
 )
 TOLA = re.compile(r"(?P<place>[^\s,;।.]+)\s+(?:tola|टोला)(?=$|[\s,;।.])", re.I)
 LANDMARK = re.compile(r"(?P<place>[^,;।.]+?)\s+(?:ke\s+paas|के\s+पास)(?=$|[\s,;।.])", re.I)
+VACCINE_QUERY = "kitne teeke|kitne tike|kitna teeka|कितने टीके|कितना टीका"
+
+
+def is_work_query(transcript, intent):
+    return (intent in {"hisaab", "today_list"} or household_question(transcript)
+            or lex.contains(lex.tokenize(transcript), VACCINE_QUERY))
 
 
 def rule_extract(transcript, households):
@@ -198,8 +204,8 @@ def pending_turn(turn, intent):
     return False
 
 
-def rules_turn(turn):
-    intent = classify(turn.transcript)
+def rules_turn(turn, intent=None, *, skip_pending=False):
+    intent = intent or classify(turn.transcript, draft_open=turn.draft is not None)
     tokens = lex.tokenize(turn.transcript)
     if turn.draft and is_no_symptoms(turn.transcript):
         draft = turn.draft
@@ -215,7 +221,7 @@ def rules_turn(turn):
                 for reply in (updated["readback"], turn.reply):
                     reply[script] = f"{reply[script].removesuffix(question)}{all_clear} {question}"
         return
-    if pending_turn(turn, intent):
+    if not skip_pending and pending_turn(turn, intent):
         return
     add = re.match(ADD, turn.transcript, re.I)
     if add:
@@ -231,7 +237,7 @@ def rules_turn(turn):
         month = re.search(r"\b[0-9]{4}-(?:0[1-9]|1[0-2])\b", turn.transcript)
         turn.get_hisaab(month[0] if month else None)
         return
-    if intent == "today_list" or lex.contains(tokens, "kitne teeke|kitne tike|kitna teeka|कितने टीके|कितना टीका"):
+    if intent == "today_list" or lex.contains(tokens, VACCINE_QUERY):
         turn.get_today()
         return
     purpose = household_question(turn.transcript)
@@ -251,6 +257,10 @@ def rules_turn(turn):
     if turn.draft:
         if intent == "yes" and not turn.draft["missing"]:
             turn.confirm_draft()
+            return
+        if intent == "no" and not turn.draft["missing"]:
+            turn.say(pair("Theek hai, abhi nahi likha. Kya badalna hai, ya visit hata doon?",
+                          "ठीक है, अभी नहीं लिखा। क्या बदलना है, या मुलाकात हटा दूँ?"))
             return
         result = correct_spoken_draft(turn.draft["fields"], turn.transcript, turn.households)
         ids = {h["id"] for h in result["candidates"]} or {result["fields"]["beneficiary_id"]}

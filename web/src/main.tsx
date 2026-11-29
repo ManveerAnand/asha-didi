@@ -88,7 +88,7 @@ function App() {
   const [sampleTurn, setSampleTurn] = useState<string | null>(null);
   const [panels, setPanels] = useState<ConversationPanel[]>([]);
   const [expectReply, setExpectReply] = useState(false);
-  const [phase, setPhase] = useState<VoicePhase>("idle");
+  const [phase, setPhase] = useState<VoicePhase | "opening">("idle");
   const [partial, setPartial] = useState("");
   const [spokenCaption, setSpokenCaption] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -297,13 +297,15 @@ function App() {
     const controller = new AbortController();
     const activeListen = { controller, stopped: false };
     listening.current = activeListen;
-    setPhase("listening");
     const attempts = auto ? 2 : 1;
     try {
       for (let attempt = 0; attempt < attempts; attempt++) {
         try {
           const transcript = await listenOnce({
             signal: controller.signal,
+            onState: (state) => {
+              if (!controller.signal.aborted && !activeListen.stopped) setPhase(state);
+            },
             onPartial: (text) => { if (!controller.signal.aborted) setPartial(text); },
           });
           if (epoch === voiceEpoch.current && transcript.trim()) {
@@ -490,8 +492,10 @@ function App() {
       <button className="button button--outline" disabled={busy} onClick={() => submit("nahi")}>Nahi</button>
     </div>
   </div>;
-  const voice = page === "anm" ? null : online ? <VoiceDock phase={phase} waiting={busy} partial={partial} spoken={spokenCaption}
-    prompt={prompt} message={voiceMessage} offline={false} failure={!sheet ? failure : null}
+  const openingMic = phase === "opening";
+  const voice = page === "anm" ? null : online ? <VoiceDock phase={openingMic ? "idle" : phase} waiting={!openingMic && busy}
+    partial={partial} spoken={spokenCaption} prompt={prompt} message={openingMic ? "Mic khul raha hai…" : voiceMessage}
+    offline={false} failure={!openingMic && !sheet ? failure : null}
     onMic={tapMic} onSamples={() => openSheet("samples")} onType={openType} /> : <aside className="voice-dock offline-dock">
     <button className="button button--gold" onClick={() => openSheet("offline")}><Icon name="paper" /> Bina internet visit darj karein</button>
     {queueCount > 0 && <p role="status">Phone mein save · bhejna baaki ({queueCount})</p>}

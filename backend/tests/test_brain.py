@@ -510,7 +510,7 @@ def test_whole_turn_budget_cancels_repeated_rounds(client, monkeypatch, caplog):
 def test_endpoint_deadline_also_covers_slow_deterministic_work(client, monkeypatch, caplog):
     monkeypatch.setattr(brain_routes, "SERVER_SECONDS", 0.2)
 
-    def slow_rules(_):
+    def slow_rules(*args, **kwargs):
         time.sleep(0.8)
 
     monkeypatch.setattr(agent, "rules_turn", slow_rules)
@@ -536,7 +536,7 @@ def test_no_cancel_today_and_hisaab_run_without_provider(client, monkeypatch):
     draft = turn(client, "Lalita Devi paanch mahine")
     requests = mock_provider(monkeypatch, [])
     corrected = turn(client, "rukko", draft, "draft")
-    assert corrected["expect_reply"] and "kya badalna" in corrected["reply"]["text"]
+    assert corrected["expect_reply"] and "kya badalna" in corrected["reply"]["text"].lower()
     assert action(turn(client, "cancel", corrected, "draft"), "cancelled")
     assert action(turn(client, "aaj kahan jaana hai"), "show_today")
     assert action(turn(client, "mera hisaab"), "show_hisaab")
@@ -750,6 +750,109 @@ def test_household_id_switch_keeps_other_draft_and_then_uses_exact_id(client, de
                                       {"household_id": "3"}, {"household_id": 9999}])
 def test_converse_invalid_without_valid_household_id_or_text(client, payload):
     assert client.post("/api/converse", json=payload).status_code == 422
+
+
+def test_qa_danger_pauses_sarvam_confirmation(client):
+    draft = turn(client, "हाँ, तो रमेश वाली सुनीता 7 महीने की गर्भवती है। उसके पैरों में सूजन है और सिर में दर्द भी है।")
+    reply = turn(client, "हाँ, कद दर्ज?", draft, "draft")
+    result = action(reply, "confirmed")["result"]
+    assert result["visit"]["household_id"] == 1
+    assert result["visit"]["symptoms"] == ["swelling", "headache"]
+    assert [a["rule_id"] for a in result["alerts"]] == ["ANC-02"]
+    assert result["claim_lines"][0]["amount"] == 100
+
+
+@pytest.mark.parametrize("text", ["Entry पक्की कर दो।", "pakka kar do", "entry kar do", "likh lo"])
+def test_qa_entry_pakki_affirmatives(client, text):
+    draft = turn(client, "सीमा देवी के नवजात का वज़न लिया।")
+    confirmed = turn(client, text, draft, "draft")
+    visit = action(confirmed, "confirmed")["result"]["visit"]
+    assert visit["household_id"] == 12 and visit["services_given"] == ["weight_check"]
+
+
+@pytest.mark.parametrize("text", [
+    "नहीं, अभी दर्ज मत करो। ये visit रद्द कर दो।",
+    "नहीं, अभी दर्ज मत करो। यह विजिट रद्द कर दो",
+    "nahi, draft hata do",
+    "nahi mat likho",
+    "mat karo darj",
+])
+def test_qa_explicit_cancellation_returns_next_house(client, text):
+    draft = turn(client, "नीलम देवी 5 महीने की गर्भवती है, iron की गोली दी।")
+    cancelled = turn(client, text, draft, "draft")
+    assert cancelled["actions"] == [{"type": "cancelled"}]
+    assert cancelled["reply"]["text"] == "Theek hai, Neelam ki visit hata di. Agla ghar?"
+    assert cancelled["expect_reply"]
+    assert client.get("/api/hisaab").json()["earned"] == 3350
+
+
+@pytest.mark.parametrize("text", ["ना दीदी, अभी मत लिखें।", "ना दीदी, अभी मत लिखीं", "nahi abhi mat likho"])
+def test_qa_temporary_denial_preserves_draft(client, text):
+    first = turn(client, "ललिता देवी 4 महीने से गर्भवती है, BP check किया?")
+    draft = action(first, "show_draft")["draft"]
+    denied = turn(client, text, first, "draft")
+    assert denied["actions"] == []
+    assert denied["reply"]["text"] == "Theek hai, abhi nahi likha. Kya badalna hai, ya visit hata doon?"
+    assert denied["expect_reply"]
+    corrected = turn(client, "पाँच महीने", denied, "draft")
+    assert action(corrected, "show_draft")["draft"]["draft_id"] == draft["draft_id"]
+    assert client.get("/api/hisaab").json()["earned"] == 3350
+
+
+@pytest.mark.parametrize(("narration", "denial"), [
+    ("मुकेश की पत्नी रेखा देवी 6 महीने की गर्भवती हैं, BP check किया।", "नहीं, अभी नहीं।"),
+    ("ललिता देवी 4 महीने से गर्भवती है, BP check किया?", "nahi"),
+])
+def test_qa_deny_save_switches_to_queued_pooja(client, narration, denial):
+    first = turn(client, narration)
+    asked = turn(client, "पूजा देवी को copper tea के लिए पर्ची दी।", first, "draft")
+    assert "Pehle use save karoon?" in asked["reply"]["text"]
+    switched = turn(client, denial, asked, "draft")
+    assert [a["type"] for a in switched["actions"]] == ["cancelled", "show_draft"]
+    fields = action(switched, "show_draft")["draft"]["fields"]
+    assert (fields["beneficiary_id"], fields["visit_type"], fields["services_given"]) == (4, "FP_REFERRAL", ["referral_slip"])
+    assert switched["expect_reply"]
+    assert client.get("/api/hisaab").json()["earned"] == 3350
+
+
+def test_qa_work_queries_answer_then_resume_rekhas_open_draft(client):
+    previous = turn(client, "मुकेश की पत्नी रेखा देवी छह महीने की गर्भवती हैं, BP check किया।")
+    original = action(previous, "show_draft")["draft"]
+    for text, kind in [
+        ("मेरा हिसाब।", "show_hisaab"),
+        ("आज कहाँ जाना है?", "show_today"),
+        ("आज कहाँ जाया के बा?", "show_today"),
+        ("पूजा का follow-up हुआ?", "show_household"),
+    ]:
+        previous = turn(client, text, previous, "draft")
+        assert [a["type"] for a in previous["actions"]] == [kind, "show_draft"], previous["reply"]["text"]
+        assert action(previous, "show_draft")["draft"]["draft_id"] == original["draft_id"]
+        assert action(previous, "show_draft")["draft"]["fields"] == original["fields"]
+        assert "Ab Rekha Devi ki visit." in previous["reply"]["text"]
+        assert previous["reply"]["text"].endswith(original["readback"]["text"]) and previous["expect_reply"]
+    assert client.get("/api/hisaab").json()["earned"] == 3350
+
+
+def test_work_query_returns_to_open_visit_question_without_offering_save(client):
+    first = turn(client, "Rekha Kumari")
+    original = action(first, "show_draft")["draft"]
+    assert "visit_details" in original["missing"]
+    looked_up = turn(client, "मेरा हिसाब।", first, "draft")
+    assert [a["type"] for a in looked_up["actions"]] == ["show_hisaab", "show_draft"]
+    assert action(looked_up, "show_draft")["draft"] == original
+    assert looked_up["reply"]["text"].endswith(first["reply"]["text"])
+    assert looked_up["expect_reply"]
+
+
+@pytest.mark.parametrize("text", [
+    "हाँ, नहीं दर्ज?", "हाँ, 8 दर्ज?", "हाँ, BP दर्ज?", "हाँ, रेखा दर्ज?",
+    "हाँ, कद कह दर्ज?", "हाँ, सूजन दर्ज?", "हाँ, आठ दर्ज?",
+])
+def test_unclear_readback_assent_never_saves_fields_or_names(client, text):
+    draft = turn(client, "ललिता देवी 4 महीने से गर्भवती है, BP check किया?")
+    reply = turn(client, text, draft, "draft")
+    assert not any(action["type"] == "confirmed" for action in reply["actions"])
+    assert client.get("/api/hisaab").json()["earned"] == 3350
 
 
 @pytest.mark.parametrize("configured", [False, True])

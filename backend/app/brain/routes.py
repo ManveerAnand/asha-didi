@@ -167,6 +167,7 @@ async def run_conversation(payload, budget):
     session_id = payload.session_id if session else uuid4().hex
     turn = await converse_turn(transcript, payload.screen, state, draft, households, budget,
                                household_id=payload.household_id)
+    turn.resume_draft_after_query()
     household_add = bool(turn.write and turn.write[0] == "add")
     continuation = None
     if (turn.write and turn.write[0] == "confirm" and turn.state.get("resume_after_confirmation")
