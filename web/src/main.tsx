@@ -6,6 +6,7 @@ import {
 } from "./api";
 import { ConversationCards, type ConversationPanel } from "./conversation";
 import { Anm } from "./anm";
+import { HouseholdScreen } from "./household";
 import { offlineAlerts, readCache, visitQueue, writeCache } from "./offline";
 import { SAMPLE_UTTERANCES } from "./samples";
 import { Header, Hisaab, Home, VoiceDock } from "./screens";
@@ -21,7 +22,14 @@ type InputSheet = "samples" | "typing" | "offline";
 function routeFromHash(): Page {
   if (window.location.hash === "#/anm") return "anm";
   if (window.location.hash === "#/hisaab") return "hisaab";
+  if (householdIdFromHash() !== null) return "household";
   return "home";
+}
+
+function householdIdFromHash() {
+  const match = window.location.hash.match(/^#\/ghar\/([1-9]\d*)\/?$/);
+  const id = match ? Number(match[1]) : null;
+  return Number.isSafeInteger(id) ? id : null;
 }
 
 const retryMessage = "Abhi baat nahi ban paayi. Phir koshish kar sakti hain.";
@@ -33,7 +41,11 @@ const voiceMessages: Record<string, string> = {
 };
 const voiceModes: Record<VoiceMode, string> = { sarvam: "Sarvam", browser: "Browser", none: "Band" };
 const brainNames: Record<Brain, string> = { gemini: "Gemini", sarvam: "Sarvam", rules: "Rules" };
-const sheetTitles = { samples: "Sample sunein", typing: "Apni baat likhein", offline: "Offline visit" };
+const sheetTitles = { samples: "Sample aazmayein", typing: "Apni baat likhein", offline: "Offline visit" };
+const sampleGroups = [
+  { title: "Visit ke samples", entries: [[0, "Garbh ki jaanch"], [1, "Garbh mein khatre ka sanket"], [2, "Navjaat ko bukhar"], [4, "Teeka lagaya"], [5, "Parivar niyojan"], [6, "Ek jaise naam"]] },
+  { title: "Hisaab aur badlav", entries: [[7, "Mera hisaab"], [3, "Mahina badlein"]] },
+] as const;
 
 function nextPrompt({ actions, expect_reply, reply }: ConversationReply) {
   if (!expect_reply) return "";
@@ -46,12 +58,17 @@ function nextPrompt({ actions, expect_reply, reply }: ConversationReply) {
 
 function App() {
   const [page, setPage] = useState(routeFromHash);
+  const [householdId, setHouseholdId] = useState(householdIdFromHash);
+  const [householdAdded, setHouseholdAdded] = useState<number | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
   const [today, setToday] = useState<Today | null>(null);
+  const [todayUpdatedAt, setTodayUpdatedAt] = useState<string | null>(null);
   const [hisaab, setHisaab] = useState<HisaabData | null>(null);
   const [earned, setEarned] = useState<number | null>(null);
   const [confirmedHousehold, setConfirmedHousehold] = useState<number | null>(null);
   const [households, setHouseholds] = useState(() => readCache<Household[]>("households") ?? []);
+  const [householdsCachedAt, setHouseholdsCachedAt] = useState(() => readCache<string>("households-updated"));
+  const [checklistName, setChecklistName] = useState("");
   const [rules, setRules] = useState(() => readCache<RuleData>("rules"));
   const [homeFailed, setHomeFailed] = useState(false);
   const [hisaabFailed, setHisaabFailed] = useState(false);
@@ -68,6 +85,7 @@ function App() {
   }, []);
   const [highlighted, setHighlighted] = useState(false);
   const [sheet, setSheet] = useState<InputSheet | null>(null);
+  const [sampleTurn, setSampleTurn] = useState<string | null>(null);
   const [panels, setPanels] = useState<ConversationPanel[]>([]);
   const [expectReply, setExpectReply] = useState(false);
   const [phase, setPhase] = useState<VoicePhase>("idle");
@@ -81,6 +99,7 @@ function App() {
   const voiceEpoch = useRef(0);
   const sessionId = useRef<string | null>(null);
   const activePage = useRef(page);
+  const todayScroll = useRef<number | null>(null);
   const actionLocked = useRef(false);
   const syncRunning = useRef(false);
 
@@ -100,6 +119,8 @@ function App() {
   function openSheet(next: InputSheet) {
     stopVoice();
     setFailure(null);
+    setSampleTurn(null);
+    setChecklistName("");
     setSheet(next);
   }
 
@@ -109,11 +130,13 @@ function App() {
     setSheet(null);
   }
 
-  function setScreen(next: Page) {
-    const hash = next === "hisaab" || next === "anm" ? `#/${next}` : "#/";
+  function setScreen(next: Page, nextHousehold: number | null = null) {
+    const hash = nextHousehold !== null ? `#/ghar/${nextHousehold}`
+      : next === "hisaab" || next === "anm" ? `#/${next}` : "#/";
     if (window.location.hash !== hash) window.history.pushState(null, "", hash);
     activePage.current = next;
     setPage(next);
+    setHouseholdId(nextHousehold);
   }
 
   function goHome() {
@@ -122,6 +145,7 @@ function App() {
     setPanels([]);
     setExpectReply(false);
     setPrompt("");
+    setHouseholdAdded(null);
     setScreen("home");
     window.scrollTo(0, 0);
   }
@@ -144,6 +168,7 @@ function App() {
   async function loadToday() {
     try {
       setToday(await api.today());
+      setTodayUpdatedAt(new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }));
       setHomeFailed(false);
     } catch {
       setHomeFailed(true);
@@ -171,7 +196,13 @@ function App() {
 
   async function cacheChecklist() {
     await Promise.allSettled([
-      api.households().then((data) => { setHouseholds(data); writeCache("households", data); }),
+      api.households().then((data) => {
+        const stamp = new Date().toISOString();
+        setHouseholds(data);
+        setHouseholdsCachedAt(stamp);
+        writeCache("households", data);
+        writeCache("households-updated", stamp);
+      }),
       api.rules().then((data) => { setRules(data); writeCache("rules", data); }),
     ]);
   }
@@ -223,11 +254,20 @@ function App() {
       setPanels([]);
       setExpectReply(false);
       setPrompt("");
+      setHouseholdAdded(null);
+      const previous = activePage.current;
       const next = routeFromHash();
+      if (previous === "home" && next === "household") todayScroll.current = window.scrollY;
       activePage.current = next;
       setPage(next);
+      setHouseholdId(householdIdFromHash());
       if (next === "hisaab") void loadHisaab();
-      window.scrollTo(0, 0);
+      requestAnimationFrame(() => {
+        if (next === "home" && previous === "household") {
+          if (todayScroll.current !== null) window.scrollTo(0, todayScroll.current);
+          else document.getElementById("today-title")?.scrollIntoView();
+        } else window.scrollTo(0, 0);
+      });
     };
     window.addEventListener("hashchange", navigate);
     window.addEventListener("online", reconnect);
@@ -305,11 +345,13 @@ function App() {
   function applyReply(response: ConversationReply) {
     const currentPage = activePage.current;
     let nextPage = currentPage;
+    let nextHousehold: number | null = null;
     let nextPanels: ConversationPanel[] | null = null;
     for (const action of response.actions) {
       switch (action.type) {
         case "show_draft":
         case "disambiguate":
+        case "duplicate":
           nextPage = "draft";
           (nextPanels ??= []).push(action);
           break;
@@ -323,6 +365,7 @@ function App() {
           break;
         case "show_today":
           setToday(action.today);
+          setTodayUpdatedAt(new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }));
           setHomeFailed(false);
           nextPage = "home";
           nextPanels ??= [];
@@ -335,7 +378,9 @@ function App() {
         case "show_household":
         case "household_added":
           nextPage = "household";
-          (nextPanels ??= []).push(action);
+          nextHousehold = action.household.id;
+          nextPanels ??= [];
+          setHouseholdAdded(action.type === "household_added" ? nextHousehold : null);
           if (action.type === "household_added") void cacheChecklist();
           break;
         case "cancelled":
@@ -345,19 +390,50 @@ function App() {
       }
     }
     if (nextPanels) setPanels(nextPanels);
-    if (nextPage !== currentPage) {
-      setScreen(nextPage);
+    if (nextPage !== currentPage || nextHousehold !== null) {
+      if (currentPage === "home" && nextHousehold !== null) todayScroll.current = window.scrollY;
+      setScreen(nextPage, nextPage === "household" ? nextHousehold : null);
       window.scrollTo(0, 0);
     }
     return nextPage === "home" && response.actions.some((action) => action.type === "show_today");
   }
 
-  function submit(transcript: string) {
+  function submit(transcript: string, selectedHousehold?: number, startHousehold = false, isSample = false) {
     if (actionLocked.current) return;
     const screen = activePage.current === "anm" ? "home" : activePage.current;
+    const draft = panels.find((panel) => panel.type === "show_draft" || panel.type === "duplicate")?.draft;
+    const target = draft?.fields.beneficiary_id;
+    const saving = target != null && /^(haan|han|yes|हाँ|हां|sahi hai|save kar|darj kar|nayi visit darj karein)/i.test(transcript.trim());
     void run(async () => {
       const epoch = stopVoice();
-      const response = await api.converse(sessionId.current, transcript, screen);
+      const previous = saving ? await api.household(target) : null;
+      let response: ConversationReply;
+      try {
+        response = await api.converse(startHousehold ? null : sessionId.current, transcript, screen, selectedHousehold);
+      } catch (error) {
+        if (!previous || target == null || !(error instanceof ApiError) || (error.status !== 0 && error.status < 500)) throw error;
+        const check = async () => {
+          const latest = await api.household(target);
+          const previousIds = new Set(previous.recent_visits.map((visit) => visit.id));
+          const saved = latest.recent_visits.some((visit) => !previousIds.has(visit.id)
+            && visit.visit_type === draft?.fields.visit_type && visit.transcript === draft?.transcript);
+          if (saved) {
+            setPanels([]);
+            setScreen("household", target);
+            setExpectReply(false);
+            setVoiceMessage("Visit darj ho chuki hai.");
+            refreshHome();
+          } else setFailure({ text: "Nayi visit nahi mili. Darj karne ki koshish dobara karein.", retry: () => submit(transcript) });
+        };
+        setFailure({ text: "Visit ka status check karein", retry: () => void run(check, "Visit ka status check karein") });
+        return;
+      }
+      if (epoch !== voiceEpoch.current) return;
+      const openedDraft = response.actions.find((action) => action.type === "show_draft");
+      const beneficiary = openedDraft?.draft.fields.beneficiary_id;
+      if (selectedHousehold !== undefined && beneficiary != null && beneficiary !== selectedHousehold) {
+        throw new Error("Unexpected household in draft");
+      }
       sessionId.current = response.session_id;
       if (epoch !== voiceEpoch.current) return;
       setBrain(response.brain);
@@ -365,8 +441,8 @@ function App() {
       setExpectReply(response.expect_reply);
       setPrompt(nextPrompt(response));
       const readToday = applyReply(response);
-      void say(response.reply, response.expect_reply, epoch, readToday);
-    });
+      void say(response.reply, response.expect_reply || (selectedHousehold !== undefined && beneficiary === selectedHousehold), epoch, readToday);
+    }, isSample ? "Sample abhi nahi chal paaya. Dobara chalayein." : undefined);
   }
 
   function tapMic() {
@@ -406,47 +482,67 @@ function App() {
 
   const failureNotice = failure && <Notice onRetry={failure.retry}>{failure.text}</Notice>;
   const openType = () => openSheet("typing");
-  const quickReply = expectReply && online && !panels.some((panel) => panel.type === "show_draft" || panel.type === "disambiguate");
-  const quickActions = quickReply && <div className="answer-actions quick-reply">
-    <button className="button button--gold" disabled={busy} onClick={() => submit("haan")}><Icon name="check" /> Haan</button>
-    <button className="button button--outline" disabled={busy} onClick={() => submit("nahi")}>Nahi</button>
+  const quickReply = expectReply && online && !panels.some((panel) => panel.type === "show_draft" || panel.type === "disambiguate" || panel.type === "duplicate");
+  const quickActions = quickReply && <div className="card stack quick-reply">
+    {prompt && <p>{prompt}</p>}
+    <div className="answer-actions">
+      <button className="button button--gold" disabled={busy} onClick={() => submit("haan")}><Icon name="check" /> Haan</button>
+      <button className="button button--outline" disabled={busy} onClick={() => submit("nahi")}>Nahi</button>
+    </div>
   </div>;
-  return <div className={`app${page === "anm" ? " app--anm" : " app--has-dock"}`}>
+  const voice = page === "anm" ? null : online ? <VoiceDock phase={phase} waiting={busy} partial={partial} spoken={spokenCaption}
+    prompt={prompt} message={voiceMessage} offline={false} failure={!sheet ? failure : null}
+    onMic={tapMic} onSamples={() => openSheet("samples")} onType={openType} /> : <aside className="voice-dock offline-dock">
+    <button className="button button--gold" onClick={() => openSheet("offline")}><Icon name="paper" /> Bina internet visit darj karein</button>
+    {queueCount > 0 && <p role="status">Phone mein save · bhejna baaki ({queueCount})</p>}
+  </aside>;
+  return <div className={`app${page === "anm" ? " app--anm" : " app--has-dock"}${page === "home" ? " app--today" : ""}`}>
     <Header anm={page === "anm"} onHome={(event) => {
       if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
         event.preventDefault();
         goHome();
       }
     }} />
-    <ConversationCards panels={panels} expectReply={expectReply} busy={busy || !online}
+    {!online && page !== "anm" && <p className="offline-status" role="status"><Icon name="offline" size={19} /> Internet band hai</p>}
+    <ConversationCards panels={panels} expectReply={expectReply} reviewing={phase === "speaking"} prompt={prompt} busy={busy || !online}
       onTurn={submit} onType={openType} onDone={goHome} />
     {page === "anm" && <Anm households={households} />}
+    {page === "household" && householdId !== null && <HouseholdScreen key={householdId} id={householdId}
+      added={householdAdded === householdId}
+      offline={!online} busy={busy} onStart={(household) =>
+        submit(`${household.name} (${household.summary_text})`, household.id, true)} />}
     {page === "hisaab" && <Hisaab
       data={hisaab} failed={hisaabFailed} onRetry={() => void loadHisaab()} onSpeak={() => submit("Mera hisaab")}
       busy={busy || !online}
     />}
-    {page === "home" && <Home today={today} earned={earned} highlighted={highlighted} offline={!online} actions={quickActions}
-      failed={homeFailed || hisaabFailed} onRetry={refreshHome} onSpeak={() => submit("Aaj kahan jaana hai?")}
+    {page === "home" && <Home today={today} updatedAt={todayUpdatedAt} earned={earned} highlighted={highlighted} offline={!online} actions={quickActions} voice={voice}
+      failed={homeFailed} onRetry={() => void loadToday()} onSpeak={() => submit("Aaj kahan jaana hai?")}
       onHisaab={() => submit("Mera hisaab")} busy={busy} confirmedHousehold={confirmedHousehold} />}
     {page !== "home" && quickActions}
-    {page !== "anm" && queueCount > 0 && <Notice onRetry={syncFailed && online ? () => void syncQueue() : undefined}>
+    {page !== "anm" && online && queueCount > 0 && <Notice onRetry={syncFailed ? () => void syncQueue() : undefined}>
       <Icon name="offline" /> Phone mein save hai · {queueCount} {queueCount === 1 ? "visit" : "visits"}
       {queueConflict && <><br />Ek visit pehle se judi hai. Uski offline copy phone mein hai.</>}
     </Notice>}
-    {page !== "anm" && <VoiceDock phase={phase} waiting={busy} partial={partial} spoken={spokenCaption}
-      prompt={prompt} message={voiceMessage} offline={!online} failure={!sheet ? failure : null}
-      onMic={tapMic} onSamples={() => openSheet("samples")} onType={openType} />}
-    {sheet && <Sheet title={sheetTitles[sheet]} short={sheet !== "offline"} onClose={closeSheet} locked={busy}>
-      {failureNotice}
+    {page !== "home" && voice}
+    {sheet && <Sheet title={sheetTitles[sheet]} subtitle={sheet === "offline" ? checklistName : undefined} short={sheet !== "offline"} onClose={closeSheet} locked={busy}>
+      {sheet !== "samples" && failureNotice}
       {sheet === "samples" && <div className="stack samples">
-        {SAMPLE_UTTERANCES.map((sample) => <button key={sample.transcript} className="sample-choice" disabled={busy || !online}
-          onClick={() => submit(sample.transcript)}>
-          <Icon name="speaker" size={27} /><span><strong>{sample.label}</strong><span>{sample.transcript}</span></span><Icon name="arrow" size={22} />
-        </button>)}
-        <small className="samples-providers">Samajh: {brain ? brainNames[brain] : "…"} · Awaaz: {voiceModes[mode]}</small>
+        {sampleGroups.map(({ title, entries }) => <section key={title} className="stack">
+          <h3>{title}</h3>
+          {entries.map(([index, label]) => {
+            const sample = SAMPLE_UTTERANCES[index];
+            return <div key={sample.transcript} className="stack">
+          {failure && sampleTurn === sample.transcript && <div role="status" tabIndex={-1} ref={(el) => el?.focus({ preventScroll: true })}>{failure.text}</div>}
+          <button className="sample-choice" disabled={busy || !online}
+          onClick={() => { setSampleTurn(sample.transcript); submit(sample.transcript, undefined, false, true); }}>
+          <Icon name="speaker" size={27} /><span><strong>{label}</strong><span>{sample.transcript}</span></span><Icon name="arrow" size={22} />
+          </button></div>;
+          })}
+        </section>)}
+        <details className="samples-providers"><summary>Demo details</summary><small>Samajh: {brain ? brainNames[brain] : "…"} · Awaaz: {voiceModes[mode]}</small></details>
       </div>}
       {sheet === "typing" && <TranscriptForm correction={page === "draft"} onSubmit={submit} disabled={busy || !online} />}
-      {sheet === "offline" && <OfflineChecklist households={households} rules={rules} onSave={saveOffline} busy={busy}
+      {sheet === "offline" && <OfflineChecklist households={households} cachedAt={householdsCachedAt} rules={rules} onSave={saveOffline} busy={busy} onHouseholdChange={setChecklistName}
         onRetry={() => void cacheChecklist()} />}
     </Sheet>}
   </div>;

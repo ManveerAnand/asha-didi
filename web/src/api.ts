@@ -51,6 +51,7 @@ export interface TodayItem {
   urgency?: Urgency;
   why_text?: string;
   why_speech?: string;
+  action_text?: string;
   due_by?: string;
   rupees_at_stake?: number;
   done_today?: boolean;
@@ -92,12 +93,25 @@ export interface Visit extends Omit<DraftFields, "beneficiary_id" | "beneficiary
   transcript: string | null;
   visit_date: string;
   client_id: string | null;
+  summary_text?: string;
 }
 
 export interface Alert extends SpokenText {
   rule_id: string;
   household_id: number;
   created_at: string;
+}
+
+export interface HouseholdDetail {
+  household: HouseholdCard;
+  recent_visits: Visit[];
+  open_claims: Line[];
+  open_alerts: (Alert & {
+    id: number;
+    date: string;
+    symptom_labels: (SpokenText & { code: Symptom })[];
+  })[];
+  next_due: TodayItem | null;
 }
 
 export interface Line {
@@ -134,6 +148,7 @@ export type Brain = "gemini" | "sarvam" | "rules";
 export type ConversationAction =
   | { type: "show_draft"; draft: Draft }
   | { type: "confirmed"; result: ConfirmResult }
+  | { type: "duplicate"; draft: Draft; existing_visit: Pick<Visit, "id" | "visit_date" | "visit_type"> }
   | { type: "disambiguate"; candidates: HouseholdCard[]; question: SpokenText }
   | { type: "show_today"; today: Today }
   | { type: "show_hisaab"; hisaab: HisaabData }
@@ -212,9 +227,11 @@ async function request<T>(path: string, body?: object): Promise<T> {
 
 export const api = {
   households: () => request<Household[]>("/households"),
+  household: (id: number) => request<HouseholdDetail>(`/households/${id}`),
   today: () => request<Today>("/today"),
-  converse: (session_id: string | null, transcript: string, screen: ConversationScreen) =>
-    request<ConversationReply>("/converse", { session_id, transcript, screen }),
+  converse: (session_id: string | null, transcript: string, screen: ConversationScreen, household_id?: number) =>
+    request<ConversationReply>("/converse", { session_id, transcript, screen, household_id }),
+  referral: (visitId: number) => request<Visit>(`/visits/${visitId}/referral`, {}),
   sync: (visit: QueuedVisit) => request<ConfirmResult>("/visits/sync", visit),
   rules: () => request<RuleData>("/rules"),
   hisaab: () => request<HisaabData>("/hisaab"),

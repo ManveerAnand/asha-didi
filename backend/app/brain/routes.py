@@ -16,7 +16,7 @@ from app.db import connect
 
 from .agent import converse_turn
 from .llm import TurnBudget
-from .tools import DRAFT_STATE_KEYS, pair, persist_draft
+from .tools import DRAFT_STATE_KEYS, grounded_referral, pair, persist_draft, specific_question
 
 
 router = APIRouter(prefix="/api")
@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 class ConverseInput(BaseModel):
     session_id: str | None = Field(default=None, max_length=128)
-    transcript: str = Field(min_length=1, max_length=3000)
+    transcript: str = Field(default="", max_length=3000)
+    household_id: int | None = Field(default=None, strict=True, gt=0)
     screen: Literal["home", "draft", "result", "hisaab", "household"] = "home"
 
 
@@ -66,7 +67,15 @@ def load_session(session_id, budget):
         households = visits.households_from(db)
         draft = None
         if state.get("draft_id"):
-            draft = visits.draft_details(visits.load_draft(db, state["draft_id"]), households)
+            draft = visits.load_draft(db, state["draft_id"])
+            draft["fields"] = grounded_referral(
+                draft["fields"], state.get("draft_utterances") or [draft["transcript"]],
+            )
+            draft = visits.draft_details(draft, households)
+            household = next((h for h in households if h["id"] == draft["fields"]["beneficiary_id"]), None)
+            draft["question"] = state.get("opening_question") or specific_question(
+                draft["fields"], household,
+            ) or draft["question"]
     return session, state, draft, households
 
 
@@ -77,10 +86,12 @@ def apply_write(db, turn, continuation):
         result = visits.confirm_visit(db, draft["fields"], datetime.now(), draft["transcript"], force=force)
     except HTTPException as exc:
         if exc.status_code == 409 and isinstance(exc.detail, dict) and exc.detail.get("error") == "duplicate":
-            turn.state["duplicate"] = True
-            turn.say(pair("Didi, aaj yeh visit pehle se darj hai. Kya ek aur visit jod doon?",
-                          "दीदी, आज यह मुलाकात पहले से दर्ज है। क्या एक और मुलाकात जोड़ दूँ?"), expect_reply=True)
-            turn.awaiting_confirmation = True
+            existing = visits.visit_from(db, exc.detail["existing_visit_id"])
+            turn.state["duplicate"] = {
+                "draft_id": draft["draft_id"],
+                "existing_visit": {key: existing[key] for key in ("id", "visit_date", "visit_type")},
+            }
+            turn.ask_duplicate()
             return
         raise
     for key in DRAFT_STATE_KEYS:
@@ -96,13 +107,13 @@ def apply_write(db, turn, continuation):
         turn.actions.extend(continuation.actions)
         turn.state = continuation.state
         turn.awaiting_confirmation = continuation.awaiting_confirmation
+        turn.readback_spoken = continuation.readback_spoken
         turn.brain = continuation.brain
         return
-    more = bool(turn.state.get("remaining_visits"))
-    if more:
-        reply["text"] += " Agla ghar shuru karoon?"
-        reply["speech"] += " अगला घर शुरू करूँ?"
-    turn.say(reply, action, expect_reply=more)
+    reply["text"] += " Agla ghar?"
+    reply["speech"] += " अगला घर?"
+    turn.state["awaiting_next_house"] = True
+    turn.say(reply, action, expect_reply=True)
 
 
 def save_household(turn, session_id, transcript, revision, budget):
@@ -114,7 +125,9 @@ def save_household(turn, session_id, transcript, revision, budget):
     turn.say(pair(f"Didi, {household['name']} ka ghar jod diya.",
                   f"दीदी, {household['name_hi']} का घर जोड़ दिया।"),
              {"type": "household_added", "household": household})
+    turn.finish_reply()
     turn.state["last_reply"] = turn.reply
+    turn.state["reply_sent_at"] = time.time()
     turn.state["turns"][-1] = {"user": transcript, "reply": turn.reply}
     with session_db(budget) as db:
         db.execute("UPDATE sessions SET state = ? WHERE session_id = ? AND revision = ?",
@@ -147,12 +160,13 @@ async def converse(payload: ConverseInput):
 
 
 async def run_conversation(payload, budget):
-    transcript = payload.transcript.strip()
-    if not transcript:
+    transcript = "" if payload.household_id is not None else payload.transcript.strip()
+    if not transcript and payload.household_id is None:
         raise HTTPException(422, "transcript is empty")
     session, state, draft, households = await asyncio.to_thread(load_session, payload.session_id, budget)
     session_id = payload.session_id if session else uuid4().hex
-    turn = await converse_turn(transcript, payload.screen, state, draft, households, budget)
+    turn = await converse_turn(transcript, payload.screen, state, draft, households, budget,
+                               household_id=payload.household_id)
     household_add = bool(turn.write and turn.write[0] == "add")
     continuation = None
     if (turn.write and turn.write[0] == "confirm" and turn.state.get("resume_after_confirmation")
@@ -177,7 +191,14 @@ def store_turn(turn, continuation, household_add, session, session_id, transcrip
             persist_draft(db, turn)
         if turn.write and not household_add:
             apply_write(db, turn, continuation)
+        turn.finish_reply()
         turn.state["confirm_offered"] = turn.awaiting_confirmation
+        index = turn.state.get("turn_index", 0) + 1
+        turn.state["turn_index"] = index
+        if turn.readback_spoken:
+            turn.state["last_readback_draft_id"] = turn.state["draft_id"]
+            turn.state["last_readback_turn_index"] = index
+        turn.state["reply_sent_at"] = time.time()
         turn.state["last_reply"] = turn.reply
         turn.state["turns"] = [*turn.state.get("turns", []), {"user": transcript, "reply": turn.reply}][-12:]
         db.execute(

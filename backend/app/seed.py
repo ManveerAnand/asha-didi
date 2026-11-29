@@ -99,15 +99,21 @@ def seed_if_empty():
                 child_age = max(0, age - (today - recorded_date).days) if age is not None else None
                 symptoms = ["bleeding"] if danger_seed else []
                 recorded_at = f"{recorded_date.isoformat()}T00:00:00"
+                transcript = ""
+                if visit_type == "FP_REFERRAL" and "referral_slip" in services:
+                    transcript = {
+                        4: "Pooja Devi ko Copper-T ke liye referral diya",
+                        19: "Manju Devi ko Antara injection ke liye referral diya",
+                    }[household_id]
                 visit_id = db.execute(
                     """
                     INSERT INTO visits (household_id, visit_type, pregnancy_month, child_age_days,
-                                        services_given, referral_made, visit_date, symptoms)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                                        services_given, referral_made, visit_date, symptoms, transcript)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         household_id, visit_type, month, child_age, json.dumps(services),
-                        "referral_slip" in services, recorded_date.isoformat(), json.dumps(symptoms),
+                        "referral_slip" in services, recorded_date.isoformat(), json.dumps(symptoms), transcript,
                     ),
                 ).lastrowid
                 line_id = create_claim(

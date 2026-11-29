@@ -29,18 +29,24 @@ function TriageCard({ item, date, entering, index, done }: {
   const info = visitTypeInfo[item.kind];
   const overdueDays = urgency === "overdue" && item.due_by
     ? (Date.parse(date) - Date.parse(item.due_by)) / 86_400_000 : 0;
+  const reason = item.why_text || item.reason_text;
+  const urgent = urgency === "danger";
   return <li className={`card triage-card triage-card--${done ? "done" : urgency}${entering ? " triage-card--enter" : ""}`}
     style={entering ? { animationDelay: `${Math.min(index, 7) * 45}ms` } : undefined}>
-    <span className="tile-icon"><Icon name={done ? "check" : info.icon} size={26} /></span>
-    <div className="triage-card-body">
-      <h3>{item.name}</h3>
-      <p>{item.why_text ?? item.reason_text}</p>
-      {((item.rupees_at_stake ?? 0) > 0 || overdueDays > 0) && <div className="triage-tags">
-        {overdueDays > 0 && <span className="triage-tag triage-tag--overdue">{overdueDays} din der</span>}
-        {(item.rupees_at_stake ?? 0) > 0 && <span className="triage-tag">{money(item.rupees_at_stake ?? 0)}</span>}
-      </div>}
-    </div>
-    {urgency === "danger" && <span className="triage-danger-icon" aria-label="Khatre ka sanket"><Icon name="warning" size={22} /></span>}
+    <a className="triage-link" href={`#/ghar/${item.household_id}`}>
+      <span className="tile-icon"><Icon name={done ? "check" : urgent ? "warning" : info.icon} size={26} /></span>
+      <div className="triage-card-body">
+        <h3>{item.name}</h3>
+        {urgent ? <>
+          <p className="triage-observation">{reason.split(" — ")[0]}</p>
+          <p>{item.action_text || "Pichhli visit dekhein"}</p>
+        </> : <p>{overdueDays > 0 ? `${info.label} · ${overdueDays} din der` : reason}</p>}
+        {!urgent && (item.rupees_at_stake ?? 0) > 0 && !reason.includes("₹") && <div className="triage-tags">
+          <span className="triage-tag">{money(item.rupees_at_stake ?? 0)}</span>
+        </div>}
+      </div>
+      <span className="triage-link-icon"><Icon name="arrow" size={20} /></span>
+    </a>
   </li>;
 }
 

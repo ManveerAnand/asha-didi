@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { ClaimCode, ClaimStatus, Service, Symptom, VisitType } from "./api";
 
 const iconPaths = {
@@ -89,30 +89,6 @@ export const shortDate = (date: string) => new Date(`${date.slice(0, 10)}T00:00:
 
 export function SampleRate() {
   return <small className="sample-rate">SAMPLE rate</small>;
-}
-
-export function AnimatedMoney({ amount, className, initialAmount = 0 }: { amount: number; className?: string; initialAmount?: number }) {
-  const [shown, setShown] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches ? amount : initialAmount);
-  const current = useRef(shown);
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      current.current = amount;
-      setShown(amount);
-      return;
-    }
-    const from = current.current;
-    if (from === amount) return;
-    const started = performance.now();
-    let frame = requestAnimationFrame(function tick(now) {
-      const progress = Math.min((now - started) / 560, 1);
-      const value = Math.round(from + (amount - from) * (1 - (1 - progress) ** 3));
-      current.current = value;
-      setShown(value);
-      if (progress < 1) frame = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [amount]);
-  return <strong className={className} aria-label={money(amount)}><span aria-hidden="true">{money(shown)}</span></strong>;
 }
 
 export function Notice({ children, onRetry }: { children: ReactNode; onRetry?: () => void }) {

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { ConfirmResult, Draft, Household, QueuedVisit, RuleData, Service, SpokenText, Symptom, VisitType } from "./api";
+import { api, type ConfirmResult, type Draft, type Household, type QueuedVisit, type RuleData, type Service, type SpokenText, type Symptom, type VisitType } from "./api";
 import { localVisitTime, offlineAlerts, visitId } from "./offline";
-import { AnimatedMoney, Icon, money, Notice, SampleRate, serviceLabels, symptomGroups, symptomLabels, visitTypeInfo } from "./ui";
+import { Icon, money, Notice, SampleRate, serviceLabels, symptomGroups, symptomLabels, visitTypeInfo } from "./ui";
 
-export function Sheet({ title, onClose, locked, short, children }: {
-  title: string; onClose: () => void; locked?: boolean; short?: boolean; children: ReactNode;
+export function Sheet({ title, subtitle, onClose, locked, short, children }: {
+  title: string; subtitle?: string; onClose: () => void; locked?: boolean; short?: boolean; children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -38,7 +38,7 @@ export function Sheet({ title, onClose, locked, short, children }: {
   return <dialog className={short ? "sheet sheet--short" : "sheet"} ref={dialog} aria-labelledby="sheet-title"
     onCancel={(event) => { event.preventDefault(); if (!locked) onClose(); }}>
     <div className="sheet-header">
-      <h2 id="sheet-title" ref={heading} tabIndex={-1}>{title}</h2>
+      <div><h2 id="sheet-title" ref={heading} tabIndex={-1}>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
       <button className="icon-button" type="button" onClick={onClose} disabled={locked} aria-label="Band karein">
         <Icon name="close" />
       </button>
@@ -57,14 +57,14 @@ export function TranscriptForm({ onSubmit, disabled, correction = false }: {
   }
 
   return <form className="transcript-form" onSubmit={submit}>
-    <label htmlFor="visit-text">{correction ? "Badlav likhein" : "Didi se kya kehna hai?"}</label>
-    <textarea id="visit-text" value={text} onChange={(event) => setText(event.target.value)} rows={2} maxLength={3000}
-      placeholder={correction ? "Aath mahine" : "Mera hisaab batao"} />
-    <button className="button button--ink" disabled={disabled || !text.trim()}>Aage badhein <Icon name="arrow" /></button>
+    <label htmlFor="visit-text">{correction ? "Badlav likhein" : "Visit ya sawaal likhein"}</label>
+    <small id="visit-example">{correction ? "Jaise, aath mahine" : "Jaise, Lalita, BP check kiya"}</small>
+    <textarea id="visit-text" aria-describedby="visit-example" value={text} onChange={(event) => setText(event.target.value)} rows={2} maxLength={3000} />
+    <button className="button button--ink" disabled={disabled || !text.trim()}>{correction ? "Badlav dekhein" : "Jankari dekhein"} <Icon name="arrow" /></button>
   </form>;
 }
 
-export function Readback({ draft }: { draft: Draft }) {
+export function Readback({ draft, review }: { draft: Draft; review: boolean }) {
   const fields = draft.fields;
   const visitType = fields.visit_type ? visitTypeInfo[fields.visit_type] : null;
   const age = fields.visit_type === "ANC" ? fields.pregnancy_month : fields.child_age_days;
@@ -72,13 +72,14 @@ export function Readback({ draft }: { draft: Draft }) {
   const agePhrase = draft.readback.text.match(/(?:^|, )([^,]+?\s+\(\d+\)\s+(?:mahine|din))\b/)?.[1];
 
   return <article className="readback card">
+    {review && <p className="draft-question">Visit ki jankari sahi hai?</p>}
     <div className="readback-top">
       <div className="tile-icon"><Icon name={visitType?.icon ?? "home"} size={29} /></div>
     </div>
     <h2 key={fields.beneficiary_name} className="changed-field">{fields.beneficiary_name ?? "Visit ki jankari"}</h2>
     {visitType && <p key={fields.visit_type} className="changed-field readback-type">{visitType.label}</p>}
     {age !== null && <p className="changed-field visit-age" key={`${unit}-${age}`}>
-      <strong aria-hidden="true">{age}</strong><span>{agePhrase ?? `${age} ${unit}`}</span>
+      <span>{agePhrase ?? `${age} ${unit}`}</span>
     </p>}
     {fields.symptoms.length > 0 && <div className="detail-block">
       <h4>Lakshan</h4>
@@ -88,12 +89,13 @@ export function Readback({ draft }: { draft: Draft }) {
       <h4>Di gayi seva</h4>
       <div className="tags">{fields.services_given.map((item) => <span key={item} className="tag changed-field">{serviceLabels[item]}</span>)}</div>
     </div>}
+    <p className="draft-unsaved">Abhi save nahi hui</p>
   </article>;
 }
 
-export function AlertCard({ alerts, action }: { alerts: SpokenText[]; action?: ReactNode }) {
+export function AlertCard({ alerts, action, title = "Khatre ka sanket" }: { alerts: SpokenText[]; action?: ReactNode; title?: string }) {
   return <section className="alert-card" role="alert">
-    <div className="alert-heading"><Icon name="warning" size={32} /><h3>Khatre ka sanket</h3></div>
+    <div className="alert-heading"><Icon name="warning" size={32} /><h3>{title}</h3></div>
     <ul>{alerts.map((alert) => <li key={alert.text}>{alert.text}</li>)}</ul>
     {action}
   </section>;
@@ -101,21 +103,40 @@ export function AlertCard({ alerts, action }: { alerts: SpokenText[]; action?: R
 
 export function Result({ result, onDone, showDone = true }: { result: ConfirmResult; onDone: () => void; showDone?: boolean }) {
   const [referred, setReferred] = useState(result.visit.referral_made);
+  const [saving, setSaving] = useState(false);
+  const [referralError, setReferralError] = useState(false);
+  async function recordReferral() {
+    setSaving(true);
+    setReferralError(false);
+    try {
+      const visit = await api.referral(result.visit.id);
+      if (!visit.referral_made) throw new Error("Referral was not recorded");
+      setReferred(true);
+    } catch {
+      setReferralError(true);
+    } finally {
+      setSaving(false);
+    }
+  }
   const earned = result.claim_lines.filter((line) => line.status === "awaiting_anm" || line.status === "approved");
   const pending = result.claim_lines.filter((line) => line.status === "pending_followup");
   const total = [...earned, ...pending].reduce((sum, line) => sum + line.amount, 0);
   return <div className="stack">
-    {result.alerts.length > 0 && <AlertCard alerts={result.alerts} action={
-      <button className="button button--danger" onClick={() => setReferred(true)} disabled={referred}>
-        <Icon name="check" />{referred ? "Referral kiya" : "Refer kar diya"}
-      </button>
+    {result.alerts.length > 0 && <AlertCard title="Referral darj karein" alerts={result.alerts} action={
+      referred ? <p className="referral-status" role="status"><Icon name="check" /> Referral darj ho gaya</p> : <>
+        <button className="button button--danger" onClick={() => void recordReferral()} disabled={saving}>
+          {saving ? "Darj kar rahe hain…" : "Maine refer kar diya"}
+        </button>
+        {referralError && <p className="referral-status" role="status">Referral darj nahi hui. Dobara koshish karein.</p>}
+      </>
     } />}
     <article className="result-card card">
       <div className="tile-icon tile-icon--ok"><Icon name="check" size={30} /></div>
       <h3>{earned.length ? "Claim jud gaya" : pending.length ? "Follow-up baaki" : "Visit jud gayi"}</h3>
-      {total > 0 && <AnimatedMoney className="result-amount" amount={total} />}
+      {total > 0 && <strong className="result-amount">{money(total)}</strong>}
       <SampleRate />
-      {earned.length > 0 && <p>Is mahine ab tak <strong>{money(result.earned_total)}</strong></p>}
+      {earned.some((line) => line.status === "awaiting_anm") && <p>ANM ki manzoori baaki</p>}
+      {earned.length > 0 && <p>Is mahine ke claims <strong>{money(result.earned_total)}</strong> <SampleRate /></p>}
       {pending.length > 0 && <p>Seva hone par yeh rakam judegi.</p>}
     </article>
     {showDone && <button className="button button--ink" onClick={onDone}><Icon name="home" /> Aaj par lautein</button>}
@@ -126,9 +147,9 @@ const categoryTypes: Record<Household["category"], VisitType> = {
   pregnant: "ANC", newborn: "HBNC", child: "IMMUNISATION", eligible_couple: "FP_REFERRAL",
 };
 
-export function OfflineChecklist({ households, rules, onSave, onRetry, busy }: {
-  households: Household[]; rules: RuleData | null; onSave: (visit: QueuedVisit) => void;
-  onRetry: () => void; busy: boolean;
+export function OfflineChecklist({ households, cachedAt, rules, onSave, onRetry, onHouseholdChange, busy }: {
+  households: Household[]; cachedAt: string | null; rules: RuleData | null; onSave: (visit: QueuedVisit) => void;
+  onRetry: () => void; onHouseholdChange: (name: string) => void; busy: boolean;
 }) {
   const [householdId, setHouseholdId] = useState("");
   const [visitType, setVisitType] = useState<VisitType>("ANC");
@@ -166,17 +187,18 @@ export function OfflineChecklist({ households, rules, onSave, onRetry, busy }: {
     }
   }
 
-  return <form className="stack" onSubmit={save}>
-    <Notice><Icon name="offline" /> Internet band hai. Yahan visit likh sakti hain.</Notice>
+  return <form className="stack offline-checklist" onSubmit={save}>
     {!households.length ? <Notice onRetry={onRetry}>Gharon ki list ke liye ek baar internet chahiye.</Notice> : <>
       <div className="offline-section">
-        <label htmlFor="household">Kiske ghar gayi?</label>
+        <label htmlFor="household">Pichhli list</label>
+        {cachedAt && <p>Aakhri update {new Date(cachedAt).toLocaleString("en-IN")}</p>}
         <select id="household" required value={householdId} onChange={(event) => {
           const id = event.target.value;
           setHouseholdId(id);
           setSymptoms([]);
           setFpDone(false);
           const selected = households.find((item) => String(item.id) === id);
+          onHouseholdChange(selected?.name ?? "");
           if (selected) chooseType(categoryTypes[selected.category]);
         }}>
           <option value="">Naam chunein</option>
@@ -192,11 +214,11 @@ export function OfflineChecklist({ households, rules, onSave, onRetry, busy }: {
       </fieldset>
       {symptomGroups[visitType] && <fieldset className="offline-section">
         <legend>Kya lakshan dikhe?</legend>
-        <div className="pick-grid">{symptomGroups[visitType].map((item) => <button key={item} type="button"
-          className="pick" aria-pressed={symptoms.includes(item)} onClick={() =>
-            setSymptoms((current) => current.includes(item) ? current.filter((symptom) => symptom !== item) : [...current, item])}>
-          <Icon name={symptoms.includes(item) ? "check" : "warning"} /> {symptomLabels[item]}
-        </button>)}</div>
+        <div className="symptom-options">{symptomGroups[visitType].map((item) => <label key={item} className="pick symptom-pick">
+          <input type="checkbox" checked={symptoms.includes(item)} onChange={() =>
+            setSymptoms((current) => current.includes(item) ? current.filter((symptom) => symptom !== item) : [...current, item])} />
+          {symptomLabels[item]}
+        </label>)}</div>
       </fieldset>}
       {visitType === "FP_REFERRAL" && <label className="pick select-service">
         <input type="checkbox" checked={fpDone} onChange={(event) => setFpDone(event.target.checked)} /> Parivar niyojan ki seva ho gayi
@@ -204,7 +226,7 @@ export function OfflineChecklist({ households, rules, onSave, onRetry, busy }: {
       {!rules && <Notice onRetry={onRetry}>Khatre ke sanket jaanchne ke liye ek baar internet chahiye.</Notice>}
       {matching.length > 0 && <div ref={offlineAlert}><AlertCard alerts={matching} /></div>}
       {deviceError && <Notice>Is phone mein visit save nahi ho pa rahi. Phir koshish karein.</Notice>}
-      <button className="button button--gold" disabled={busy || !household}><Icon name="check" /> Phone mein save karein</button>
+      <div className="offline-save"><button className="button button--gold" disabled={busy || !household}><Icon name="check" /> Phone mein save karein</button></div>
     </>}
   </form>;
 }

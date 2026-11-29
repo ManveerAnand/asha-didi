@@ -20,7 +20,24 @@ _IMPERATIVE = lex.normalized_set(
 )
 _SAVE_PHRASES = "mark it as done|mark as done|kar do|kardo|kar dijiye|कर दो|करदो|कर दीजिए|jod do|जोड़ दो|likh lo|लिख लो"
 _SAVE_SUPPORT = lex.normalized_set("mark it as done likh lo लिख लो")
-_STOP = lex.normalized_set("ruko rukko wait रुको रुकिए")
+_STOP = lex.normalized_set("ruko rukko wait bas enough रुको रुकिए बस")
+_FILLERS = lex.normalized_set(
+    "matlab woh vo to toh um uh hmm hm er acha achha actually basically "
+    "मतलब वो वह तो अं ह्म्म हम्म अच्छा"
+)
+_FILLER_ASSENT = lex.normalized_set("haan han ha हाँ हां हँ हा")
+_NO_SYMPTOMS = {
+    tuple(lex.normalize_token(word) for word in lex.tokenize(phrase))
+    for phrase in (
+        "sab theek hai", "sab thik hai", "sab theek ba", "koi dikkat nahi", "koi dikkat nahin",
+        "koi dikkat nahi hai", "koi pareshani nahi", "kuch dikkat nahi", "no symptoms",
+        "सब ठीक है", "सब ठीक बा", "कोई दिक्कत नहीं", "कोई दिक्कत नहीं है", "कोई परेशानी नहीं",
+    )
+}
+_UNCERTAIN = {
+    tuple(lex.normalize_token(word) for word in lex.tokenize(phrase))
+    for phrase in ("pata nahi", "pata nahin", "maloom nahi", "not sure", "पता नहीं", "मालूम नहीं")
+}
 _CANCEL = "cancel|cancel draft|cancel karo|draft hata do|visit hata do|mat jodo|कैंसल|रद्द करो|मसौदा हटा दो"
 _FIELD_WORDS = lex.normalized_set(
     "mahina mahine month months age umar naam nam name symptom seva service number "
@@ -45,8 +62,31 @@ _VISIT_CUES = "|".join((
 ))
 
 
+def is_filler(transcript: str) -> bool:
+    tokens = {lex.normalize_token(word) for word in lex.tokenize(transcript) if word != "|"}
+    return not tokens or (bool(tokens & _FILLERS) and tokens <= _FILLERS | _FILLER_ASSENT | _COURTESY)
+
+
+def is_no_symptoms(transcript: str) -> bool:
+    words = lex.tokenize(transcript)
+    core = tuple(lex.normalize_token(word) for word in words if word != "|")
+    core = tuple(word for word in core if word not in _COURTESY | _FILLER_ASSENT | _FILLERS)
+    if core in _NO_SYMPTOMS:
+        return True
+    if any(core[-len(answer):] == answer for answer in _NO_SYMPTOMS):
+        positive, mentioned = symptoms_in(words)
+        return mentioned and not positive
+    return False
+
+
+def is_uncertain(transcript: str) -> bool:
+    return tuple(lex.normalize_token(word) for word in lex.tokenize(transcript) if word != "|") in _UNCERTAIN
+
+
 def classify(transcript: str) -> str:
     words = lex.tokenize(transcript)
+    if is_filler(transcript):
+        return "unknown"
     core = tuple(lex.normalize_token(word) for word in words if word != "|")
     tokens = set(core)
     if lex.contains(words, _CANCEL):

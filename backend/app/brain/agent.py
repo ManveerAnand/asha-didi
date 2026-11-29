@@ -7,18 +7,19 @@ from datetime import date
 import httpx
 
 from app.nlu.extract import _household_age
-from app.nlu.intent import classify
+from app.nlu.intent import classify, is_filler, is_no_symptoms, is_uncertain
 from app.nlu.lexicon import contains, tokenize
 
 from . import llm
-from .rules_brain import ADD, ASK, pending_turn, rules_turn
-from .tools import DRAFT_STATE_KEYS, IDENTITY, TOOLS, Turn, find_matches, household_question, identity_query, pair
+from .rules_brain import ADD, ASK, pending_turn, rules_turn, select_household
+from .tools import (
+    DRAFT_STATE_KEYS, IDENTITY, TOOLS, Turn, find_matches, household_question, identity_query, name_visit_matches, pair,
+)
 
 
-GENERIC = pair("Didi, thoda aur bataiye?", "दीदी, थोड़ा और बताइए?")
+GENERIC = ASK
 CLARIFICATIONS = (
     GENERIC,
-    ASK,
     pair("Didi, kis ghar ki baat kar rahi hain?", "दीदी, किस घर की बात कर रही हैं?"),
     pair("Didi, naye ghar ka naam aur pehchaan bataiye.", "दीदी, नए घर का नाम और पहचान बताइए।"),
 )
@@ -29,6 +30,9 @@ For the final answer return only JSON {"text":"Roman Hinglish","speech":"Devanag
 Spell out numbers in speech and use words with digits in text. Ask a single clear question when unsure.
 
 For a narrated visit call upsert_draft with only stated facts. Separate actually given services from plans.
+A household name by itself begins a visit. Ask for the specific observation or service missing from the visit.
+A pause or filler by itself is an invitation for the speaker to continue. Wait for facts or explicit confirmation.
+Record referral_made or referral_slip only when she says she referred the patient or gave a slip.
 A statement with a household name and visit facts and no question marker (kya, kaun, kitna, or ?) is a visit narration.
 Call upsert_draft for that statement. Use get_household for direct questions about the register.
 Exclude denied symptoms. A reported high or raised BP is symptom high_bp (plus service bp_check if it was measured). For a correction, only send changed fields. Symptoms and services arrays replace
@@ -96,7 +100,7 @@ async def run_model(turn, name, key, budget, *, max_rounds):
             if turn.draft:
                 return False
             reply = model_reply(completion.text)
-            turn.say(reply, expect_reply=turn.state.get("last_reply") != reply)
+            turn.say(reply, unclear=True)
             return True
     return bool(turn.reply)
 
@@ -129,27 +133,31 @@ async def provider_turn(make_turn, providers, budget, visit_statement):
     return None
 
 
-async def converse_turn(transcript, screen, state, draft, households, budget, *, allow_model=True):
+async def converse_turn(transcript, screen, state, draft, households, budget, *, allow_model=True, household_id=None):
     intent = classify(transcript)
     clear_response = intent in {"yes", "no", "cancel"}
-    waiting = state.get("switch_visit") if draft else None
+    waiting = state.get("switch_visit") if draft and household_id is None else None
     discarded = waiting and intent == "no"
     fresh_narration = bool(discarded)
     queued = state.get("remaining_visits")
     if discarded:
         state = {key: value for key, value in state.items() if key not in DRAFT_STATE_KEYS}
         transcript, screen, draft = waiting, "home", None
-        intent = classify(transcript)
         waiting = None
-    elif queued and not draft and not state.get("new_household"):
-        if intent == "no":
+    elif household_id is None and queued and not draft and not state.get("new_household"):
+        if intent == "no" and not state.get("awaiting_next_house"):
             state = {**state, "remaining_visits": []}
             intent = "cancel"
         elif intent == "yes" or transcript.casefold().rstrip(".!?।") in {"agla ghar", "अगला घर", "next"}:
             transcript, *remaining = queued
             state = {**state, "remaining_visits": remaining}
-            intent = classify(transcript)
             fresh_narration = True
+    if isinstance(transcript, dict):
+        household_id = transcript["household_id"]
+    if household_id is not None:
+        transcript = ""
+    elif fresh_narration:
+        intent = classify(transcript)
 
     def make_turn(brain):
         turn = Turn(transcript, screen, deepcopy(state), deepcopy(draft), households, brain)
@@ -160,18 +168,52 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
             turn.actions.append({"type": "cancelled"})
         return turn
 
+    if household_id is not None:
+        turn = make_turn("rules")
+        await asyncio.to_thread(select_household, turn, household_id)
+        return turn
+
+    if draft and isinstance(state.get("duplicate"), dict):
+        turn = make_turn("rules")
+        await asyncio.to_thread(pending_turn, turn, intent)
+        return turn
+
+    if is_filler(transcript):
+        turn = make_turn("rules")
+        turn.filler = True
+        turn.say(pair("Haan didi, boliye.", "हाँ दीदी, बोलिए।"), expect_reply=True)
+        return turn
+
+    if draft and not state.get("new_household") and is_no_symptoms(transcript):
+        turn = make_turn("rules")
+        await asyncio.to_thread(rules_turn, turn)
+        return turn
+
     if waiting and intent != "cancel":
         turn = make_turn("rules")
         if intent == "yes":
-            turn.state.pop("switch_visit", None)
-            turn.state["remaining_visits"] = [waiting, *turn.state.get("remaining_visits", [])]
-            turn.state["resume_after_confirmation"] = True
             if draft["missing"]:
                 turn.say(draft["question"], expect_reply=True)
             else:
                 turn.confirm_draft()
+            if draft["missing"] or turn.write:
+                turn.state.pop("switch_visit", None)
+                turn.state["remaining_visits"] = [waiting, *turn.state.get("remaining_visits", [])]
+                turn.state["resume_after_confirmation"] = True
         else:
-            turn.ask_to_switch_visit(waiting)
+            turn.ask_to_switch_visit(waiting, unclear=True)
+        return turn
+
+    if (not draft and state.get("awaiting_next_house") and not (state.get("new_household") or state.get("pending"))
+            and intent in {"yes", "no"}):
+        turn = make_turn("rules")
+        if intent == "no":
+            turn.state.pop("awaiting_next_house", None)
+            turn.state.pop("remaining_visits", None)
+            turn.say(pair("Theek hai, didi. Aaj ki baat yahin khatam karte hain.",
+                          "ठीक है, दीदी। आज की बात यहीं खत्म करते हैं।"))
+        else:
+            turn.say(pair("Didi, agle ghar ka naam kya hai?", "दीदी, अगले घर का नाम क्या है?"), expect_reply=True)
         return turn
 
     if (draft and draft["fields"]["beneficiary_id"] is not None and not state.get("new_household")
@@ -190,7 +232,12 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
     turn = make_turn("rules")
     if await asyncio.to_thread(pending_turn, turn, intent):
         return turn
-    fast_intent = clear_response or intent in {"hisaab", "today_list"}
+    if not draft and not state.get("pending") and intent == "unknown":
+        matches = name_visit_matches(transcript, households)
+        if matches:
+            await asyncio.to_thread(turn.start_household_visit, matches)
+            return turn
+    fast_intent = clear_response or is_uncertain(transcript) or intent in {"hisaab", "today_list"}
     configured = tuple(llm.providers()) if allow_model and not discarded and not fast_intent else ()
     if configured:
         visit_statement = intent == "log_visit" and not (

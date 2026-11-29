@@ -1,4 +1,5 @@
 import re
+import time
 from collections import Counter
 from datetime import date, datetime, timedelta
 from uuid import uuid4
@@ -9,6 +10,7 @@ from app import routes
 from app.nlu import lexicon as lex
 from app.nlu.extract import VISIT_TYPES, _CATEGORY_VISIT, _beneficiary, _household_age, _name_token, _quantity, apply_correction
 from app.nlu.numbers import MONTH_UNITS, number_words_hi, number_words_roman, parse_number
+from app.nlu.speech import _SYMPTOM_LABELS
 
 
 CATEGORIES = {
@@ -27,7 +29,20 @@ EMPTY_FIELDS = {
     "child_age_days": None, "symptoms": [], "services_given": [], "referral_made": False,
 }
 DRAFT_STATE_KEYS = ("draft_id", "pending", "duplicate", "switch_visit", "correcting_identity",
-                    "draft_utterances", "resume_after_confirmation")
+                    "draft_utterances", "resume_after_confirmation", "opening_question", "name_visit")
+NAME_VISIT_TYPES = {**_CATEGORY_VISIT, "child": "IMMUNISATION"}
+SLIP_GIVEN = (
+    "parchi di|parchi de di|parchi diya|parcha diya|slip di|slip de di|slip diya|gave a referral slip|"
+    "पर्ची दी|पर्ची दे दी|पर्ची दिया|परची दी|पर्चा दिया|स्लिप दी|स्लिप दे दी"
+)
+REFERRAL_COMPLETED = lex.REFERRAL_DONE.replace("|refer ki|", "|") + "|रेफ़र कर दिया|पी एच सी भेजा"
+REFERRAL_DENIED = "refer nahi kiya|phc nahi bheja|रेफर नहीं किया|रेफ़र नहीं किया|पीएचसी नहीं भेजा"
+SLIP_DENIED = "parchi nahi di|slip nahi di|पर्ची नहीं दी|परची नहीं दी|स्लिप नहीं दी"
+DUPLICATE_CHOICES = {
+    "view": ("pehli visit dekhein", "pehli visit dekhe", "पहली विजिट देखें", "पहली विज़िट देखें", "पहली मुलाकात देखें"),
+    "new": ("nayi visit darj karein", "nayi visit darj kare", "haan nayi",
+            "नई विज़िट दर्ज करें", "नई विजिट दर्ज करें", "नई मुलाकात दर्ज करें", "हाँ नई"),
+}
 NEGATION = "|".join(map(re.escape, sorted(lex.NEGATIONS)))
 NEGATION_SEPARATOR = r"[\s,;.!?।॥]"
 REPEATED_NEGATION = re.compile(
@@ -149,6 +164,91 @@ def words(value):
     return tuple(map(_name_token, lex.tokenize(value)))
 
 
+def duplicate_choice(transcript):
+    tokens = tuple(lex.normalize_token(word) for word in lex.tokenize(transcript) if word != "|")
+    return next((choice for choice, phrases in DUPLICATE_CHOICES.items() if tokens in {
+        tuple(lex.normalize_token(word) for word in lex.tokenize(phrase)) for phrase in phrases
+    }), None)
+
+
+def name_visit_matches(transcript, households):
+    tokens = words(transcript)
+    tokens = tuple(token for token in tokens if token not in {"|", "didi", "ji"})
+    if tokens[-2:] in {("ke", "yahan"), ("ke", "yaha"), ("ke", "ghar"), ("ke", "paas"), ("ke", "pas")}:
+        tokens = tokens[:-2]
+    if not tokens:
+        return []
+    return [h for h in households if tokens in {
+        words(h["name"]), words(h["name_hi"]), words(h["name"])[0:1], words(h["name_hi"])[0:1],
+        *(words(alias) for alias in h.get("aliases", [])),
+    }]
+
+
+def grounded_referral(fields, utterances):
+    referred = slip = False
+    for utterance in utterances:
+        tokens = lex.tokenize(utterance)
+        slips = lex.mentions(tokens, SLIP_GIVEN)
+        referrals = lex.mentions(tokens, REFERRAL_COMPLETED)
+        if slips or lex.contains(tokens, SLIP_DENIED):
+            slip = any(lex.affirmed(tokens, span, slips | referrals) for span in slips)
+        if referrals or lex.contains(tokens, REFERRAL_DENIED):
+            referred = any(lex.affirmed(tokens, span, slips | referrals) for span in referrals)
+    services = [code for code in fields["services_given"] if code != "referral_slip"]
+    if slip:
+        services.append("referral_slip")
+    return {**fields, "services_given": services, "referral_made": referred or slip}
+
+
+def specific_question(fields, household):
+    if not household:
+        return None
+    name, name_hi = household["name"].split()[0], household["name_hi"].split()[0]
+    if fields["visit_type"] == "ANC" and fields["pregnancy_month"] is None:
+        return pair(f"{name} ka kaunsa mahina chal raha hai?", f"{name_hi} का कौन सा महीना चल रहा है?")
+    if fields["visit_type"] == "HBNC" and fields["child_age_days"] is None:
+        return pair(f"{name} ka bachcha kitne din ka hai?", f"{name_hi} का बच्चा कितने दिन का है?")
+    return None
+
+
+def opening_question(household, fields):
+    if question := specific_question(fields, household):
+        return question
+    name, name_hi = household["name"], household["name_hi"]
+    relative = household.get("husband_name") or household.get("father_name")
+    if relative:
+        name += f", {relative} ji wali"
+        name_hi += f", {hi_name(relative)} जी वाली"
+    today = next((item for item in routes.today()["items"] if item["household_id"] == household["id"]), None)
+    previous = routes.household_detail(household["id"])["recent_visits"]
+    if today and today["priority"] == "red" and previous:
+        known = [code for code in previous[0]["symptoms"] if code in _SYMPTOM_LABELS]
+        if "bleeding" in known:
+            return pair(f"{name}. Pichhli visit mein khoon aaya tha. Aaj bhi khoon aa raha hai?",
+                        f"{name_hi}। पिछली मुलाकात में खून आया था। आज भी खून आ रहा है?")
+        if known:
+            label, label_hi = _SYMPTOM_LABELS[known[0]]
+            return pair(f"{name}. Pichhli visit mein {label} darj tha. Kya aaj bhi yahi dikkat hai?",
+                        f"{name_hi}। पिछली मुलाकात में {label_hi} दर्ज था। क्या आज भी यही दिक्कत है?")
+    kind = fields["visit_type"]
+    if kind == "HBNC":
+        day = fields["child_age_days"] + 1
+        day_text, day_hi = routes.HBNC_DAYS.get(day, (number_words_roman(day), number_words_hi(day)))
+        return pair(f"{name} ke bachche ka aaj {day_text} ({day}) din hai. Doodh pee raha hai? Bukhar to nahi?",
+                    f"{name_hi} के बच्चे का आज {day_hi} दिन है। दूध पी रहा है? बुखार तो नहीं?")
+    questions = {
+        "ANC": pair("Aaj sujan, sir dard ya koi aur dikkat hai?", "आज सूजन, सिर दर्द या कोई और दिक्कत है?"),
+        "IMMUNISATION": pair("Aaj teeka laga ya abhi baaki hai?", "आज टीका लगा या अभी बाकी है?"),
+        "FP_REFERRAL": pair("Family planning ki seva ho gayi ya follow-up baaki hai?",
+                            "परिवार नियोजन की सेवा हो गई या फ़ॉलो-अप बाकी है?"),
+    }
+    question = questions[kind]
+    if today and not today["done_today"] and today["kind"] == kind:
+        return pair(f"{name}. {today['reason_text']} {question['text']}",
+                    f"{name_hi}। {today['reason_speech']} {question['speech']}")
+    return pair(f"{name}. {question['text']}", f"{name_hi}। {question['speech']}")
+
+
 def correct_spoken_draft(fields, transcript, households):
     # Keep one lead-in for NLU without removing negations inside the actual correction.
     return apply_correction(fields, REPEATED_NEGATION.sub("", transcript), households)
@@ -262,33 +362,151 @@ class Turn:
         self.cancel_authorized = False
         self.fresh_narration = False
         self.awaiting_confirmation = False
+        self.readback_spoken = False
         self.write = None
         self.actions = []
         self.reply = None
         self.lookup_candidates = []
         self.expect_reply = False
+        self.filler = False
+        self.unclear = False
 
-    def say(self, reply, action=None, *, expect_reply=False):
+    def say(self, reply, action=None, *, expect_reply=False, unclear=False):
         self.reply = pair(reply["text"], reply["speech"])
-        self.expect_reply = expect_reply
+        self.expect_reply = expect_reply or unclear or any("?" in value for value in self.reply.values())
+        self.unclear = unclear
         self.awaiting_confirmation = False
+        self.readback_spoken = False
         if action:
             self.actions.append(action)
 
-    def clarify(self, matches, purpose):
+    def review_draft(self, *, introduction=None, question=None, unclear=False):
+        reply = self.draft["readback"]
+        if question:
+            reply = pair(f"{reply['text'].removesuffix(' Sahi hai?')} {question['text']}",
+                         f"{reply['speech'].removesuffix(' सही है?')} {question['speech']}")
+        if introduction:
+            reply = pair(f"{introduction['text']} {reply['text']}", f"{introduction['speech']} {reply['speech']}")
+        if not unclear and reply in (self.state.get("last_reply"), self.state.get("last_base_reply")):
+            reply = pair(f"Didi, ek baar phir suniye. {reply['text']}",
+                         f"दीदी, एक बार फिर सुनिए। {reply['speech']}")
+        self.say(reply, expect_reply=True, unclear=unclear)
+        self.awaiting_confirmation = self.readback_spoken = not self.draft["missing"]
+
+    def examples(self):
+        if isinstance(self.state.get("duplicate"), dict):
+            return pair("'Pehli visit dekhein' ya 'nayi visit darj karein' boliye?",
+                        "'पहली मुलाकात देखें' या 'नई मुलाकात दर्ज करें' बोलिए?")
+        fields = self.draft["fields"] if self.draft else EMPTY_FIELDS
+        missing = self.draft["missing"] if self.draft else []
+        household = next((h for h in self.households if h["id"] == fields["beneficiary_id"]), None)
+        if pending := self.state.get("pending"):
+            homes = [h for h in self.households if h["id"] in pending["ids"]][:2]
+            labels = [h.get("husband_name") or h.get("father_name") or h.get("tola") for h in homes]
+            if len(labels) == 2 and all(labels) and len(set(labels)) == 2:
+                return pair(f"Jaise '{labels[0]} wali' ya '{labels[1]} wali' boliye.",
+                            f"जैसे '{hi_name(labels[0])} वाली' या '{hi_name(labels[1])} वाली' बोलिए।")
+        if "pregnancy_month" in missing:
+            return pair("Mahina aise bataiye, jaise chhatha mahina ya nauvan mahina.",
+                        "महीना ऐसे बताइए, जैसे छठा महीना या नौवाँ महीना।")
+        if "child_age_days" in missing:
+            return pair("Umar aise bataiye, jaise bachcha do din ka hai ya saat din ka hai.",
+                        "उम्र ऐसे बताइए, जैसे बच्चा दो दिन का है या सात दिन का है।")
+        if "visit_type" in missing and household:
+            return pair("Visit aise bataiye, jaise pregnancy ki jaanch ya teeka lagane gayi thi.",
+                        "मुलाकात ऐसे बताइए, जैसे गर्भावस्था की जाँच या टीका लगाने गई थी।")
+        if self.awaiting_confirmation:
+            return pair("Jaise 'haan, save karo' ya 'galat naam' boliye.",
+                        "जैसे 'हाँ, दर्ज करो' या 'गलत नाम' बोलिए।")
+        if household:
+            name, name_hi = household["name"].split()[0], household["name_hi"].split()[0]
+            if "khoon aa raha" in (self.state.get("opening_question") or {}).get("text", ""):
+                return pair("Jaise 'abhi khoon aa raha hai' ya 'ab khoon nahi aa raha' boliye.",
+                            "जैसे 'अभी खून आ रहा है' या 'अब खून नहीं आ रहा' बोलिए।")
+            return pair(f"Jaise '{name} ko bukhar hai', 'BP check kiya', ya 'sab theek hai' boliye.",
+                        f"जैसे '{name_hi} को बुखार है', 'बीपी जाँचा', या 'सब ठीक है' बोलिए।")
+        names = {}
+        for h in self.households:
+            names.setdefault(words(h["name"])[0], h)
+        examples = list(names.values())[:2]
+        text = [h["name"] for h in examples] + ["BP check kiya"]
+        speech = [h["name_hi"] for h in examples] + ["बीपी जाँचा"]
+        if not examples:
+            text.append("naya ghar jodo")
+            speech.append("नया घर जोड़ो")
+        return pair(f"Jaise {', '.join(text)} boliye.", f"जैसे {', '.join(speech)} बोलिए।")
+
+    def finish_reply(self):
+        if not self.reply:
+            return
+        previous = self.state.get("last_reply")
+        if self.filler:
+            if self.reply == previous:
+                self.reply = pair("Ji didi, boliye.", "जी दीदी, बोलिए।")
+            return
+        original = self.reply
+        repeats = 0
+        if self.unclear and (self.state.get("last_reply_unclear") or original == self.state.get("last_base_reply")):
+            repeats = (self.state.get("reply_repeats", 0) + 1) % 3
+            if repeats == 0:
+                self.reply = pair(f"Didi, phir se batayein. {original['text']}",
+                                  f"दीदी, फिर से बताइए। {original['speech']}")
+            elif repeats == 1:
+                self.reply = self.examples()
+            elif isinstance(self.state.get("duplicate"), dict):
+                touch = pair("Neeche bhi chun sakti hain. Pehli visit dekhein ya nayi visit darj karein?",
+                             "नीचे भी चुन सकती हैं। पहली मुलाकात देखें या नई मुलाकात दर्ज करें?")
+                self.reply = self.examples() if previous == touch else touch
+            else:
+                self.reply = pair("Neeche likh bhi sakti hain.", "नीचे लिख भी सकती हैं।")
+                if self.reply == previous:
+                    self.reply = pair("Didi, neeche likhkar bhejiye.", "दीदी, नीचे लिखकर भेजिए।")
+                self.expect_reply = False
+            if repeats:
+                self.readback_spoken = False
+        elif original == previous:
+            self.reply = pair(f"Ji, didi. {original['text']}", f"जी, दीदी। {original['speech']}")
+        self.state["reply_repeats"] = repeats
+        self.state["last_base_reply"] = original
+        self.state["last_reply_unclear"] = self.unclear
+
+    def start_household_visit(self, matches):
+        if len(matches) > 1:
+            candidates = [{key: h[key] for key in ("id", "name", "name_hi", "category")} for h in matches]
+            self.stage_draft(routes.prepare_draft(EMPTY_FIELDS, self.households, candidates=candidates))
+            self.state["name_visit"] = True
+            return
+        household = matches[0]
+        fields = {**EMPTY_FIELDS, "beneficiary_id": household["id"], "beneficiary_name": household["name"],
+                  "visit_type": NAME_VISIT_TYPES[household["category"]]}
+        fill_register_ages(fields, household)
+        result = routes.prepare_draft(fields, self.households)
+        result["missing"].append("visit_details")
+        self.stage_draft(result, first_question=opening_question(household, fields))
+
+    def clarify(self, matches, purpose, *, unclear=False):
         candidates = matches
         question = disambiguation(candidates)
         self.state["pending"] = {"purpose": purpose, "ids": [h["id"] for h in matches]}
-        self.say(question, {"type": "disambiguate", "candidates": candidates, "question": question}, expect_reply=True)
+        self.say(question, {"type": "disambiguate", "candidates": candidates, "question": question},
+                 expect_reply=True, unclear=unclear)
         return candidates
 
-    def ask_to_switch_visit(self, narration):
+    def ask_to_switch_visit(self, narration, *, unclear=False):
         self.state["switch_visit"] = narration
         household = next(h for h in self.households if h["id"] == self.draft["fields"]["beneficiary_id"])
         name, name_hi = household["name"].split()[0], household["name_hi"].split()[0]
-        self.say(pair(f"{name} ki visit abhi save nahi hui. Pehle use save karoon?",
-                      f"{name_hi} की मुलाकात अभी दर्ज नहीं हुई। पहले उसे दर्ज करूँ?"), expect_reply=True)
-        self.awaiting_confirmation = not self.draft["missing"]
+        introduction = pair(f"{name} ki visit abhi save nahi hui.", f"{name_hi} की मुलाकात अभी दर्ज नहीं हुई।")
+        question = pair("Pehle use save karoon?", "पहले उसे दर्ज करूँ?")
+        self.review_draft(introduction=introduction, question=question, unclear=unclear)
+
+    def ask_duplicate(self, *, unclear=False):
+        household = next(h for h in self.households if h["id"] == self.draft["fields"]["beneficiary_id"])
+        self.say(pair(
+            f"Aaj {household['name']} ki yeh visit pehle se darj hai. Pehli visit dekhein ya nayi visit darj karein?",
+            f"आज {household['name_hi']} की यह मुलाकात पहले से दर्ज है। पहली मुलाकात देखें या नई मुलाकात दर्ज करें?",
+        ), {"type": "duplicate", "draft": self.draft, "existing_visit": self.state["duplicate"]["existing_visit"]},
+                 expect_reply=True, unclear=unclear)
 
     def guard_draft_identity(self, matches):
         beneficiary = self.draft["fields"]["beneficiary_id"] if self.draft else None
@@ -319,18 +537,29 @@ class Turn:
         self.stage_draft(routes.prepare_draft(fields, self.households, candidates=candidates if len(candidates) > 1 else []))
         return True
 
-    def stage_draft(self, result):
+    def stage_draft(self, result, *, first_question=None):
         narrated = (self.state.get("draft_utterances") or [self.draft["transcript"]]) if self.draft else []
+        narrated = [*narrated, self.transcript][-12:]
+        result = {**result, "fields": grounded_referral(result["fields"], narrated)}
         self.draft = routes.draft_details(
             {"draft_id": self.draft["draft_id"] if self.draft else uuid4().hex,
              "transcript": self.draft["transcript"] if self.draft else self.transcript, **result},
             self.households,
         )
         self.draft_dirty = True
-        self.state["draft_utterances"] = [*narrated, self.transcript][-12:]
+        self.state["draft_utterances"] = narrated
         self.state["draft_id"] = self.draft["draft_id"]
         self.state.pop("duplicate", None)
         self.state.pop("pending", None)
+        self.state.pop("name_visit", None)
+        self.state.pop("opening_question", None)
+        self.state.pop("awaiting_next_house", None)
+        if first_question:
+            self.state["opening_question"] = first_question
+        household = next((h for h in self.households if h["id"] == result["fields"]["beneficiary_id"]), None)
+        question = first_question or specific_question(result["fields"], household)
+        if question:
+            self.draft["question"] = question
         if result["candidates"]:
             ids = {h["id"] for h in result["candidates"]}
             question = disambiguation([h for h in self.households if h["id"] in ids])
@@ -343,7 +572,9 @@ class Turn:
             if self.fresh_narration:
                 self.actions = [action for action in self.actions if action["type"] != "show_draft"]
         if self.state.get("remaining_visits") and not self.draft["missing"]:
-            upcoming = find_matches(self.state["remaining_visits"][0], self.households)
+            upcoming_entry = self.state["remaining_visits"][0]
+            upcoming = ([h for h in self.households if h["id"] == upcoming_entry["household_id"]]
+                        if isinstance(upcoming_entry, dict) else find_matches(upcoming_entry, self.households))
             first = next((h for h in self.households if h["id"] == result["fields"]["beneficiary_id"]), None)
             if first and len(upcoming) == 1:
                 order = pair(f"Pehle {first['name']}, phir {upcoming[0]['name']}.",
@@ -353,7 +584,7 @@ class Turn:
             self.reply = pair(
                 f"{order['text']} {self.reply['text']}", f"{order['speech']} {self.reply['speech']}",
             )
-        self.awaiting_confirmation = not self.draft["missing"]
+        self.awaiting_confirmation = self.readback_spoken = not self.draft["missing"]
         return self.draft
 
     def find_households(self, query):
@@ -370,6 +601,7 @@ class Turn:
         detail = routes.household_detail(id)
         lines = detail["open_claims"]
         self.state.pop("pending", None)
+        self.state.pop("awaiting_next_house", None)
         action = {"type": "show_household", **detail}
         name, name_hi = household["name"], household["name_hi"]
         reply = pair(f"Didi, {name} ka ghar khol diya.", f"दीदी, {name_hi} का घर खोल दिया।")
@@ -447,21 +679,40 @@ class Turn:
         ))}
 
     def confirm_draft(self, force=False):
-        if (not self.authorized or not self.state.get("confirm_offered") or not self.draft
+        if (not self.authorized or not self.draft
                 or self.draft_dirty or self.draft["missing"] or self.state.get("new_household")):
             raise ValueError("a completed, previously read-back draft and explicit assent are required")
-        if force and not self.state.get("duplicate"):
-            raise ValueError("force requires explicit assent to a duplicate prompt")
+        if force:
+            duplicate = self.state.get("duplicate")
+            if (not isinstance(duplicate, dict) or duplicate["draft_id"] != self.draft["draft_id"]
+                    or duplicate_choice(self.transcript) != "new"):
+                raise ValueError("force requires an explicit new-visit choice for the duplicate")
+            self.write = ("confirm", True)
+            return {"accepted": True}
+        last_turn = self.state.get("turn_index")
+        recent_readback = (
+            self.state.get("last_readback_draft_id") == self.draft["draft_id"]
+            and self.state.get("last_readback_turn_index") == last_turn
+            and self.state.get("confirm_offered")
+        )
+        replied_at = self.state.get("reply_sent_at")
+        bare = len([word for word in lex.tokenize(self.transcript) if word != "|"]) == 1
+        too_soon = bare and replied_at is not None and time.time() - replied_at < 1.0
+        if not recent_readback or too_soon:
+            self.review_draft()
+            return {"accepted": False, "reason": "fresh_readback_required"}
         self.write = ("confirm", force)
         return {"accepted": True}
 
     def get_today(self, period=None):
         schedule, reply = schedule_reply(self.transcript, period)
+        self.state.pop("awaiting_next_house", None)
         self.say(reply, {"type": "show_today", "today": schedule})
         return schedule
 
     def get_hisaab(self, month=None):
         summary = routes.hisaab(month)
+        self.state.pop("awaiting_next_house", None)
         self.say(summary, {"type": "show_hisaab", "hisaab": summary})
         return {key: value for key, value in summary.items() if key not in ("lines", "pending_followup")}
 
@@ -479,6 +730,7 @@ class Turn:
             raise ValueError("child_age_days is required for child or newborn households only")
         routes.HouseholdInput.model_validate({key: value for key, value in fields.items() if key != "child_age_days"})
         self.state["new_household"] = fields
+        self.state.pop("awaiting_next_house", None)
         name, name_hi = fields["name"], fields["name_hi"]
         text, speech = [name], [name_hi]
         if husband := fields.get("husband_name"):
@@ -503,7 +755,7 @@ class Turn:
         return {"pending_confirmation": True}
 
     def cancel_draft(self):
-        for key in (*DRAFT_STATE_KEYS, "remaining_visits", "new_household"):
+        for key in (*DRAFT_STATE_KEYS, "remaining_visits", "new_household", "awaiting_next_house"):
             self.state.pop(key, None)
         self.draft = None
         self.draft_dirty = False

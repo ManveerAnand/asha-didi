@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from app.brain import agent
 from app.brain import llm
 from app.brain import routes as brain_routes
+from app.brain import tools as brain_tools
 from app.brain.llm import GEMINI_MODEL, SARVAM_MODEL, SARVAM_URL
 from app.db import connect
 from app.main import app
@@ -219,7 +220,7 @@ def test_keyless_correction_save_and_work_questions(client):
     draft = action(first, "show_draft")["draft"]
     corrected = turn(client, "नहीं, आठ महीने", first, "draft")
     assert action(corrected, "show_draft")["draft"]["fields"] == {**draft["fields"], "pregnancy_month": 8}
-    result = turn(client, "हाँ", corrected, "draft")
+    result = turn(client, "हाँ सही है", corrected, "draft")
     assert action(result, "confirmed")["result"]["alerts"][0]["rule_id"] == "ANC-02"
 
     month = turn(client, "Sunita ka kaun sa mahina chal raha hai?")
@@ -233,7 +234,7 @@ def test_keyless_correction_save_and_work_questions(client):
 def test_rules_handle_two_visits_one_at_a_time(client):
     first = turn(client, "Lalita ke ghar BP check kiya phir Rekha Kumari ke bachche ka vajan liya")
     assert action(first, "show_draft")["draft"]["fields"]["beneficiary_name"] == "Lalita Devi"
-    saved = turn(client, "haan", first, "draft")
+    saved = turn(client, "haan save karo", first, "draft")
     assert [item["type"] for item in saved["actions"]] == ["confirmed"]
     assert saved["expect_reply"]
     second = turn(client, "agla ghar", saved, "result")
@@ -265,7 +266,8 @@ def test_keyless_phone_replay_in_one_session(client):
     assert corrected["expect_reply"]
 
     identity = turn(client, "रमेश जी वाली", corrected, "draft")
-    assert identity["reply"] == after["readback"]
+    assert identity["reply"] != corrected["reply"]
+    assert identity["reply"]["speech"].endswith(after["readback"]["speech"])
     assert identity["expect_reply"]
     saved = turn(client, "हाँ सही है", identity, "draft")
     result = action(saved, "confirmed")["result"]
@@ -326,7 +328,7 @@ def test_keyless_register_child_with_father_and_landmark(client, transcript, nam
 
 
 @pytest.mark.parametrize("with_provider", [False, True])
-@pytest.mark.parametrize("decision", ["हाँ", "नहीं"])
+@pytest.mark.parametrize("decision", ["हाँ सही है", "नहीं"])
 def test_new_household_preserves_previous_draft_until_decision(client, monkeypatch, with_provider, decision):
     if with_provider:
         requests = mock_provider(monkeypatch, [
@@ -337,12 +339,14 @@ def test_new_household_preserves_previous_draft_until_decision(client, monkeypat
     lalita = action(first, "show_draft")["draft"]
     switch = turn(client, "सुनीता आई थी", first, "home")
     assert switch["actions"] == []
-    assert switch["reply"]["text"] == "Lalita ki visit abhi save nahi hui. Pehle use save karoon?"
+    assert switch["reply"]["text"].startswith("Lalita ki visit abhi save nahi hui.")
+    assert switch["reply"]["text"].endswith("Pehle use save karoon?")
+    assert "iron ki goli di" in switch["reply"]["text"]
     assert switch["expect_reply"]
     assert client.get("/api/hisaab").json()["earned"] == 3350
 
     decision_reply = turn(client, decision, switch)
-    if decision == "हाँ":
+    if decision == "हाँ सही है":
         confirmed = action(decision_reply, "confirmed")["result"]["visit"]
         assert (confirmed["household_id"], confirmed["pregnancy_month"]) == (6, 5)
         assert confirmed["services_given"] == ["ifa_tablets"]
@@ -440,14 +444,14 @@ def test_switch_only_advances_after_old_visit_saves_and_speaks_alert_first(clien
     draft = turn(client, narration)
     switch = turn(client, "सुनीता आई थी", draft, "home")
     another_session = turn(client, narration)
-    turn(client, "haan", another_session, "draft")
+    turn(client, "haan save karo", another_session, "draft")
 
-    duplicate = turn(client, "haan", switch)
-    assert duplicate["actions"] == []
+    duplicate = turn(client, "haan save karo", switch)
+    assert [item["type"] for item in duplicate["actions"]] == ["duplicate"]
     assert "pehle se darj hai" in duplicate["reply"]["text"]
     assert duplicate["expect_reply"]
 
-    saved = turn(client, "haan", duplicate)
+    saved = turn(client, "haan nayi", duplicate)
     assert [a["type"] for a in saved["actions"]] == ["confirmed", "disambiguate"]
     result = action(saved, "confirmed")["result"]
     assert result["alerts"][0]["rule_id"] == "ANC-02"
@@ -571,6 +575,313 @@ def test_model_cannot_omit_anc_type_or_use_register_month_for_explicit_statement
     assert (fields["visit_type"], fields["pregnancy_month"]) == ("ANC", 9)
     saved = turn(client, "हाँ मार्क कर दो", reply, "draft")
     assert action(saved, "confirmed")["result"]["visit"]["pregnancy_month"] == 9
+
+
+@pytest.mark.parametrize("configured", [False, True])
+def test_name_only_uses_open_alerts_due_items_and_category(client, monkeypatch, configured):
+    requests = mock_provider(monkeypatch, []) if configured else []
+    cases = [
+        ("Mamta Devi", "ANC", "Aaj bhi khoon aa raha hai?"),
+        ("Rekha Kumari", "HBNC", "teesra (3) din"),
+        ("Anjali", "IMMUNISATION", "Aaj teeka laga"),
+        ("Pooja Devi", "FP_REFERRAL", "follow-up baaki"),
+    ]
+    for name, kind, fragment in cases:
+        reply = turn(client, name)
+        draft = action(reply, "show_draft")["draft"]
+        assert draft["fields"]["visit_type"] == kind
+        assert draft["fields"]["symptoms"] == []
+        assert draft["fields"]["services_given"] == []
+        assert "visit_details" in draft["missing"]
+        assert fragment in reply["reply"]["text"]
+        assert reply["expect_reply"]
+    sunita = turn(client, "Sunita")
+    assert len(action(sunita, "disambiguate")["candidates"]) == 3
+    resolved = turn(client, "Ramesh ji wali", sunita, "draft")
+    assert action(resolved, "show_draft")["draft"]["fields"]["beneficiary_id"] == 1
+    assert "visit_details" in action(resolved, "show_draft")["draft"]["missing"]
+    assert resolved["expect_reply"]
+    assert requests == []
+
+
+def test_missing_month_question_names_the_household(client):
+    with connect(write=True) as db:
+        db.execute("UPDATE households SET pregnancy_month = NULL WHERE id = 6")
+    reply = turn(client, "Lalita Devi")
+    assert reply["reply"]["text"] == "Lalita ka kaunsa mahina chal raha hai?"
+    assert reply["expect_reply"]
+
+
+@pytest.mark.parametrize("configured", [False, True])
+def test_clarifications_escalate_and_filler_does_not_count(client, monkeypatch, configured):
+    if configured:
+        requests = mock_provider(monkeypatch, [agent.GENERIC] * 4)
+    first = turn(client, "xyzzy")
+    assert first["expect_reply"]
+    assert first["reply"]["text"] == "Didi, kis ghar ki visit thi? Wahan kya dekha?"
+    filler = turn(client, "haan to... matlab", first)
+    assert filler["reply"]["text"] == "Haan didi, boliye."
+    assert filler["expect_reply"] and not filler["actions"]
+    second = turn(client, "xyzzy", filler)
+    assert "Jaise" in second["reply"]["text"] and "Rekha Kumari" in second["reply"]["text"]
+    assert second["expect_reply"]
+    third = turn(client, "xyzzy", second)
+    assert third["reply"]["text"] == "Neeche likh bhi sakti hain."
+    assert not third["expect_reply"]
+    fourth = turn(client, "xyzzy", third)
+    assert fourth["reply"] != third["reply"]
+    assert fourth["expect_reply"] and fourth["reply"] != first["reply"]
+    if configured:
+        assert len(requests) == 4
+
+
+def test_keyless_clear_reply_recovers_after_touch_fallback(client, monkeypatch):
+    first = turn(client, "Mamta Devi")
+    assert "Aaj bhi khoon aa raha hai?" in first["reply"]["text"]
+    second = turn(client, "aaj mausam accha hai", first, "draft")
+    assert "Jaise" in second["reply"]["text"] and second["expect_reply"]
+    third = turn(client, "aaj mausam accha hai", second, "draft")
+    assert third["reply"]["text"] == "Neeche likh bhi sakti hain."
+    assert not third["expect_reply"]
+    fourth = turn(client, "matlab woh", third, "draft")
+    assert fourth["reply"]["text"] == "Haan didi, boliye." and fourth["expect_reply"]
+    fifth = turn(client, "khoon ab nahi aa raha, sab theek hai", fourth, "draft")
+    draft = action(fifth, "show_draft")["draft"]
+    assert draft["draft_id"] == action(first, "show_draft")["draft"]["draft_id"]
+    assert draft["fields"]["symptoms"] == [] and draft["missing"] == []
+    assert "Koi dikkat nahi." in fifth["reply"]["text"]
+    assert fifth["reply"]["text"].endswith("Sahi hai?") and fifth["expect_reply"]
+    # Simulate assent spoken after the read-back, outside the rapid one-word guard.
+    monkeypatch.setattr(brain_tools, "time", SimpleNamespace(time=lambda: time.time() + 2))
+    sixth = turn(client, "haan", fifth, "draft")
+    saved = action(sixth, "confirmed")["result"]
+    assert saved["visit"]["household_id"] == draft["fields"]["beneficiary_id"]
+    assert saved["visit"]["symptoms"] == [] and saved["alerts"] == []
+    assert sixth["reply"]["text"].endswith("Agla ghar?") and sixth["expect_reply"]
+    seventh = turn(client, "nahi bas", sixth, "result")
+    assert "yahin khatam" in seventh["reply"]["text"]
+    assert not seventh["expect_reply"] and seventh["actions"] == []
+    assert all(turn["session_id"] == first["session_id"]
+               for turn in (second, third, fourth, fifth, sixth, seventh))
+
+
+def test_household_id_resolves_the_selected_duplicate_name_without_rematching(client, monkeypatch):
+    first = turn(client, "Sunita aayi thi, BP check kiya")
+    original = action(first, "show_draft")["draft"]
+    assert {h["id"] for h in action(first, "disambiguate")["candidates"]} == {1, 2, 17}
+    requests = mock_provider(monkeypatch, [])
+
+    def unexpected_rematch(*args, **kwargs):
+        pytest.fail("text matching is prohibited for a household_id selection")
+
+    monkeypatch.setattr(agent, "find_matches", unexpected_rematch)
+    monkeypatch.setattr("app.brain.rules_brain.find_matches", unexpected_rematch)
+    response = client.post("/api/converse", json={
+        "session_id": first["session_id"], "household_id": 17, "transcript": "रमेश जी वाली",
+    })
+    assert response.status_code == 200, response.text
+    resolved = response.json()
+    draft = action(resolved, "show_draft")["draft"]
+    assert resolved["session_id"] == first["session_id"]
+    assert draft["draft_id"] == original["draft_id"]
+    assert draft["fields"]["beneficiary_id"] == 17
+    assert draft["fields"]["services_given"] == ["bp_check"]
+    assert resolved["expect_reply"] and requests == []
+
+
+def test_non_candidate_id_is_rejected_and_leaves_disambiguation_pending(client):
+    first = turn(client, "Sunita")
+    invalid = client.post("/api/converse", json={"session_id": first["session_id"], "household_id": 6})
+    assert invalid.status_code == 422
+    assert invalid.json() == {"error": "household_id is not a pending candidate"}
+    valid = client.post("/api/converse", json={"session_id": first["session_id"], "household_id": 1})
+    assert valid.status_code == 200
+    draft = action(valid.json(), "show_draft")["draft"]
+    assert draft["fields"]["beneficiary_id"] == 1 and "visit_details" in draft["missing"]
+
+
+def test_household_id_preserves_the_purpose_of_disambiguated_lookup(client):
+    first = turn(client, "Sunita ka follow up hua?")
+    assert len(action(first, "disambiguate")["candidates"]) == 3
+    response = client.post("/api/converse", json={"session_id": first["session_id"], "household_id": 2})
+    assert response.status_code == 200
+    assert [a["type"] for a in response.json()["actions"]] == ["show_household"]
+    assert action(response.json(), "show_household")["household"]["id"] == 2
+
+
+def test_household_id_starts_and_resumes_a_visit_with_no_transcript(client):
+    response = client.post("/api/converse", json={"household_id": 3, "screen": "household"})
+    assert response.status_code == 200
+    started = response.json()
+    draft = action(started, "show_draft")["draft"]
+    assert draft["fields"]["beneficiary_id"] == 3 and draft["fields"]["visit_type"] == "HBNC"
+    assert "Doodh pee raha hai?" in started["reply"]["text"] and started["expect_reply"]
+    narrated = turn(client, "bachche ko bukhar hai", started, "draft")
+    response = client.post("/api/converse", json={
+        "session_id": narrated["session_id"], "household_id": 3, "transcript": "", "screen": "household",
+    })
+    assert response.status_code == 200
+    resumed = response.json()
+    draft = action(resumed, "show_draft")["draft"]
+    assert draft["draft_id"] == action(started, "show_draft")["draft"]["draft_id"]
+    assert draft["fields"]["symptoms"] == ["fever"]
+    assert resumed["expect_reply"]
+
+
+@pytest.mark.parametrize("decision", ["haan save karo", "nahi"])
+def test_household_id_switch_keeps_other_draft_and_then_uses_exact_id(client, decision):
+    first = turn(client, "Lalita Devi paanch mahine, BP check kiya")
+    response = client.post("/api/converse", json={"session_id": first["session_id"], "household_id": 17})
+    assert response.status_code == 200
+    switching = response.json()
+    assert switching["actions"] == [] and switching["reply"]["text"].endswith("Pehle use save karoon?")
+    assert switching["expect_reply"]
+    selected = turn(client, decision, switching)
+    draft = action(selected, "show_draft")["draft"]
+    assert draft["fields"]["beneficiary_id"] == 17 and draft["fields"]["services_given"] == []
+    assert [a["type"] for a in selected["actions"]] == [
+        "confirmed" if decision == "haan save karo" else "cancelled", "show_draft",
+    ]
+    if decision == "haan save karo":
+        assert action(selected, "confirmed")["result"]["visit"]["household_id"] == 6
+
+
+@pytest.mark.parametrize("payload", [{}, {"transcript": " "}, {"household_id": True},
+                                      {"household_id": "3"}, {"household_id": 9999}])
+def test_converse_invalid_without_valid_household_id_or_text(client, payload):
+    assert client.post("/api/converse", json=payload).status_code == 422
+
+
+@pytest.mark.parametrize("configured", [False, True])
+def test_pause_split_narration_is_one_visit(client, monkeypatch, configured):
+    if configured:
+        requests = mock_provider(monkeypatch, [
+            ("upsert_draft", {"fields": {"pregnancy_month": 6, "symptoms": ["high_bp"]}}),
+        ])
+    beginning = turn(client, "Lalita ke yahan...")
+    opened = action(beginning, "show_draft")["draft"]
+    assert "visit_details" in opened["missing"]
+    pause = turn(client, "woh... matlab...", beginning, "draft")
+    assert pause["reply"]["text"] == "Haan didi, boliye." and pause["expect_reply"]
+    update = turn(client, "...chhatha mahina BP zyada", pause, "draft")
+    draft = action(update, "show_draft")["draft"]
+    assert draft["draft_id"] == opened["draft_id"]
+    assert draft["fields"]["pregnancy_month"] == 6
+    assert draft["fields"]["symptoms"] == ["high_bp"]
+    assert update["expect_reply"]
+    if configured:
+        assert len(requests) == 1
+
+
+@pytest.mark.parametrize(("configured", "all_clear"), [(False, "koi dikkat nahi"), (True, "sab theek hai")])
+def test_all_clear_reads_back_and_requires_separate_save_then_offers_next_house(client, monkeypatch, configured, all_clear):
+    if configured:
+        requests = mock_provider(monkeypatch, [
+            ("upsert_draft", {"fields": {"beneficiary_id": 6, "visit_type": "ANC", "pregnancy_month": 5,
+                                        "symptoms": ["headache"], "services_given": ["bp_check"]}}),
+        ])
+    draft = turn(client, "Lalita Devi paanch mahine, sir dard, BP check kiya")
+    assert action(draft, "show_draft")["draft"]["fields"]["symptoms"] == ["headache"]
+    clear = turn(client, all_clear, draft, "draft")
+    fields = action(clear, "show_draft")["draft"]["fields"]
+    assert fields["symptoms"] == [] and fields["services_given"] == ["bp_check"]
+    assert clear["expect_reply"] and clear["reply"]["text"].endswith("Sahi hai?")
+    assert client.get("/api/hisaab").json()["earned"] == 3350
+    pause = turn(client, "haan to...", clear, "draft")
+    assert pause["expect_reply"] and pause["actions"] == []
+    reread = turn(client, "हाँ सही है", pause, "draft")
+    assert reread["actions"] == [] and reread["expect_reply"]
+    assert reread["reply"]["text"].endswith("Sahi hai?")
+    saved = turn(client, "हाँ सही है", reread, "draft")
+    assert saved["reply"]["text"].endswith("Agla ghar?") and saved["expect_reply"]
+    assert action(saved, "confirmed")["result"]["visit"]["symptoms"] == []
+    stop = turn(client, "bas", saved, "result")
+    assert not stop["expect_reply"] and not stop["actions"]
+    assert "yahin khatam" in stop["reply"]["text"]
+    if configured:
+        assert len(requests) == 1
+
+
+@pytest.mark.parametrize(("ending", "referred", "slip"), [
+    ("", False, False),
+    ("। रेफर कीजिए", False, False),
+    (". refer kiya", True, False),
+    ("। पीएचसी भेजा", True, False),
+    ("। पर्ची दी", True, True),
+])
+@pytest.mark.parametrize("configured", [False, True])
+def test_referral_requires_spoken_completed_action(client, monkeypatch, configured, ending, referred, slip):
+    if configured:
+        mock_provider(monkeypatch, [
+            ("upsert_draft", {"fields": {"beneficiary_id": 6, "visit_type": "ANC", "pregnancy_month": 6,
+                                        "symptoms": ["high_bp", "swelling"], "services_given": ["referral_slip"],
+                                        "referral_made": True}}),
+        ])
+    reply = turn(client, "ललिता के यहाँ गई थी, छठा महीना, बीपी ज़्यादा था और पैर सूजे हैं" + ending)
+    fields = action(reply, "show_draft")["draft"]["fields"]
+    assert fields["referral_made"] is referred
+    assert ("referral_slip" in fields["services_given"]) is slip
+    if not referred:
+        assert "रेफ़र किया" not in reply["reply"]["speech"]
+
+
+def test_preexisting_unconfirmed_draft_cannot_save_an_invented_referral(client):
+    first = turn(client, "Lalita Devi paanch mahine, BP check kiya")
+    draft = action(first, "show_draft")["draft"]
+    stale = {**draft["fields"], "referral_made": True, "services_given": ["bp_check", "referral_slip"]}
+    with connect(write=True) as db:
+        db.execute("UPDATE drafts SET fields = ? WHERE draft_id = ?", (json.dumps(stale), draft["draft_id"]))
+    saved = turn(client, "haan save karo", first, "draft")
+    visit = action(saved, "confirmed")["result"]["visit"]
+    assert not visit["referral_made"] and visit["services_given"] == ["bp_check"]
+
+
+def test_all_clear_while_switching_households_still_requires_confirmation(client):
+    first = turn(client, "Lalita Devi paanch mahine, sir dard")
+    switching = turn(client, "सुनीता आई थी", first)
+    clear = turn(client, "sab theek hai", switching)
+    assert [item["type"] for item in clear["actions"]] == ["show_draft"]
+    assert action(clear, "show_draft")["draft"]["fields"]["symptoms"] == []
+    saved = turn(client, "haan save karo", clear)
+    assert [item["type"] for item in saved["actions"]] == ["confirmed", "disambiguate"]
+    assert action(saved, "confirmed")["result"]["visit"]["symptoms"] == []
+
+
+def test_fast_bare_yes_rereads_and_delayed_yes_then_saves(client, monkeypatch):
+    first = turn(client, "Lalita Devi paanch mahine, BP check kiya")
+    monkeypatch.setattr(brain_tools, "time", SimpleNamespace(time=lambda: time.time() - 0.9))
+    rapid = turn(client, "हाँ", first, "draft")
+    assert rapid["actions"] == [] and rapid["expect_reply"]
+    assert "BP check kiya" in rapid["reply"]["text"] and rapid["reply"] != first["reply"]
+    assert client.get("/api/hisaab").json()["earned"] == 3350
+    monkeypatch.setattr(brain_tools, "time", SimpleNamespace(time=lambda: time.time() + 2))
+    saved = turn(client, "हाँ", rapid, "draft")
+    assert action(saved, "confirmed")["result"]["visit"]["household_id"] == 6
+
+
+@pytest.mark.parametrize(("decision", "expected"), [
+    ("pehli visit dekhein", "show_household"),
+    ("nayi visit darj karein", "confirmed"),
+])
+def test_duplicate_choice_is_bound_and_bare_yes_never_forces(client, decision, expected):
+    narration = "सुनीता रमेश वाली नौ महीने"
+    first = turn(client, narration)
+    original = action(turn(client, "haan save karo", first, "draft"), "confirmed")["result"]["visit"]
+    second = turn(client, narration)
+    duplicate = turn(client, "haan save karo", second, "draft")
+    item = action(duplicate, "duplicate")
+    assert item["existing_visit"] == {key: original[key] for key in ("id", "visit_date", "visit_type")}
+    assert item["draft"]["draft_id"] == action(second, "show_draft")["draft"]["draft_id"]
+    assert duplicate["reply"]["text"] == (
+        "Aaj Sunita Devi ki yeh visit pehle se darj hai. Pehli visit dekhein ya nayi visit darj karein?"
+    )
+    ambiguous = turn(client, "haan", duplicate, "draft")
+    assert ambiguous["expect_reply"] and ambiguous["reply"] != duplicate["reply"]
+    assert action(ambiguous, "duplicate")["existing_visit"]["id"] == original["id"]
+    assert client.get("/api/hisaab").json()["earned"] == 3450
+    selected = turn(client, decision, ambiguous, "draft")
+    assert [item["type"] for item in selected["actions"]] == [expected]
+    assert client.get("/api/hisaab").json()["earned"] == (3550 if expected == "confirmed" else 3450)
 
 
 def test_backup_gemini_key_is_tried_after_the_first(monkeypatch):

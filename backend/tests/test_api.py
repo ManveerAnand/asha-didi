@@ -123,7 +123,7 @@ def test_seed_today_and_month_totals(client):
     due = {item["name"]: item["kind"] for item in today["items"] if item["priority"] == "due"}
     assert expected.items() <= due.items()
     assert next(item["household_id"] for item in today["items"] if item["name"] == "Sunita Devi") == sunitas["Ramesh"]["id"]
-    assert "तीसरे दिन" in today["speech"]
+    assert "तीसरा दिन" in today["speech"]
     assert all(name in today["text"] for name in expected)
     order = ["danger", "today", "overdue", "this_week"]
     urgencies = [item["urgency"] for item in today["items"]]
@@ -234,6 +234,44 @@ def test_offline_sync_replays_original_result_after_approval(client, tmp_path):
         assert db.execute("SELECT COUNT(*) FROM visits WHERE client_id = ?", (payload["client_id"],)).fetchone() == (1,)
 
 
+def test_mark_referral_is_idempotent_and_visible_in_household_and_anm(client):
+    response = client.post("/api/visits/sync", json={
+        "client_id": "referral-visit", "household_id": 1, "visit_type": "ANC",
+        "symptoms": ["bleeding"], "services_given": [], "recorded_at": datetime.now().isoformat(),
+    })
+    assert response.status_code == 200, response.text
+    result = response.json()
+    visit = result["visit"]
+    visit_id = visit["id"]
+
+    def household_alert():
+        alerts = client.get("/api/households/1").json()["open_alerts"]
+        return next(alert for alert in alerts if alert["visit_id"] == visit_id)
+
+    def claim_visit():
+        lines = client.get("/api/anm/claims").json()["lines"]
+        return next(line["visit"] for line in lines if line["visit_id"] == visit_id)
+
+    assert visit["referral_made"] is False
+    assert household_alert()["referral_made"] is False
+    assert claim_visit()["referral_made"] is False
+
+    url = f"/api/visits/{visit_id}/referral"
+    for _ in range(2):
+        response = client.post(url)
+        assert response.status_code == 200, response.text
+        assert response.json() == {**visit, "referral_made": True}
+
+    assert household_alert()["referral_made"] is True
+    assert claim_visit() == {**visit, "referral_made": True}
+
+
+def test_mark_referral_returns_404_for_unknown_visit(client):
+    response = client.post("/api/visits/999999/referral")
+    assert response.status_code == 404
+    assert response.json() == {"error": "visit not found"}
+
+
 def test_fp_followup_flips_original_line(client, stub_nlu):
     summary = client.get("/api/hisaab").json()
     original = next(line for line in summary["pending_followup"] if line["name"] == "Pooja Devi")
@@ -303,9 +341,10 @@ def test_household_register_details_and_direct_helpers(client):
     household_id = household["id"]
     assert household["name"] == household["name_hi"] == "Kavita Sharma"
     assert household["summary_text"] == "Mohan ji ki patni · Uttar tola · 3 mahine pregnant"
-    assert client.get(f"/api/households/{household_id}").json() == {
-        "household": household, "recent_visits": [], "open_claims": [],
-    }
+    detail = client.get(f"/api/households/{household_id}").json()
+    assert detail["household"] == household
+    assert detail["recent_visits"] == detail["open_claims"] == detail["open_alerts"] == []
+    assert detail["next_due"]["due_by"] == date.today().isoformat()
 
     draft = routes.create_draft({
         "beneficiary_id": household_id, "visit_type": "ANC", "pregnancy_month": 3,
@@ -315,8 +354,13 @@ def test_household_register_details_and_direct_helpers(client):
     assert routes.get_draft(draft["draft_id"]) == updated
     confirmed = routes.confirm(draft["draft_id"])
     detail = routes.household_detail(household_id)
-    assert detail["recent_visits"] == [confirmed["visit"]]
+    assert len(detail["recent_visits"]) == 1
+    visit = detail["recent_visits"][0]
+    assert all(visit[key] == value for key, value in confirmed["visit"].items())
+    assert visit["summary_text"] == "ANC · 3 mahine pregnant · BP check kiya"
+    assert "बीपी जाँचा" in visit["summary_speech"]
     assert detail["open_claims"] == confirmed["claim_lines"]
+    assert detail["next_due"]["due_by"] == (date.today() + timedelta(days=30)).isoformat()
     assert client.get(f"/api/households/{household_id}").json() == detail
     assert client.get("/api/households/99999").status_code == 404
 
@@ -377,6 +421,7 @@ def test_triage_recent_alert_expires_or_clears_after_a_later_visit(client):
     with connect(write=True) as db:
         db.execute("UPDATE alerts SET created_at = ?", ((datetime.now() - timedelta(hours=49)).isoformat(),))
     assert not any(item["urgency"] == "danger" for item in routes.today()["items"])
+    assert routes.household_detail(red["household_id"])["open_alerts"]
 
     with connect(write=True) as db:
         db.execute("UPDATE alerts SET created_at = ?", (datetime.now().isoformat(),))
@@ -386,6 +431,65 @@ def test_triage_recent_alert_expires_or_clears_after_a_later_visit(client):
     }, "Ghar ja kar dobara dekha")
     routes.confirm(draft["draft_id"])
     assert not any(item["urgency"] == "danger" for item in routes.today()["items"])
+    assert routes.household_detail(red["household_id"])["open_alerts"] == []
+
+
+def test_today_uses_dated_observations_and_recorded_fp_methods(client):
+    now = datetime.now()
+    items = {item["household_id"]: item for item in client.get("/api/today").json()["items"]}
+    observed = max(now.date().replace(day=1), now.date() - timedelta(days=1))
+    when = "Aaj" if observed == now.date() else "Kal"
+    assert items[10]["why_text"] == f"{when} ({observed.day} {observed:%b}) khoon aaya tha — aaj dobara dekhein."
+    assert "खून आया था" in items[10]["why_speech"]
+    assert items[3]["why_text"] == "Aaj bachche ka teesra (3) din — HBNC visit."
+    assert "आज बच्चे का तीसरा दिन" in items[3]["why_speech"]
+    assert items[4]["why_text"] == "Copper-T ka follow-up poora hone par ₹300 ka SAMPLE claim."
+    assert "कॉपर-टी" in items[4]["why_speech"] and "तीन सौ रुपये" in items[4]["why_speech"]
+    assert "Antara injection" in items[19]["why_text"]
+
+    for client_id, household_id, visit_type, date_offset, codes in (
+        ("high-bp", 1, "ANC", 2, ["high_bp", "headache"]),
+        ("feeding-and-fever", 3, "HBNC", 0, ["fever", "not_feeding", "jaundice"]),
+    ):
+        response = client.post("/api/visits/sync", json={
+            "client_id": client_id, "household_id": household_id, "visit_type": visit_type,
+            "symptoms": codes, "services_given": [],
+            "recorded_at": (now - timedelta(days=date_offset)).isoformat(),
+        })
+        assert response.status_code == 200, response.text
+    items = {item["household_id"]: item for item in client.get("/api/today").json()["items"]}
+    earlier = now.date() - timedelta(days=2)
+    assert items[1]["why_text"] == f"2 din pehle ({earlier.day} {earlier:%b}) BP zyada tha — aaj dobara dekhein."
+    assert "दो दिन पहले" in items[1]["why_speech"] and "बीपी ज़्यादा था" in items[1]["why_speech"]
+    assert "bukhar tha aur bachcha doodh nahi pee raha tha" in items[3]["why_text"]
+    assert "peela" not in items[3]["why_text"]
+
+    with connect(write=True) as db:
+        db.execute("UPDATE visits SET transcript = 'Copper-T nahi, Antara' WHERE household_id = 4")
+    item = next(item for item in client.get("/api/today").json()["items"] if item["household_id"] == 4)
+    assert item["why_text"] == "Family planning referral ka follow-up poora hone par ₹300 ka SAMPLE claim."
+
+
+def test_household_detail_exposes_alert_labels_latest_three_and_upcoming_hbnc(client):
+    detail = client.get("/api/households/10").json()
+    visits = detail["recent_visits"]
+    assert len(visits) == 3
+    assert [(v["visit_date"], v["id"]) for v in visits] == sorted(
+        ((v["visit_date"], v["id"]) for v in visits), reverse=True,
+    )
+    alert, = detail["open_alerts"]
+    assert alert["date"] == visits[0]["visit_date"]
+    assert alert["symptom_labels"] == [{"code": "bleeding", "text": "khoon aaya tha", "speech": "खून आया था"}]
+    assert "khoon aaya tha" in visits[0]["summary_text"]
+    assert "खून आया था" in visits[0]["summary_speech"]
+    assert detail["next_due"]["urgency"] == "danger"
+
+    draft = routes.create_draft({"beneficiary_id": 3, "visit_type": "HBNC"}, "Rekha ko dekha")
+    routes.confirm(draft["draft_id"])
+    next_due = client.get("/api/households/3").json()["next_due"]
+    assert next_due["kind"] == "HBNC"
+    assert next_due["due_by"] == (date.today() + timedelta(days=4)).isoformat()
+    assert "saatva (7) din" in next_due["why_text"]
 
 
 def test_review_query_and_print_form(client):

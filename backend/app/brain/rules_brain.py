@@ -3,19 +3,24 @@ import re
 from calendar import monthrange
 from datetime import date
 
+from fastapi import HTTPException
+
 from app.nlu import lexicon as lex
 from app.nlu.extract import _CATEGORY_VISIT, _result, apply_correction, extract
-from app.nlu.intent import classify
+from app.nlu.intent import classify, is_no_symptoms
 from app.nlu.numbers import DAY_UNITS, MONTH_UNITS, parse_number
 from app.nlu.speech import question_for
+from app.nlu.symptoms import symptoms_in
 
 from .tools import (
-    EMPTY_FIELDS, HOUSE_SCHEMA, correct_spoken_draft, fill_register_ages, find_matches, hi_name,
+    DRAFT_STATE_KEYS, EMPTY_FIELDS, HOUSE_SCHEMA, NAME_VISIT_TYPES, correct_spoken_draft, duplicate_choice,
+    fill_register_ages, find_matches, hi_name,
     household_question, lookup_matches, object_schema, pair, split_visits, validate, words,
 )
 
 
-ASK = pair("Didi, visit ya ghar ke baare mein thoda aur bataiye.", "दीदी, मुलाकात या घर के बारे में थोड़ा और बताइए।")
+ASK = pair("Didi, kis ghar ki visit thi? Wahan kya dekha?",
+           "दीदी, किस घर में गई थीं? वहाँ क्या देखा?")
 ASK_SAVE = pair("Didi, save kar doon? Haan boliye, ya batayein kya badalna hai.",
                 "दीदी, दर्ज कर दूँ? हाँ बोलिए, या बताइए क्या बदलना है।")
 ADD = (
@@ -108,7 +113,70 @@ def parse_household(text):
     return result
 
 
+def resolve_household(turn, household, *, by_id=False):
+    pending = turn.state.get("pending")
+    if not turn.draft or (pending and pending["purpose"] != "draft"):
+        turn.get_household(household["id"])
+        return
+
+    fields = turn.draft["fields"]
+    result = _result(fields.copy(), [], False) if by_id else correct_spoken_draft(fields, turn.transcript, [household])
+    facts = result["fields"]
+    if (turn.state.get("name_visit") or (by_id and not pending)) and not (
+        facts["symptoms"] or facts["services_given"] or facts["pregnancy_month"] is not None
+        or facts["child_age_days"] is not None or facts["referral_made"]
+    ):
+        turn.start_household_visit([household])
+        return
+    facts.update(beneficiary_id=household["id"], beneficiary_name=household["name"])
+    if not facts["visit_type"]:
+        facts["visit_type"] = (NAME_VISIT_TYPES[household["category"]] if by_id
+                               else rule_extract(household["name"], [household])["fields"]["visit_type"])
+    turn.stage_draft(complete_fields(facts, household, result))
+
+
+def select_household(turn, household_id):
+    pending = turn.state.get("pending")
+    if pending and household_id not in pending["ids"]:
+        raise HTTPException(422, "household_id is not a pending candidate")
+    household = next((h for h in turn.households if h["id"] == household_id), None)
+    if not household:
+        raise HTTPException(422, "unknown household_id")
+    if turn.draft and isinstance(turn.state.get("duplicate"), dict):
+        turn.ask_duplicate()
+        return
+
+    turn.state.pop("new_household", None)
+    beneficiary_id = turn.draft["fields"]["beneficiary_id"] if turn.draft else None
+    if pending or (turn.draft and beneficiary_id is None):
+        resolve_household(turn, household, by_id=True)
+    elif not turn.draft:
+        turn.start_household_visit([household])
+    elif beneficiary_id != household_id:
+        turn.ask_to_switch_visit({"household_id": household_id})
+    else:
+        turn.state.pop("switch_visit", None)
+        turn.actions.append({"type": "show_draft", "draft": turn.draft})
+        if turn.draft["missing"]:
+            turn.say(turn.draft["question"], expect_reply=True)
+        else:
+            turn.review_draft()
+
+
 def pending_turn(turn, intent):
+    if turn.draft and isinstance(turn.state.get("duplicate"), dict):
+        choice = duplicate_choice(turn.transcript)
+        if choice == "view":
+            turn.get_household(turn.draft["fields"]["beneficiary_id"])
+            for key in DRAFT_STATE_KEYS:
+                turn.state.pop(key, None)
+            turn.draft = None
+        elif choice == "new":
+            turn.authorized = True
+            turn.confirm_draft(force=True)
+        else:
+            turn.ask_duplicate(unclear=True)
+        return True
     if intent == "cancel":
         turn.cancel_draft()
         return True
@@ -119,31 +187,34 @@ def pending_turn(turn, intent):
         if intent == "no":
             turn.cancel_draft()
             return True
-    if intent == "yes" and turn.state.get("duplicate") and turn.state.get("confirm_offered"):
-        turn.confirm_draft(force=True)
-        return True
     pending = turn.state.get("pending")
     if pending and intent in ("unknown", "log_visit", "yes", "no"):
         pool = [h for h in turn.households if h["id"] in pending["ids"]]
         matches = find_matches(turn.transcript, pool, in_candidates=True)
         if len(matches) != 1:
             return False
-        household = matches[0]
-        if pending["purpose"] == "draft" and turn.draft:
-            fields = turn.draft["fields"]
-            result = correct_spoken_draft(fields, turn.transcript, [household])
-            result["fields"].update(beneficiary_id=household["id"], beneficiary_name=household["name"])
-            if not result["fields"]["visit_type"]:
-                result["fields"]["visit_type"] = rule_extract(household["name"], [household])["fields"]["visit_type"]
-            turn.stage_draft(complete_fields(result["fields"], household, result))
-        else:
-            turn.get_household(household["id"])
+        resolve_household(turn, matches[0])
         return True
     return False
 
 
 def rules_turn(turn):
     intent = classify(turn.transcript)
+    tokens = lex.tokenize(turn.transcript)
+    if turn.draft and is_no_symptoms(turn.transcript):
+        draft = turn.draft
+        if turn.guard_draft_identity(find_matches(turn.transcript, turn.households)):
+            return
+        result = correct_spoken_draft(draft["fields"], turn.transcript, turn.households)
+        result["fields"]["symptoms"] = []
+        updated = turn.stage_draft(_result(result["fields"], result["candidates"] or draft["candidates"],
+                                          bool(result["low_confidence"]), draft["source"]))
+        if not updated["missing"]:
+            for script, question, all_clear in (("text", "Sahi hai?", "Koi dikkat nahi."),
+                                                 ("speech", "सही है?", "कोई दिक्कत नहीं।")):
+                for reply in (updated["readback"], turn.reply):
+                    reply[script] = f"{reply[script].removesuffix(question)}{all_clear} {question}"
+        return
     if pending_turn(turn, intent):
         return
     add = re.match(ADD, turn.transcript, re.I)
@@ -160,7 +231,6 @@ def rules_turn(turn):
         month = re.search(r"\b[0-9]{4}-(?:0[1-9]|1[0-2])\b", turn.transcript)
         turn.get_hisaab(month[0] if month else None)
         return
-    tokens = lex.tokenize(turn.transcript)
     if intent == "today_list" or lex.contains(tokens, "kitne teeke|kitne tike|kitna teeka|कितने टीके|कितना टीका"):
         turn.get_today()
         return
@@ -176,29 +246,26 @@ def rules_turn(turn):
         return
     pending = turn.state.get("pending")
     if pending:
-        turn.clarify([h for h in turn.households if h["id"] in pending["ids"]], pending["purpose"])
+        turn.clarify([h for h in turn.households if h["id"] in pending["ids"]], pending["purpose"], unclear=True)
         return
     if turn.draft:
-        if intent == "yes" and not turn.draft["missing"] and turn.state.get("confirm_offered"):
+        if intent == "yes" and not turn.draft["missing"]:
             turn.confirm_draft()
             return
         result = correct_spoken_draft(turn.draft["fields"], turn.transcript, turn.households)
         ids = {h["id"] for h in result["candidates"]} or {result["fields"]["beneficiary_id"]}
         if turn.guard_draft_identity([h for h in turn.households if h["id"] in ids]):
             return
-        if result["fields"] != turn.draft["fields"] or result["candidates"]:
+        if result["fields"] != turn.draft["fields"] or result["candidates"] or symptoms_in(tokens)[1]:
             turn.stage_draft(result)
         else:
             matches = find_matches(turn.transcript, turn.households) if not turn.draft["missing"] else []
             if [h["id"] for h in matches] == [turn.draft["fields"]["beneficiary_id"]]:
-                turn.say(turn.draft["readback"], expect_reply=True)
-                turn.awaiting_confirmation = True
+                turn.review_draft()
                 return
             reply = turn.draft["question"] or (pair("Didi, kya badalna hai?", "दीदी, क्या बदलना है?")
                                                 if intent == "no" else ASK_SAVE)
-            if intent == "yes" and not turn.state.get("confirm_offered") and not turn.draft["missing"]:
-                reply = turn.draft["readback"]
-            turn.say(reply, expect_reply=turn.state.get("last_reply") != reply)
+            turn.say(reply, expect_reply=True, unclear=intent not in {"yes", "no"})
             turn.awaiting_confirmation = not turn.draft["missing"] and intent != "no"
         return
     parts = split_visits(turn.transcript, turn.households)
@@ -209,4 +276,4 @@ def rules_turn(turn):
     if intent == "log_visit" or result["fields"]["beneficiary_id"] is not None or result["candidates"]:
         turn.stage_draft(result)
     else:
-        turn.say(ASK, expect_reply=turn.state.get("last_reply") != ASK)
+        turn.say(ASK, unclear=True)

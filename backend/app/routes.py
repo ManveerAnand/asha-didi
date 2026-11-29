@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from datetime import date, datetime, timedelta
 from html import escape
 from typing import Literal
@@ -22,13 +23,13 @@ VISIT_TYPE_HI = {
     "OTHER": "अन्य",
 }
 HBNC_DAYS = {
-    1: ("pehle", "पहले"),
-    3: ("teesre", "तीसरे"),
-    7: ("saatve", "सातवें"),
-    14: ("chaudahve", "चौदहवें"),
-    21: ("ikkeesve", "इक्कीसवें"),
-    28: ("atthaeesve", "अट्ठाईसवें"),
-    42: ("bayaleesve", "बयालीसवें"),
+    1: ("pehla", "पहला"),
+    3: ("teesra", "तीसरा"),
+    7: ("saatva", "सातवाँ"),
+    14: ("chaudahva", "चौदहवाँ"),
+    21: ("ikkeesva", "इक्कीसवाँ"),
+    28: ("atthaeesva", "अट्ठाईसवाँ"),
+    42: ("bayaleesva", "बयालीसवाँ"),
 }
 # Daily triage, highest priority first:
 # danger    | alert in the past 48 hours with no later confirmed visit
@@ -46,6 +47,16 @@ SCHEDULE_LABELS = {
     "HBNC": ("HBNC visit", "एच बी एन सी विज़िट"),
     "IMMUNISATION": ("Teeka", "टीका"),
 }
+MONTH_NAMES_HI = (
+    "जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून",
+    "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर",
+)
+FP_METHODS = (
+    (r"cop(?:per|ar)[ -]*t|कॉपर[ -]*टी|कापर[ -]*टी|कोपर[ -]*टी|iucd|आईयूसीडी", "Copper-T", "कॉपर-टी"),
+    (r"antara|antra|अंतरा|अन्तरा", "Antara injection", "अंतरा इंजेक्शन"),
+    (r"nas[ -]*bandi|नस ?बंदी", "Nasbandi", "नसबंदी"),
+    (r"chhaya (?:ki )?goli|छाया (?:की )?गोली", "Chhaya goli", "छाया गोली"),
+)
 DRAFT_JSON_KEYS = ("fields", "candidates", "missing", "low_confidence")
 VisitType = Literal["ANC", "HBNC", "IMMUNISATION", "FP_REFERRAL", "OTHER"]
 Symptoms = list[Literal[
@@ -178,23 +189,38 @@ def households():
 
 
 def household_detail(household_id: int):
+    current_date = date.today()
     with connect() as db:
         row = db.execute("SELECT * FROM households WHERE id = ?", (household_id,)).fetchone()
         if row is None:
             raise HTTPException(404, "household not found")
+        household = household_card(row)
         recent_visits = db.execute(
-            "SELECT id FROM visits WHERE household_id = ? ORDER BY visit_date DESC, id DESC LIMIT 5",
-            (household_id,),
+            "SELECT id FROM visits WHERE household_id = ? AND visit_date <= ? ORDER BY visit_date DESC, id DESC LIMIT 3",
+            (household_id, current_date.isoformat()),
         )
         lines = db.execute(
             claims.LINE_SELECT + " WHERE c.household_id = ? AND c.status != 'approved' ORDER BY c.created_at DESC, c.id DESC",
             (household_id,),
         )
-        return {
-            "household": household_card(row),
-            "recent_visits": [visit_from(db, visit["id"]) for visit in recent_visits],
-            "open_claims": [dict(line) for line in lines],
-        }
+        alerts = open_alert_rows(db, current_date, household_id=household_id)
+        visits = [summarize_visit(visit_from(db, visit["id"])) for visit in recent_visits]
+        open_claims = [dict(line) for line in lines]
+        cutoff = alert_cutoff()
+        active = [alert for alert in alerts if alert["created_at"] >= cutoff]
+        if active:
+            next_due = danger_due(active, current_date)
+        else:
+            last_visits = latest_visit_dates(db, current_date + timedelta(days=1), household_id=household_id)
+            pending = pending_fp_transcripts(db, household_id=household_id)
+            next_due = due_reason(household, current_date, last_visits, pending, False, include_upcoming=True)
+    return {
+        "household": household,
+        "recent_visits": visits,
+        "open_claims": open_claims,
+        "open_alerts": [household_alert(alert) for alert in alerts],
+        "next_due": today_item(household, *next_due, False) if next_due else None,
+    }
 
 
 @router.get("/households/{household_id}")
@@ -257,55 +283,96 @@ def overdue_reason(kind, due_by, current_date):
     )
 
 
-def due_reason(household, current_date, last_visits, pending_fp, vaccinated_today):
+def day_labels(day):
+    return (
+        f"{day.day} {day:%b}",
+        f"{claims.number_words_hi(day.day)} {MONTH_NAMES_HI[day.month - 1]}",
+    )
+
+
+def fp_reason(transcript):
+    methods = [
+        (text, speech) for pattern, text, speech in FP_METHODS
+        if re.search(rf"(?<!\w)(?:{pattern})(?!\w)", transcript, re.IGNORECASE)
+    ]
+    if len(methods) == 1 and not re.search(r"(?<!\w)(?:nahi+n?|not|no|नहीं|नही|ना|न)(?!\w)", transcript, re.IGNORECASE):
+        method_text, method_speech = methods[0]
+    else:
+        method_text, method_speech = "Family planning referral", "परिवार नियोजन रेफ़रल"
+    amount = claims.RATES["FP_REFERRAL"]
+    return (
+        f"{method_text} ka follow-up poora hone par ₹{amount} ka SAMPLE claim.",
+        f"{method_speech} का फ़ॉलो-अप पूरा होने पर {claims.number_words_hi(amount)} रुपये का सैंपल क्लेम।",
+    )
+
+
+def due_reason(household, current_date, last_visits, pending_fp, vaccinated_today, *, include_upcoming=False):
     household_id = household["id"]
     category = household["category"]
     week_end = current_date + timedelta(days=TRIAGE_RULES["this_week"]["window_days"])
     if category == "pregnant":
-        if household["pregnancy_month"] == TRIAGE_RULES["today"]["anc_month"]:
-            return "ANC", "today", current_date, "Nauvan mahina hai, aaj ANC visit kijiye.", "नौवाँ महीना है, आज ए एन सी विज़िट कीजिए।"
         last_anc = last_visits.get((household_id, "ANC"))
+        if household["pregnancy_month"] == TRIAGE_RULES["today"]["anc_month"] and last_anc != current_date.isoformat():
+            return "ANC", "today", current_date, "Nauvan mahina hai, aaj ANC visit kijiye.", "नौवाँ महीना है, आज ए एन सी विज़िट कीजिए।"
         due_by = current_date
         if last_anc:
             due_by = date.fromisoformat(last_anc) + timedelta(days=TRIAGE_RULES["overdue"]["anc_interval_days"])
         if due_by < current_date:
             return overdue_reason("ANC", due_by, current_date)
-        if due_by <= week_end:
-            return "ANC", "this_week", due_by, "Is hafte ANC visit karni hai.", "इस हफ़्ते ए एन सी विज़िट करनी है।"
+        if due_by == current_date:
+            return "ANC", "this_week", due_by, "Aaj mahine ki ANC visit baaki hai.", "आज इस महीने की ए एन सी विज़िट बाकी है।"
+        if due_by <= week_end or include_upcoming:
+            due_text, due_speech = day_labels(due_by)
+            urgency = "this_week" if due_by <= week_end else "upcoming"
+            schedule = ("ANC", urgency, due_by, f"{due_text} ko mahine ki ANC visit.", f"{due_speech} को महीने की ए एन सी विज़िट।")
+        else:
+            schedule = None
+    else:
+        schedule = None
     if category == "newborn" and household["child_dob"]:
         dob = date.fromisoformat(household["child_dob"])
         day = (current_date - dob).days + 1
-        if day in HBNC_DAYS:
+        last_hbnc = last_visits.get((household_id, "HBNC"))
+        if day in HBNC_DAYS and last_hbnc != current_date.isoformat():
             day_text, day_speech = HBNC_DAYS[day]
             return (
                 "HBNC", "today", current_date,
-                f"Aaj {day_text} ({day}) din ki HBNC visit hai.",
-                f"आज {day_speech} दिन की एच बी एन सी विज़िट है।",
+                f"Aaj bachche ka {day_text} ({day}) din — HBNC visit.",
+                f"आज बच्चे का {day_speech} दिन है। एच बी एन सी विज़िट।",
             )
         previous_day = max((scheduled for scheduled in HBNC_DAYS if scheduled < day), default=0)
         if previous_day:
             due_by = dob + timedelta(days=previous_day - 1)
-            last_hbnc = last_visits.get((household_id, "HBNC"))
             if not last_hbnc or last_hbnc < due_by.isoformat():
                 return overdue_reason("HBNC", due_by, current_date)
+        milestone = next((scheduled for scheduled in HBNC_DAYS if scheduled > day), None)
+        if include_upcoming and milestone is not None:
+            due_by = dob + timedelta(days=milestone - 1)
+            due_text, due_speech = day_labels(due_by)
+            ordinal, ordinal_hi = HBNC_DAYS[milestone]
+            schedule = (
+                "HBNC", "upcoming", due_by,
+                f"{due_text} ko bachche ka {ordinal} ({milestone}) din — HBNC visit.",
+                f"{due_speech} को बच्चे का {ordinal_hi} दिन है। एच बी एन सी विज़िट।",
+            )
     vaccine_date = household["vaccine_due_date"]
     if household["vaccine_due"] or (vaccine_date and vaccinated_today):
         due_by = date.fromisoformat(vaccine_date) if vaccine_date else current_date
         if due_by < current_date:
             return overdue_reason("IMMUNISATION", due_by, current_date)
-        if due_by == current_date:
+        if due_by == current_date and (not include_upcoming or not vaccinated_today):
             return "IMMUNISATION", "today", due_by, "Aaj teeka lagne ki baari hai.", "आज टीका लगने की बारी है।"
+        if due_by > current_date and include_upcoming and (not schedule or due_by < schedule[2]):
+            due_text, due_speech = day_labels(due_by)
+            schedule = "IMMUNISATION", "upcoming", due_by, f"{due_text} ko teeka lagne ki baari hai.", f"{due_speech} को टीका लगने की बारी है।"
     if household_id in pending_fp:
-        return (
-            "FP_REFERRAL", "this_week", week_end,
-            "Family planning referral ka follow-up baaki hai.",
-            "परिवार नियोजन रेफरल का फ़ॉलो-अप बाकी है।",
-        )
-    return None
+        if not schedule or (include_upcoming and week_end < schedule[2]):
+            return "FP_REFERRAL", "this_week", week_end, *fp_reason(pending_fp[household_id])
+    return schedule
 
 
 def today_item(household, kind, urgency, due_by, text, speech, done_today):
-    return {
+    item = {
         "household_id": household["id"],
         "name": household["name"],
         "name_hi": household["name_hi"],
@@ -313,45 +380,115 @@ def today_item(household, kind, urgency, due_by, text, speech, done_today):
         "reason_text": text,
         "reason_speech": speech,
         "priority": "red" if urgency == "danger" else "due",
-        "urgency": urgency,
         "why_text": text,
         "why_speech": speech,
         "rupees_at_stake": claims.RATES.get(claims.CODE_BY_TYPE.get(kind), 0),
         "due_by": due_by.isoformat(),
         "done_today": done_today,
     }
+    if urgency != "upcoming":
+        item["urgency"] = urgency
+    return item
+
+
+def alert_cutoff():
+    return (datetime.now() - timedelta(hours=TRIAGE_RULES["danger"]["lookback_hours"])).isoformat(timespec="seconds")
+
+
+def open_alert_rows(db, current_date, *, household_id=None, since=None):
+    return db.execute(
+        """
+        SELECT a.id, a.household_id, a.rule_id, a.text, a.speech, a.created_at,
+               v.id AS visit_id, v.visit_type, v.visit_date, v.symptoms, v.referral_made
+        FROM alerts a JOIN visits v ON a.visit_id = v.id
+        WHERE (? IS NULL OR a.household_id = ?)
+          AND (? IS NULL OR a.created_at >= ?)
+          AND v.visit_date <= ?
+          AND NOT EXISTS (
+            SELECT 1 FROM visits later WHERE later.household_id = v.household_id
+            AND later.visit_date BETWEEN v.visit_date AND ?
+            AND (later.visit_date > v.visit_date OR later.id > v.id)
+          )
+        ORDER BY a.created_at DESC, v.id DESC, a.id
+        """,
+        (household_id, household_id, since, since, current_date.isoformat(), current_date.isoformat()),
+    ).fetchall()
+
+
+def household_alert(alert):
+    codes = danger.alert_symptoms(alert["rule_id"], json.loads(alert["symptoms"]))
+    item = {key: alert[key] for key in ("id", "household_id", "rule_id", "visit_id", "text", "speech", "created_at")}
+    item["date"] = alert["visit_date"]
+    item["referral_made"] = bool(alert["referral_made"])
+    item["symptom_labels"] = [
+        {"code": code, "text": danger.OBSERVATIONS[code][0], "speech": danger.OBSERVATIONS[code][1]}
+        for code in codes if code in danger.OBSERVATIONS
+    ]
+    return item
+
+
+def danger_due(alerts, current_date):
+    first = alerts[0]
+    observed = date.fromisoformat(first["visit_date"])
+    date_text, date_speech = day_labels(observed)
+    days = (current_date - observed).days
+    if days == 0:
+        when, when_hi = "Aaj", "आज"
+    elif days == 1:
+        when, when_hi = "Kal", "कल"
+    else:
+        when, when_hi = f"{days} din pehle", f"{claims.number_words_hi(days)} दिन पहले"
+    observations = {}
+    for alert in alerts:
+        if alert["visit_id"] == first["visit_id"]:
+            for label in household_alert(alert)["symptom_labels"]:
+                observations[label["code"]] = label
+    reason = " aur ".join(label["text"] for label in observations.values()) or first["text"]
+    reason_hi = " और ".join(label["speech"] for label in observations.values()) or first["speech"]
+    return (
+        first["visit_type"], "danger", current_date,
+        f"{when} ({date_text}) {reason} — aaj dobara dekhein.",
+        f"{when_hi}, {date_speech}, {reason_hi}। आज दोबारा देखिए।",
+    )
+
+
+def latest_visit_dates(db, before, *, household_id=None):
+    return {
+        (row["household_id"], row["visit_type"]): row["last_visit"]
+        for row in db.execute(
+            """
+            SELECT household_id, visit_type, MAX(visit_date) AS last_visit
+            FROM visits WHERE visit_date < ? AND (? IS NULL OR household_id = ?)
+            GROUP BY household_id, visit_type
+            """,
+            (before.isoformat(), household_id, household_id),
+        )
+    }
+
+
+def pending_fp_transcripts(db, *, household_id=None):
+    transcripts = {}
+    for row in db.execute(
+        """
+        SELECT c.household_id, v.transcript
+        FROM claim_lines c JOIN visits v ON v.id = c.visit_id
+        WHERE c.status = 'pending_followup' AND (? IS NULL OR c.household_id = ?)
+        ORDER BY c.created_at, c.id
+        """,
+        (household_id, household_id),
+    ):
+        transcripts.setdefault(row["household_id"], row["transcript"])
+    return transcripts
 
 
 @router.get("/today")
 def today():
     current_date = date.today()
     day = current_date.isoformat()
-    cutoff = (datetime.now() - timedelta(hours=TRIAGE_RULES["danger"]["lookback_hours"])).isoformat(timespec="seconds")
     with connect() as db:
         by_id = {household["id"]: household for household in households_from(db)}
-        recent_alerts = db.execute(
-            """
-            SELECT a.household_id, a.created_at, v.visit_type
-            FROM alerts a JOIN visits v ON a.visit_id = v.id
-            WHERE a.created_at >= ?
-              AND NOT EXISTS (
-                SELECT 1 FROM visits later WHERE later.household_id = v.household_id
-                AND later.id > v.id AND later.visit_date BETWEEN v.visit_date AND ?
-              )
-            ORDER BY a.created_at DESC, v.id DESC, a.id
-            """,
-            (cutoff, day),
-        ).fetchall()
-        last_visits = {
-            (row["household_id"], row["visit_type"]): row["last_visit"]
-            for row in db.execute(
-                """
-                SELECT household_id, visit_type, MAX(visit_date) AS last_visit
-                FROM visits WHERE visit_date < ? GROUP BY household_id, visit_type
-                """,
-                (day,),
-            )
-        }
+        recent_alerts = open_alert_rows(db, current_date, since=alert_cutoff())
+        last_visits = latest_visit_dates(db, current_date)
         confirmed_today = db.execute(
             "SELECT household_id, visit_type, services_given FROM visits WHERE visit_date = ?", (day,),
         ).fetchall()
@@ -360,33 +497,18 @@ def today():
             row["household_id"] for row in confirmed_today
             if row["visit_type"] == "IMMUNISATION" and "vaccine_given" in json.loads(row["services_given"])
         }
-        pending_fp = {
-            row["household_id"]
-            for row in db.execute("SELECT household_id FROM claim_lines WHERE status = 'pending_followup'")
-        }
-    items = []
-    red_ids = set()
+        pending_fp = pending_fp_transcripts(db)
+    red_alerts = {}
     for alert in recent_alerts:
-        household_id = alert["household_id"]
-        if household_id not in red_ids:
-            alert_day = date.fromisoformat(alert["created_at"][:10])
-            when, when_hi = {
-                0: ("Aaj", "आज"),
-                1: ("Kal", "कल"),
-            }.get((current_date - alert_day).days, ("Pichhle do din mein", "पिछले दो दिन में"))
-            items.append(today_item(
-                by_id[household_id], alert["visit_type"], "danger", current_date,
-                f"{when} danger sign tha, aaj dobara dekhna zaroori hai.",
-                f"{when_hi} ख़तरे का संकेत था, आज दोबारा देखना ज़रूरी है।",
-                household_id in done_ids,
-            ))
-            red_ids.add(household_id)
+        red_alerts.setdefault(alert["household_id"], []).append(alert)
+    items = []
     for household_id, household in by_id.items():
-        if household_id not in red_ids:
-            done_today = household_id in done_ids
+        if household_id in red_alerts:
+            due = danger_due(red_alerts[household_id], current_date)
+        else:
             due = due_reason(household, current_date, last_visits, pending_fp, household_id in vaccinated_ids)
-            if due:
-                items.append(today_item(household, *due, done_today))
+        if due:
+            items.append(today_item(household, *due, household_id in done_ids))
 
     items.sort(key=lambda item: (
         TRIAGE_RULES[item["urgency"]]["rank"],
@@ -551,11 +673,34 @@ def visit_from(db, visit_id):
         """,
         (visit_id,),
     ).fetchone()
+    if row is None:
+        raise HTTPException(404, "visit not found")
     visit = dict(row)
     visit["symptoms"] = json.loads(visit["symptoms"])
     visit["services_given"] = json.loads(visit["services_given"])
     visit["referral_made"] = bool(visit["referral_made"])
     return visit
+
+
+def summarize_visit(visit):
+    from app.nlu.speech import _SERVICE_LABELS
+
+    visit_type = visit["visit_type"]
+    pieces = [(visit_type if visit_type != "OTHER" else "Aam mulaqat", VISIT_TYPE_HI[visit_type])]
+    month, age = visit["pregnancy_month"], visit["child_age_days"]
+    if visit_type == "ANC" and month is not None:
+        pieces.append((f"{month} mahine pregnant", f"{claims.number_words_hi(month)} महीने की गर्भवती"))
+    if visit_type in ("HBNC", "IMMUNISATION") and age is not None:
+        pieces.append((f"{age} din ka bachcha", f"{claims.number_words_hi(age)} दिन का बच्चा"))
+    pieces.extend(danger.OBSERVATIONS[code] for code in visit["symptoms"] if code in danger.OBSERVATIONS)
+    pieces.extend(_SERVICE_LABELS[code] for code in visit["services_given"] if code in _SERVICE_LABELS)
+    if visit["referral_made"] and "referral_slip" not in visit["services_given"]:
+        pieces.append(("refer kiya", "रेफ़र किया"))
+    return {
+        **visit,
+        "summary_text": " · ".join(text for text, _ in pieces),
+        "summary_speech": "। ".join(speech for _, speech in pieces) + "।",
+    }
 
 
 def alerts_from(db, visit_id):
@@ -654,6 +799,13 @@ def confirm(draft_id: str, force: bool = False):
 @router.post("/visits/draft/{draft_id}/confirm")
 def confirm_draft(draft_id: str, payload: ConfirmInput | None = None):
     return confirm(draft_id, force=bool(payload and payload.force))
+
+
+@router.post("/visits/{visit_id}/referral")
+def mark_referral(visit_id: int):
+    with connect(write=True) as db:
+        db.execute("UPDATE visits SET referral_made = 1 WHERE id = ? AND referral_made = 0", (visit_id,))
+        return visit_from(db, visit_id)
 
 
 @router.post("/visits/sync")
