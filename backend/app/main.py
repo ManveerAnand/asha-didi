@@ -38,6 +38,14 @@ else:
     app.include_router(voice_router)
 
 
+try:
+    from app.brain.routes import router as brain_router
+except ImportError:
+    pass
+else:
+    app.include_router(brain_router)
+
+
 @app.exception_handler(HTTPException)
 async def http_error(request: Request, exc: HTTPException):
     error = exc.detail if isinstance(exc.detail, dict) else {"error": exc.detail}

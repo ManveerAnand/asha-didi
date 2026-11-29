@@ -50,7 +50,7 @@ def extract_fields(transcript: str, households: list[dict]) -> dict | None:
     key = os.getenv("GEMINI_API_KEY", "").strip()
     if not key:
         return None
-    model = os.getenv("GEMINI_MODEL", "").strip().removeprefix("models/") or "gemini-2.5-flash"
+    model = os.getenv("GEMINI_MODEL", "").strip().removeprefix("models/") or "gemini-3.5-flash-lite"
     household_names = [
         {field: h.get(field) for field in ("id", "name", "name_hi", "aliases", "category")}
         for h in households

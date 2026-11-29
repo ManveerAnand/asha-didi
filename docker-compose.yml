@@ -7,7 +7,7 @@ services:
       # Optional. The app runs fully without them (browser speech + rule-based extraction).
       - SARVAM_API_KEY=${SARVAM_API_KEY:-}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
-      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+      - GEMINI_MODEL=${GEMINI_MODEL:-}
       - DB_PATH=/data/asha.db
     volumes:
       - asha-data:/data
