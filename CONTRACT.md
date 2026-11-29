@@ -205,3 +205,56 @@ The coordinator has put a working minimal stub there so AGENT B can build immedi
 7. Month end: hisaab.earned equals the exact sum of awaiting_anm + approved lines.
 Also Devanagari input must work: "सुनीता सात महीने पैरों में सूजन सिर दर्द" → same as #2
 (Chrome hi-IN speech recognition returns Devanagari).
+
+---
+
+# v2 — Conversation brain (supersedes the one-shot draft flow in the UI)
+
+Principle: **AI listens, rules decide.** An LLM interprets free, natural speech (any phrasing, Hindi/
+Bhojpuri/Hinglish, several facts in one breath, corrections, questions). Danger rules and money stay
+deterministic (danger.py, claims.py) and every LLM output is validated against the code lists before
+use. Provider order: `GEMINI_API_KEY` (Gemini free tier, function calling) → `SARVAM_API_KEY` (Sarvam
+LLM chat completions, if its tool calling is verified) → keyless fallback = the existing rule engine
+(app/nlu) wrapped into the same response shape. The app must still start and work with no keys.
+
+## One endpoint for every spoken turn
+```
+POST /api/converse {"session_id": str|null, "transcript": str, "screen": "home"|"draft"|"result"|"hisaab"|"household"}
+→ {"session_id": str,
+   "reply": {"text": Roman Hinglish, "speech": Devanagari},     // what Didi says back, short and warm
+   "actions": [Action],                                          // zero or more UI updates, in order
+   "expect_reply": bool,                                         // true → UI auto-listens after speaking
+   "brain": "gemini"|"sarvam"|"rules"}
+Action =
+  {"type":"show_draft","draft":Draft}                // new or updated visit read-back (Draft as v1)
+  {"type":"confirmed","result":ConfirmResult}         // visit saved; alerts + claim lines (as v1)
+  {"type":"disambiguate","candidates":[HouseholdCard],"question":{"text","speech"}}
+  {"type":"show_today","today":Today}
+  {"type":"show_hisaab","hisaab":Hisaab}
+  {"type":"show_household","household":HouseholdCard,"recent_visits":[Visit],"open_claims":[Line]}
+  {"type":"household_added","household":HouseholdCard}
+  {"type":"cancelled"}
+HouseholdCard = Household + {"husband_name","father_name","tola","landmark","age","summary_text"}
+```
+Session state (server-side, SQLite table `sessions`, keyed by session_id, 2 h TTL): current draft_id,
+pending disambiguation, last 12 turns. The brain must handle, by voice alone:
+- Free narration of a visit in any order, with filler and context; multiple symptoms/services.
+- Corrections in natural language at any point ("nahi nahi, aath mahine", "Sunita nahi, Savita").
+- Confirmation in any natural form ("haan", "sab sahi hai", "save kar do"); unclear → ask once.
+- **Same names:** never guess between people. Disambiguate by what an ASHA actually knows: husband or
+  father name, tola/ward, landmark, life stage ("Ramesh ji wali Sunita, jo pregnant hai"). The question
+  names the distinguishing detail: "Kaun si Sunita — Ramesh ji ki patni (Purab tola) ya Suresh ji ki
+  patni (Mandir ke paas)?" Answers like "Ramesh wali", "mandir wali", "pregnant wali" resolve it.
+- Questions about her work: "Sunita ka kaun sa mahina chal raha hai?", "Pooja ka follow-up hua?",
+  "kal kahan jaana hai?", "is hafte kitne teeke baaki hain?", "mera hisaab".
+- Adding a new household by voice when a name is unknown ("naya ghar jodo: Kavita, Mohan ki patni,
+  Uttar tola, teen mahine pregnant").
+- Several visits in one breath ("Sunita aur Lalita dono ke yahan gayi…") → one draft at a time, says
+  "pehle Sunita, phir Lalita".
+Tools the LLM may call (implemented in Python, validated): find_households(query), get_household(id),
+upsert_draft(fields), confirm_draft(force?), get_today(), get_hisaab(month?), add_household(fields),
+cancel_draft(). The LLM never computes money, never decides danger signs, never diagnoses.
+Register additions (seed): every household gets husband_name or father_name, tola (Purab/Paschim/
+Uttar/Dakshin tola, Mandir tola), landmark, age. Seed at least 3 Sunitas (Sunita Devi pregnant 7m
+Ramesh ki patni Purab tola; Sunita Kumari eligible couple Suresh ki patni Mandir ke paas; Sunita
+Devi with a 4-month-old child, Mahesh ki patni, Paschim tola) and 2 Rekhas.

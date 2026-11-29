@@ -8,6 +8,9 @@ RUN npm run build
 
 # Stage 2: API + static files on one port
 FROM python:3.12-slim
+# Visits and month totals follow India time, not the host's UTC clock.
+RUN apt-get update && apt-get install -y --no-install-recommends tzdata && rm -rf /var/lib/apt/lists/*
+ENV TZ=Asia/Kolkata
 WORKDIR /app
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt

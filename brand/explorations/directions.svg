@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 318" role="img" aria-labelledby="title">
+  <title id="title">Three vector directions for the ASHA Didi mark</title>
+  <rect width="900" height="318" fill="#f2f4f8"/>
+  <g fill="#1b2559" font-family="system-ui,sans-serif">
+    <text x="28" y="43" font-size="22" font-weight="700">ASHA Didi · Mark studies</text>
+    <rect x="28" y="65" width="268" height="222" rx="20"/>
+    <rect x="316" y="65" width="268" height="222" rx="20" fill="#fff"/>
+    <rect x="604" y="65" width="268" height="222" rx="20" fill="#fff"/>
+    <text x="53" y="231" font-size="17" font-weight="700" fill="#fff">Doorway + voice</text>
+    <text x="53" y="256" font-size="14" fill="#ffda98">Chosen · the end of a home visit</text>
+    <text x="341" y="231" font-size="17" font-weight="700">Speech + dot</text>
+    <text x="341" y="256" font-size="14">Reads as a messaging product</text>
+    <text x="629" y="231" font-size="17" font-weight="700">Register + tab</text>
+    <text x="629" y="256" font-size="14">Suggests a written record</text>
+  </g>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#e8920c" transform="translate(109 100) scale(1.65)">
+      <path stroke-width="7" d="M12 53V29a20 20 0 0 1 40 0v24"/>
+      <path stroke-width="5.8" d="M22.5 36v5m9.5-12v19m9.5-12v5"/>
+    </g>
+    <g stroke="#1b2559" stroke-width="7">
+      <path d="M419 117h62a12 12 0 0 1 12 12v36a12 12 0 0 1-12 12h-37l-20 14v-14h-5a12 12 0 0 1-12-12v-36a12 12 0 0 1 12-12Z"/>
+      <circle cx="450" cy="147" r="9" fill="#e8920c" stroke="none"/>
+      <path d="M709 110h58v83h-58q-12 0-12-12v-59q0-12 12-12Zm-12 68q0-10 12-10h58m-53-37h33m-33 15h21"/>
+      <path fill="#e8920c" stroke="none" d="M748 108h12v45l-6-6-6 6z"/>
+    </g>
+  </g>
+</svg>

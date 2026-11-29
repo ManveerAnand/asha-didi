@@ -1,3 +1,5 @@
+![ASHA Didi](brand/readme-banner.png)
+
 # ASHA Didi
 
 **Voice-first visit register for India's ASHA health workers. She speaks the visit; the app flags danger signs and makes sure she gets paid for it.**
