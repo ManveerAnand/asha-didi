@@ -1,97 +1,95 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { api, type ClaimWithVisit, type HisaabData, type Today } from "./api";
-import { claimVisitType, Icon, money, Notice, SampleRate, shortDate, Status, visitTypeInfo } from "./ui";
-import { Waveform } from "./visit";
+import { useEffect, useState, type MouseEventHandler } from "react";
+import { api, type HisaabData, type Today } from "./api";
+import { TodayTriage } from "./today";
+import { AnimatedMoney, claimVisitType, Icon, money, Notice, SampleRate, shortDate, Status, visitTypeInfo } from "./ui";
+import { VoiceOrb, type VoicePhase } from "./voice-orb";
 
-export function Header({ anm }: { anm: boolean }) {
+let lastHomeAmount = 0;
+
+export function Header({ anm, onHome }: { anm: boolean; onHome: MouseEventHandler<HTMLAnchorElement> }) {
   return <header className="app-header">
-    <a className="brand" href="#/">
-      <img src="/icons/asha.svg" width="38" height="38" alt="" />
+    <a className="brand" href="#/" onClick={onHome}>
+      <img src="/icons/favicon.svg" width="38" height="38" alt="" />
       <span>ASHA Didi</span>
     </a>
     <a className="role-switch" href={anm ? "#/" : "#/anm"}>{anm ? "ASHA view" : "ANM view"}<Icon name="arrow" size={18} /></a>
   </header>;
 }
 
-export function Home({ today, earned, earnedDelta, highlighted, offline, failed, onRetry, onSpeak }: {
+export function Home({ today, earned, earnedDelta, highlighted, offline, failed, onRetry, onSpeak, onHisaab, busy, confirmedHousehold }: {
   today: Today | null; earned: number | null; earnedDelta: number; highlighted: boolean;
-  offline: boolean; failed: boolean; onRetry: () => void; onSpeak: () => void;
+  offline: boolean; failed: boolean; onRetry: () => void; onSpeak: () => void; onHisaab: () => void; busy: boolean;
+  confirmedHousehold: number | null;
 }) {
-  const items = [...(today?.items ?? [])].sort((a, b) => Number(b.priority === "red") - Number(a.priority === "red"));
+  const hour = new Date().getHours();
+  const salutation = hour < 11 ? "Suprabhat" : hour < 17 ? "Namaste" : "Shubh sandhya";
+  useEffect(() => {
+    if (earned !== null) lastHomeAmount = earned;
+  }, [earned]);
   return <main className="home">
     <section className="greeting">
       <div className="greeting-date"><Icon name="sun" size={20} /> {today ? `Aaj, ${shortDate(today.date)}` : "Aaj se shuru karein"}</div>
-      <h1>Namaste<br />Meena didi</h1>
+      <h1>{salutation}<br />Meena didi</h1>
       <p>Bakraur, Bihar</p>
-      <a className="earned-chip" href="#/hisaab">
+      <a className="earned-chip" href="#/hisaab" onClick={(event) => {
+        if (offline || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        if (!busy) onHisaab();
+      }}>
         <div className="earned-icon"><Icon name="purse" size={27} /></div>
         <div className="earned-main">
           <span>Is mahine ki kamai</span>
-          <strong>{earned === null ? "Hisaab dekhein" : money(earned)}</strong>
+          {earned === null ? <strong>Hisaab dekhein</strong> : <AnimatedMoney amount={earned} initialAmount={lastHomeAmount} />}
           {earned !== null && <SampleRate />}
         </div>
         <Icon name="arrow" size={23} />
       </a>
     </section>
     {failed && !offline && <Notice onRetry={onRetry}>Abhi jankari nahi aa rahi.</Notice>}
-    <section className={`today-list${highlighted ? " today-list--speaking" : ""}`} aria-labelledby="today-title">
-      <div className="section-heading">
-        <div>
-          <h2 id="today-title">Aaj ki visits</h2>
-          {today && <p>{items.length === 1 ? "Ek ghar jaana hai" : items.length ? `${items.length} gharon mein jaana hai` : "Aaj koi visit baaki nahi hai."}</p>}
-        </div>
-        {today && <button className="icon-button" aria-label="Aaj ki visits sunein" onClick={onSpeak}><Icon name="speaker" /></button>}
-      </div>
-      {!today && !failed && !offline && <p role="status" className="loading-text">Aaj ki visits aa rahi hain…</p>}
-      {!today && offline && <Notice>Visit jodne ke liye neeche ka button dabayein.</Notice>}
-      <ul className="today-items">
-        {items.map((item) => {
-          const info = visitTypeInfo[item.kind];
-          const red = item.priority === "red";
-          return <li className={`visit-item card visit-item--${red ? "red" : item.kind.toLowerCase()}`}
-            key={`${item.household_id}-${item.kind}-${item.priority}`}>
-            <span className="tile-icon"><Icon name={info.icon} size={26} /></span>
-            <div>
-              <h3>{item.name}</h3>
-              <p>{item.reason_text}</p>
-            </div>
-            {red && <Icon name="warning" size={23} />}
-          </li>;
-        })}
-      </ul>
-    </section>
+    <TodayTriage today={today} offline={offline} failed={failed} busy={busy} highlighted={highlighted}
+      confirmedHousehold={confirmedHousehold} onSpeak={onSpeak} />
     {earnedDelta > 0 && <div className="earn-toast" role="status">+{money(earnedDelta)} · SAMPLE rate</div>}
   </main>;
 }
 
-export function VoiceDock({ listening, waiting, partial, message, offline, mode, onMic, onSamples, onType }: {
-  listening: boolean; waiting: boolean; partial: string; message: string; offline: boolean; mode: string;
-  onMic: () => void; onSamples: () => void; onType: () => void;
+export function VoiceDock({ phase, waiting, partial, message, offline, mode, brain, handsFree, onHandsFree, onMic, onSamples, onType }: {
+  phase: VoicePhase; waiting: boolean; partial: string; message: string;
+  offline: boolean; mode: string; brain: string | null; handsFree: boolean;
+  onHandsFree: () => void; onMic: () => void; onSamples: () => void; onType: () => void;
 }) {
+  const listening = phase === "listening";
+  const speaking = phase === "speaking" && !offline;
+  const processing = waiting || phase === "transcribing";
+  const label = offline ? "Offline visit" : listening ? "Sun rahi hoon" : speaking ? "Didi bol rahi hai" : processing ? "Ek pal…" : "Bolo";
   return <div className="voice-dock">
     {message && <p className="voice-message" role="status">{message}</p>}
-    {waiting && !listening && <p className="voice-message" role="status">Ek pal…</p>}
-    {listening && <p className="live-transcript" lang="hi" aria-live="polite">{partial || "Sun rahe hain…"}</p>}
-    <button className={`mic-button${listening ? " mic-button--listening" : ""}`} onClick={onMic} disabled={waiting && !listening}
-      aria-pressed={listening}>
-      {listening ? <Waveform /> : <Icon name={offline ? "offline" : "mic"} size={30} />}
-      <span>{listening ? "Sun liya" : offline ? "Offline visit" : "Bolo"}</span>
-      {listening && <Icon name="stop" size={21} />}
+    <div className="voice-indicators">
+      <span className="voice-mode">Samajh: {brain ?? "…"}</span>
+      <span className="voice-mode">Awaaz: {mode}</span>
+    </div>
+    <button className={`mic-button mic-button--${phase}`} onClick={onMic} disabled={processing}
+      aria-pressed={listening} aria-label={listening ? "Sun rahi hoon. Rokane ke liye dabayein" : speaking ? "Didi bol rahi hai. Beech mein bolein" : label}>
+      <VoiceOrb phase={phase} offline={offline} />
+      <span className="mic-label">
+        <span>{label}</span>
+        <small aria-live="polite">{listening ? partial || "Rokane ke liye dabayein" : speaking ? "Beech mein bolein" : ""}</small>
+      </span>
     </button>
     <div className="dock-actions">
-      <button className="text-button" onClick={onSamples} disabled={waiting || listening || offline}>Sample bolo</button>
-      <span className="voice-mode">Awaaz: {mode}</span>
-      <button className="text-button" onClick={onType} disabled={waiting || listening || offline}>Likhein</button>
+      <button className="text-button" onClick={onSamples} disabled={waiting || offline}>Sample bolo</button>
+      <button className="hands-free" role="switch" aria-checked={handsFree} aria-label="Haath-free"
+        onClick={onHandsFree} disabled={offline}>Haath-free <span>{handsFree ? "Chalu" : "Band"}</span></button>
+      <button className="text-button" onClick={onType} disabled={waiting || offline}>Likhein</button>
     </div>
   </div>;
 }
 
-export function Hisaab({ data, failed, onRetry, onSpeak }: {
-  data: HisaabData | null; failed: boolean; onRetry: () => void; onSpeak: () => void;
+export function Hisaab({ data, failed, onRetry, onSpeak, onHome, busy }: {
+  data: HisaabData | null; failed: boolean; onRetry: () => void; onSpeak: () => void; onHome: () => void; busy: boolean;
 }) {
   const [copyStatus, setCopyStatus] = useState("");
   if (!data) return <main className="stack secondary">
-    <a className="back-link" href="#/"><Icon name="back" /> Aaj</a>
+    <button className="back-link" onClick={onHome}><Icon name="back" /> Aaj</button>
     <h1>Mera hisaab</h1>
     {failed ? <Notice onRetry={onRetry}>Hisaab abhi nahi aa raha.</Notice> : <p role="status">Hisaab aa raha hai…</p>}
   </main>;
@@ -106,10 +104,10 @@ export function Hisaab({ data, failed, onRetry, onSpeak }: {
     }
   }
   return <main className="stack secondary">
-    <a className="back-link" href="#/"><Icon name="back" /> Aaj</a>
+    <button className="back-link" onClick={onHome}><Icon name="back" /> Aaj</button>
     <div className="section-heading">
       <h1>Mera hisaab</h1>
-      <button className="icon-button" onClick={onSpeak} aria-label="Hisaab sunein"><Icon name="speaker" /></button>
+      <button className="icon-button" onClick={onSpeak} aria-label="Hisaab sunein" disabled={busy}><Icon name="speaker" /></button>
     </div>
     {failed && <Notice onRetry={onRetry}>Naya hisaab abhi nahi aa raha.</Notice>}
     <section className="hisaab-hero">
@@ -149,100 +147,5 @@ export function Hisaab({ data, failed, onRetry, onSpeak }: {
         {!data.lines.length && <li>Is mahine ki koi visit abhi tak nahi judi.</li>}
       </ul>
     </section>
-  </main>;
-}
-
-export function Anm() {
-  const [lines, setLines] = useState<ClaimWithVisit[] | null>(null);
-  const [problem, setProblem] = useState("");
-  const [editing, setEditing] = useState<number | null>(null);
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function load() {
-    setProblem("");
-    setBusy(true);
-    try {
-      const response = await api.claims();
-      setLines(response.lines);
-    } catch {
-      setProblem("Claims abhi nahi aa rahe.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  useEffect(() => { void load(); }, []);
-
-  async function change(id: number, action: "approve" | "query") {
-    setProblem("");
-    setBusy(true);
-    try {
-      const updated = action === "approve" ? await api.approve(id) : await api.query(id, note.trim());
-      setLines((current) => current?.map((line) => line.id === id ? { ...line, ...updated } : line) ?? null);
-      setEditing(null);
-      setNote("");
-    } catch {
-      setProblem("Badlav save nahi hua. Isi row mein phir koshish karein.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const categories = [["Manzoor", "approved"], ["Jaanch baaki", "awaiting_anm"], ["Follow-up baaki", "pending_followup"]] as const;
-  const sortedLines = [...(lines ?? [])].sort((a, b) =>
-    Number(b.alerts.length > 0) - Number(a.alerts.length > 0)
-    || b.created_at.localeCompare(a.created_at)
-    || b.id - a.id);
-  return <main className="stack anm">
-    <div className="anm-heading">
-      <div><p>Sushila Kumari · Bakraur</p><h1>Mahine ke claims</h1></div>
-      <a className="button button--outline" href={api.claimForm()} target="_blank" rel="noreferrer">
-        <Icon name="paper" /> Claim form
-      </a>
-    </div>
-    {problem && <Notice onRetry={lines ? undefined : () => void load()}>{problem}</Notice>}
-    {!lines && busy && <p role="status">Claims aa rahe hain…</p>}
-    {lines && <>
-      <div className="anm-stats">{categories.map(([label, status]) => <article className="card stat" key={status}>
-        <span>{label}</span><strong>{money(lines.filter((line) => line.status === status).reduce((sum, line) => sum + line.amount, 0))}</strong>
-        <SampleRate />
-      </article>)}</div>
-      <div className="card table-wrap" tabIndex={0} role="region" aria-label="Claims ki table">
-        <table>
-          <thead><tr><th>Date</th><th>Beneficiary</th><th>Flag</th><th>Visit</th><th>Status</th><th>Amount <SampleRate /></th><th>Action</th></tr></thead>
-          <tbody>
-            {!lines.length && <tr><td colSpan={7}>Is mahine koi claim nahi hai.</td></tr>}
-            {sortedLines.map((line) => <tr key={line.id}>
-              <td>{shortDate(line.visit.visit_date)}</td>
-              <th scope="row">{line.name}</th>
-              <td>{line.alerts.length ? <span className="status status--flag"><Icon name="warning" size={16} /> Danger</span> : "—"}</td>
-              <td>{visitTypeInfo[line.visit.visit_type].label}</td>
-              <td><Status status={line.status} />{line.note && <p className="claim-note">{line.note}</p>}</td>
-              <td className="amount-cell">{money(line.amount)}</td>
-              <td>{line.status === "awaiting_anm" && (
-                editing === line.id ? <form className="query-form" onSubmit={(event: FormEvent) => {
-                  event.preventDefault();
-                  if (note.trim()) void change(line.id, "query");
-                }}>
-                  <input aria-label={`${line.name} ke liye sawaal`} placeholder="Sawaal likhein" value={note}
-                    onChange={(event) => setNote(event.target.value)} autoFocus required />
-                  <div className="row-actions">
-                    <button className="button button--ink" disabled={busy || !note.trim()}>Bhejein</button>
-                    <button className="button button--outline" type="button" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
-                  </div>
-                </form> : <div className="row-actions">
-                  <button className="button button--ok" disabled={busy} onClick={() => void change(line.id, "approve")}>Approve</button>
-                  <button className="button button--outline" disabled={busy} onClick={() => {
-                    setEditing(line.id);
-                    setNote(line.note ?? "");
-                  }}>Query</button>
-                </div>
-              )}</td>
-            </tr>)}
-          </tbody>
-        </table>
-      </div>
-    </>}
   </main>;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { ConfirmResult, Draft, Household, QueuedVisit, RuleData, Service, SpokenText, Symptom, VisitType } from "./api";
 import { localVisitTime, offlineAlerts, visitId } from "./offline";
-import { Icon, money, Notice, SampleRate, serviceLabels, symptomGroups, symptomLabels, visitTypeInfo } from "./ui";
+import { AnimatedMoney, Icon, money, Notice, SampleRate, serviceLabels, symptomGroups, symptomLabels, visitTypeInfo } from "./ui";
 
 export function Sheet({ title, onClose, locked, short, children }: {
   title: string; onClose: () => void; locked?: boolean; short?: boolean; children: ReactNode;
@@ -17,6 +17,23 @@ export function Sheet({ title, onClose, locked, short, children }: {
     dialog.current?.scrollTo(0, 0);
     heading.current?.focus({ preventScroll: true });
   }, [title]);
+  useEffect(() => {
+    const element = dialog.current;
+    const viewport = window.visualViewport;
+    if (!short || !element || !viewport) return;
+    const adjust = () => {
+      const offset = viewport.scale > 1.01 ? 0 : Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      element.style.setProperty("--keyboard-offset", `${offset}px`);
+    };
+    viewport.addEventListener("resize", adjust);
+    viewport.addEventListener("scroll", adjust);
+    adjust();
+    return () => {
+      viewport.removeEventListener("resize", adjust);
+      viewport.removeEventListener("scroll", adjust);
+      element.style.removeProperty("--keyboard-offset");
+    };
+  }, [short]);
 
   return <dialog className={short ? "sheet sheet--short" : "sheet"} ref={dialog} aria-labelledby="sheet-title"
     onCancel={(event) => { event.preventDefault(); if (!locked) onClose(); }}>
@@ -30,13 +47,6 @@ export function Sheet({ title, onClose, locked, short, children }: {
   </dialog>;
 }
 
-export function Waveform() {
-  return <span className="waveform" aria-hidden="true">
-    {[12, 21, 31, 17, 26, 14, 22].map((height, index) =>
-      <i key={index} style={{ height, animationDelay: `${index * -130}ms` }} />)}
-  </span>;
-}
-
 export function TranscriptForm({ onSubmit, disabled, correction = false }: {
   onSubmit: (transcript: string) => void; disabled: boolean; correction?: boolean;
 }) {
@@ -47,14 +57,14 @@ export function TranscriptForm({ onSubmit, disabled, correction = false }: {
   }
 
   return <form className="transcript-form" onSubmit={submit}>
-    <label htmlFor="visit-text">{correction ? "Badlav likhein" : "Visit ke baare mein likhein"}</label>
-    <textarea id="visit-text" value={text} onChange={(event) => setText(event.target.value)} rows={2}
-      placeholder={correction ? "Aath mahine" : "Lalita, chaar mahine, BP check kiya"} />
+    <label htmlFor="visit-text">{correction ? "Badlav likhein" : "Didi se kya kehna hai?"}</label>
+    <textarea id="visit-text" value={text} onChange={(event) => setText(event.target.value)} rows={2} maxLength={3000}
+      placeholder={correction ? "Aath mahine" : "Mera hisaab batao"} />
     <button className="button button--ink" disabled={disabled || !text.trim()}>Aage badhein <Icon name="arrow" /></button>
   </form>;
 }
 
-export function Readback({ draft, onSpeak }: { draft: Draft; onSpeak: () => void }) {
+export function Readback({ draft }: { draft: Draft }) {
   const fields = draft.fields;
   const visitType = fields.visit_type ? visitTypeInfo[fields.visit_type] : null;
   const age = fields.visit_type === "ANC" ? fields.pregnancy_month : fields.child_age_days;
@@ -64,7 +74,6 @@ export function Readback({ draft, onSpeak }: { draft: Draft; onSpeak: () => void
   return <article className="readback card">
     <div className="readback-top">
       <div className="tile-icon"><Icon name={visitType?.icon ?? "home"} size={29} /></div>
-      <button className="icon-button" onClick={onSpeak} aria-label="Visit dobara sunein"><Icon name="speaker" /></button>
     </div>
     <h3 key={fields.beneficiary_name} className="changed-field">{fields.beneficiary_name ?? "Kiski visit?"}</h3>
     {visitType && <p key={fields.visit_type} className="changed-field readback-type">{visitType.label}</p>}
@@ -90,22 +99,7 @@ export function AlertCard({ alerts, action }: { alerts: SpokenText[]; action?: R
   </section>;
 }
 
-function CountUp({ amount }: { amount: number }) {
-  const [shown, setShown] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches ? amount : 0);
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const started = performance.now();
-    let frame = requestAnimationFrame(function tick(now) {
-      const progress = Math.min((now - started) / 700, 1);
-      setShown(Math.round(amount * (1 - (1 - progress) ** 3)));
-      if (progress < 1) frame = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [amount]);
-  return <strong className="result-amount" aria-label={money(amount)}><span aria-hidden="true">{money(shown)}</span></strong>;
-}
-
-export function Result({ result, onDone }: { result: ConfirmResult; onDone: () => void }) {
+export function Result({ result, onDone, showDone = true }: { result: ConfirmResult; onDone: () => void; showDone?: boolean }) {
   const [referred, setReferred] = useState(result.visit.referral_made);
   const earned = result.claim_lines.filter((line) => line.status === "awaiting_anm" || line.status === "approved");
   const pending = result.claim_lines.filter((line) => line.status === "pending_followup");
@@ -119,12 +113,12 @@ export function Result({ result, onDone }: { result: ConfirmResult; onDone: () =
     <article className="result-card card">
       <div className="tile-icon tile-icon--ok"><Icon name="check" size={30} /></div>
       <h3>{earned.length ? "Claim jud gaya" : pending.length ? "Follow-up baaki" : "Visit jud gayi"}</h3>
-      {total > 0 && <CountUp amount={total} />}
+      {total > 0 && <AnimatedMoney className="result-amount" amount={total} />}
       <SampleRate />
       {earned.length > 0 && <p>Is mahine ab tak <strong>{money(result.earned_total)}</strong></p>}
       {pending.length > 0 && <p>Seva hone par yeh rakam judegi.</p>}
     </article>
-    <button className="button button--ink" onClick={onDone}><Icon name="home" /> Aaj par lautein</button>
+    {showDone && <button className="button button--ink" onClick={onDone}><Icon name="home" /> Aaj par lautein</button>}
   </div>;
 }
 

@@ -1,6 +1,5 @@
 export type VisitType = "ANC" | "HBNC" | "IMMUNISATION" | "FP_REFERRAL" | "OTHER";
 export type Category = "pregnant" | "newborn" | "child" | "eligible_couple";
-export type Intent = "log_visit" | "today_list" | "hisaab" | "yes" | "no" | "unknown";
 export type Symptom =
   | "swelling" | "headache" | "blurred_vision" | "bleeding" | "fits" | "high_fever"
   | "severe_abdominal_pain" | "reduced_fetal_movement" | "fever" | "not_feeding"
@@ -27,7 +26,19 @@ export interface Household extends Candidate {
   pregnancy_month: number | null;
   child_dob: string | null;
   phone_last4: string;
+  summary_text?: string;
 }
+
+export interface HouseholdCard extends Household {
+  husband_name: string | null;
+  father_name: string | null;
+  tola: string | null;
+  landmark: string | null;
+  age: number | null;
+  summary_text: string;
+}
+
+export type Urgency = "danger" | "today" | "overdue" | "this_week";
 
 export interface TodayItem {
   household_id: number;
@@ -36,12 +47,19 @@ export interface TodayItem {
   reason_text: string;
   reason_speech: string;
   priority: "red" | "due";
-  kind: Exclude<VisitType, "OTHER">;
+  kind: VisitType;
+  urgency?: Urgency;
+  why_text?: string;
+  why_speech?: string;
+  due_by?: string;
+  rupees_at_stake?: number;
+  done_today?: boolean;
 }
 
 export interface Today extends SpokenText {
   date: string;
   items: TodayItem[];
+  progress?: { done: number; total: number };
 }
 
 export interface DraftFields {
@@ -67,7 +85,7 @@ export interface Draft {
   source: "rules" | "llm";
 }
 
-interface Visit extends Omit<DraftFields, "beneficiary_id" | "beneficiary_name" | "visit_type"> {
+export interface Visit extends Omit<DraftFields, "beneficiary_id" | "beneficiary_name" | "visit_type"> {
   id: number;
   household_id: number;
   visit_type: VisitType;
@@ -111,9 +129,36 @@ export interface HisaabData extends SpokenText {
   lines: Line[];
 }
 
+export type ConversationScreen = "home" | "draft" | "result" | "hisaab" | "household";
+export type Brain = "gemini" | "sarvam" | "rules";
+export type ConversationAction =
+  | { type: "show_draft"; draft: Draft }
+  | { type: "confirmed"; result: ConfirmResult }
+  | { type: "disambiguate"; candidates: HouseholdCard[]; question: SpokenText }
+  | { type: "show_today"; today: Today }
+  | { type: "show_hisaab"; hisaab: HisaabData }
+  | { type: "show_household"; household: HouseholdCard; recent_visits: Visit[]; open_claims: Line[] }
+  | { type: "household_added"; household: HouseholdCard }
+  | { type: "cancelled" };
+
+export interface ConversationReply {
+  session_id: string;
+  reply: SpokenText;
+  actions: ConversationAction[];
+  expect_reply: boolean;
+  brain: Brain;
+}
+
+export interface ConversationTurn {
+  id: number;
+  transcript: string;
+  reply: string;
+}
+
 export interface ClaimWithVisit extends Line {
   visit: Visit;
   alerts: Alert[];
+  summary_text?: string;
 }
 
 export interface DangerRule extends SpokenText {
@@ -174,10 +219,8 @@ async function request<T>(path: string, body?: object): Promise<T> {
 export const api = {
   households: () => request<Household[]>("/households"),
   today: () => request<Today>("/today"),
-  intent: (transcript: string) => request<{ intent: Intent }>("/intent", { transcript }),
-  draft: (transcript: string) => request<Draft>("/visits/draft", { transcript }),
-  correct: (id: Draft["draft_id"], utterance: string) => request<Draft>(`/visits/draft/${id}/correct`, { utterance }),
-  confirm: (id: Draft["draft_id"], force = false) => request<ConfirmResult>(`/visits/draft/${id}/confirm`, { force }),
+  converse: (session_id: string | null, transcript: string, screen: ConversationScreen) =>
+    request<ConversationReply>("/converse", { session_id, transcript, screen }),
   sync: (visit: QueuedVisit) => request<ConfirmResult>("/visits/sync", visit),
   rules: () => request<RuleData>("/rules"),
   hisaab: () => request<HisaabData>("/hisaab"),
