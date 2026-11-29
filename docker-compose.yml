@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # Optional. The app runs fully without them (browser speech + rule-based extraction).
+      - SARVAM_API_KEY=${SARVAM_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+      - DB_PATH=/data/asha.db
+    volumes:
+      - asha-data:/data
+    restart: unless-stopped
+
+volumes:
+  asha-data:
