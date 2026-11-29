@@ -20,7 +20,7 @@ from app.main import app
 @pytest.fixture
 def client(monkeypatch, tmp_path):
     monkeypatch.setenv("DB_PATH", str(tmp_path / "asha.db"))
-    for key in ("GEMINI_API_KEY", "GEMINI_MODEL", "SARVAM_API_KEY"):
+    for key in ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "GEMINI_MODEL", "SARVAM_API_KEY"):
         monkeypatch.delenv(key, raising=False)
     with TestClient(app) as api:
         yield api
@@ -571,3 +571,11 @@ def test_model_cannot_omit_anc_type_or_use_register_month_for_explicit_statement
     assert (fields["visit_type"], fields["pregnancy_month"]) == ("ANC", 9)
     saved = turn(client, "हाँ मार्क कर दो", reply, "draft")
     assert action(saved, "confirmed")["result"]["visit"]["pregnancy_month"] == 9
+
+
+def test_backup_gemini_key_is_tried_after_the_first(monkeypatch):
+    from app.brain import llm
+    monkeypatch.setenv("GEMINI_API_KEY", "k1")
+    monkeypatch.setenv("GEMINI_API_KEY_2", "k2")
+    monkeypatch.setenv("SARVAM_API_KEY", "s1")
+    assert list(llm.providers()) == [("gemini", "k1"), ("gemini", "k2"), ("sarvam", "s1")]

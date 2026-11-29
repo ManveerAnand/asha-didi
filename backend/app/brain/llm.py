@@ -12,10 +12,11 @@ CALL_SECONDS = 4.0
 
 
 def providers():
-    for name in ("gemini", "sarvam"):
-        key = os.getenv(f"{name.upper()}_API_KEY", "").strip()
+    # GEMINI_API_KEY_2 (another free-tier account) is tried when the first key is rate-limited or slow.
+    for env in ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "SARVAM_API_KEY"):
+        key = os.getenv(env, "").strip()
         if key:
-            yield name, key
+            yield env.split("_")[0].lower(), key
 
 
 @dataclass
