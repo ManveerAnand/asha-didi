@@ -1,4 +1,7 @@
+import asyncio
 import json
+import logging
+import time
 from datetime import date, timedelta
 from types import SimpleNamespace
 
@@ -7,6 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.brain import agent
+from app.brain import llm
+from app.brain import routes as brain_routes
 from app.brain.llm import GEMINI_MODEL, SARVAM_MODEL, SARVAM_URL
 from app.db import connect
 from app.main import app
@@ -41,13 +46,18 @@ def mock_provider(monkeypatch, responses, provider="gemini"):
     sequence = iter(responses)
     requests = []
 
-    def handle(request):
+    async def handle(request):
         body = json.loads(request.content)
         requests.append((request, body))
         next_response = next(sequence)
+        if isinstance(next_response, tuple) and isinstance(next_response[0], float):
+            delay, next_response = next_response
+            await asyncio.sleep(delay)
+        if isinstance(next_response, Exception):
+            raise next_response
         if isinstance(next_response, int):
             return httpx.Response(next_response)
-        if provider == "gemini":
+        if request.url.host == "generativelanguage.googleapis.com":
             if isinstance(next_response, tuple):
                 name, args = next_response
                 parts = [{"functionCall": {"name": name, "args": args}, "thoughtSignature": "test-signature"}]
@@ -66,7 +76,8 @@ def mock_provider(monkeypatch, responses, provider="gemini"):
 
     transport = httpx.MockTransport(handle)
     monkeypatch.setattr(agent, "httpx", SimpleNamespace(
-        Client=lambda: httpx.Client(transport=transport), HTTPError=httpx.HTTPError,
+        AsyncClient=lambda: httpx.AsyncClient(transport=transport), HTTPError=httpx.HTTPError,
+        HTTPStatusError=httpx.HTTPStatusError, TimeoutException=httpx.TimeoutException,
     ))
     return requests
 
@@ -79,7 +90,6 @@ def test_gemini_narration_correction_and_save(client, monkeypatch):
         ("upsert_draft", {"fields": {"beneficiary_id": 1, "visit_type": "ANC", "pregnancy_month": 7,
                                     "symptoms": ["swelling", "headache"], "services_given": ["ifa_tablets"]}}),
         ("upsert_draft", {"fields": {"pregnancy_month": 8}}),
-        ("confirm_draft", {}),
     ])
     first = turn(client, "Are Sunita, Ramesh ji wali, uske pair phool se gaye aur sir phat raha tha. Saat mahine. Iron de aaye.")
     draft = action(first, "show_draft")["draft"]
@@ -103,7 +113,8 @@ def test_gemini_narration_correction_and_save(client, monkeypatch):
 
     third = turn(client, "sab sahi hai", second, "draft")
     result = action(third, "confirmed")["result"]
-    assert third["brain"] == "gemini"
+    assert third["brain"] == "rules"
+    assert len(requests) == 2
     assert result["visit"]["pregnancy_month"] == 8
     assert [alert["rule_id"] for alert in result["alerts"]] == ["ANC-02"]
     assert third["reply"]["speech"].startswith(result["alerts"][0]["speech"])
@@ -194,11 +205,11 @@ def test_model_cannot_save_without_confirmation(client, monkeypatch):
     assert client.get("/api/hisaab").json()["earned"] == 3350
 
 
-def test_provider_retry_then_rules_fallback(client, monkeypatch):
-    requests = mock_provider(monkeypatch, [429, 503])
+def test_provider_rate_limit_goes_directly_to_rules_with_one_provider(client, monkeypatch):
+    requests = mock_provider(monkeypatch, [429])
     result = turn(client, "Lalita, chaar mahine, BP check kiya, iron ki goli di")
     assert result["brain"] == "rules"
-    assert len(requests) == 2
+    assert len(requests) == 1
     assert set(action(result, "show_draft")["draft"]["fields"]["services_given"]) == {"bp_check", "ifa_tablets"}
 
 
@@ -321,7 +332,6 @@ def test_new_household_preserves_previous_draft_until_decision(client, monkeypat
         requests = mock_provider(monkeypatch, [
             ("upsert_draft", {"fields": {"beneficiary_id": 6, "visit_type": "ANC", "pregnancy_month": 5,
                                         "services_given": ["ifa_tablets"]}}),
-            ("upsert_draft", {"fields": {"beneficiary_id": 1}}),
         ])
     first = turn(client, "ललिता देवी पांच महीने की गर्भवती है और आयरन की गोली दी")
     lalita = action(first, "show_draft")["draft"]
@@ -351,8 +361,7 @@ def test_new_household_preserves_previous_draft_until_decision(client, monkeypat
     assert sunita["fields"]["pregnancy_month"] == 7
     assert sunita["fields"]["services_given"] == []
     if with_provider:
-        context = json.loads(requests[-1][1]["contents"][0]["parts"][0]["text"])
-        assert context["draft"] is None and context["recent_turns"] == []
+        assert len(requests) == 1
 
 
 @pytest.mark.parametrize("with_provider", [False, True])
@@ -395,26 +404,33 @@ def test_unrecognized_identity_change_from_model_cannot_replace_draft(client, mo
 def test_provider_fallback_logs_exception_without_key(client, monkeypatch, caplog):
     monkeypatch.setenv("GEMINI_API_KEY", "private-test-key")
 
-    def failed_provider(*args):
+    async def failed_provider(*args, **kwargs):
         raise ValueError("No content parts for private-test-key")
 
     monkeypatch.setattr(agent, "run_model", failed_provider)
-    reply = turn(client, "Lalita Devi paanch mahine")
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        reply = turn(client, "Lalita Devi paanch mahine")
     assert reply["brain"] == "rules"
-    assert "gemini fallback after ValueError: No content parts for [redacted]" in caplog.text
+    lines = [record.message for record in caplog.records if record.message.startswith("converse brain=")]
+    assert len(lines) == 1
+    assert "brain=rules rounds=0 total_ms=" in lines[0]
+    assert "fallback_reason=gemini_ValueError" in lines[0]
     assert "private-test-key" not in caplog.text
+    assert "Lalita Devi paanch mahine" not in lines[0]
 
 
-@pytest.mark.parametrize(("plain", "speech"), [
-    ("दीदी, किस घर की बात है?", "दीदी, किस घर की बात है?"),
-    ("Didi, kis ghar ki baat hai?", agent.ASK["speech"]),
-    ("दीदी, kaun sa ghar?", agent.ASK["speech"]),
+@pytest.mark.parametrize(("raw", "expected"), [
+    ("दीदी, किस घर की बात है?", agent.GENERIC),
+    ("Didi, kis ghar ki baat hai?", agent.GENERIC),
+    ("{incomplete", agent.GENERIC),
+    ({"text": "unsupported", "speech": "गलत"}, agent.GENERIC),
+    (agent.CLARIFICATIONS[-1], agent.CLARIFICATIONS[-1]),
 ])
-def test_gemini_plain_text_preserves_text_and_uses_script_safe_speech(client, monkeypatch, caplog, plain, speech):
-    mock_provider(monkeypatch, [plain])
+def test_gemini_final_has_safe_clarification_without_fallback(client, monkeypatch, caplog, raw, expected):
+    mock_provider(monkeypatch, [raw])
     reply = turn(client, "Namaste didi")
     assert reply["brain"] == "gemini"
-    assert reply["reply"] == {"text": plain, "speech": speech}
+    assert reply["reply"] == expected
     assert reply["actions"] == []
     assert "JSONDecodeError" not in caplog.text
 
@@ -437,3 +453,121 @@ def test_switch_only_advances_after_old_visit_saves_and_speaks_alert_first(clien
     assert result["alerts"][0]["rule_id"] == "ANC-02"
     assert saved["reply"]["speech"].startswith(result["alerts"][0]["speech"])
     assert saved["reply"]["speech"].endswith(action(saved, "disambiguate")["question"]["speech"])
+
+
+@pytest.mark.parametrize("first", [429, httpx.ReadTimeout("slow")])
+def test_gemini_rate_limit_or_timeout_tries_sarvam_once(client, monkeypatch, first):
+    requests = mock_provider(monkeypatch, [
+        first, ("upsert_draft", {"fields": {"beneficiary_id": 6, "visit_type": "ANC", "pregnancy_month": 5}}),
+    ])
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test-key")
+    reply = turn(client, "Lalita Devi paanch mahine")
+    assert reply["brain"] == "sarvam"
+    assert [request.url.host for request, _ in requests] == ["generativelanguage.googleapis.com", "api.sarvam.ai"]
+    assert all(request.extensions["timeout"]["read"] <= 4 for request, _ in requests)
+
+
+def test_other_provider_failure_does_not_try_sarvam(client, monkeypatch):
+    requests = mock_provider(monkeypatch, [503])
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test-key")
+    reply = turn(client, "Lalita Devi paanch mahine")
+    assert reply["brain"] == "rules"
+    assert len(requests) == 1
+
+
+def test_per_call_wall_clock_cancels_slow_provider(client, monkeypatch):
+    monkeypatch.setattr(llm, "CALL_SECONDS", 0.06)
+    requests = mock_provider(monkeypatch, [
+        (0.5, FINAL),
+        ("upsert_draft", {"fields": {"beneficiary_id": 6, "visit_type": "ANC", "pregnancy_month": 5}}),
+    ])
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test-key")
+    reply = turn(client, "Lalita Devi paanch mahine")
+    assert reply["brain"] == "sarvam"
+    assert requests[0][0].extensions["timeout"]["read"] <= 0.06
+    assert len(requests) == 2
+
+
+def test_whole_turn_budget_cancels_repeated_rounds(client, monkeypatch, caplog):
+    monkeypatch.setattr(llm, "MODEL_SECONDS", 0.22)
+    monkeypatch.setattr(llm, "CALL_SECONDS", 0.17)
+    lookup = ("find_households", {"query": "Lalita Devi"})
+    requests = mock_provider(monkeypatch, [(0.12, lookup), (0.12, lookup)])
+    started = time.monotonic()
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        reply = turn(client, "Lalita Devi paanch mahine")
+    assert reply["brain"] == "rules"
+    assert len(requests) == 2
+    assert requests[1][0].extensions["timeout"]["read"] < 0.12
+    assert time.monotonic() - started < 0.6
+    assert "rounds=2" in caplog.text and "fallback_reason=gemini_timeout" in caplog.text
+
+
+def test_endpoint_deadline_also_covers_slow_deterministic_work(client, monkeypatch, caplog):
+    monkeypatch.setattr(brain_routes, "SERVER_SECONDS", 0.2)
+
+    def slow_rules(_):
+        time.sleep(0.8)
+
+    monkeypatch.setattr(agent, "rules_turn", slow_rules)
+    started = time.monotonic()
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        response = client.post("/api/converse", json={"transcript": "mera hisaab", "screen": "home"})
+    assert response.status_code == 503
+    assert response.json()["error"] == "conversation deadline exceeded"
+    assert time.monotonic() - started < 0.7
+    assert "rounds=0" in caplog.text and "fallback_reason=server_deadline" in caplog.text
+
+
+@pytest.mark.parametrize("confirmation", ["हाँ मार्क कर दो", "ok mark it as done"])
+def test_confirm_vocabulary_fast_path_never_calls_provider(client, monkeypatch, confirmation):
+    draft = turn(client, "सुनीता रमेश वाली नौ महीने")
+    requests = mock_provider(monkeypatch, [])
+    saved = turn(client, confirmation, draft, "draft")
+    assert action(saved, "confirmed")["result"]["visit"]["pregnancy_month"] == 9
+    assert saved["brain"] == "rules" and requests == []
+
+
+def test_no_cancel_today_and_hisaab_run_without_provider(client, monkeypatch):
+    draft = turn(client, "Lalita Devi paanch mahine")
+    requests = mock_provider(monkeypatch, [])
+    corrected = turn(client, "rukko", draft, "draft")
+    assert corrected["expect_reply"] and "kya badalna" in corrected["reply"]["text"]
+    assert action(turn(client, "cancel", corrected, "draft"), "cancelled")
+    assert action(turn(client, "aaj kahan jaana hai"), "show_today")
+    assert action(turn(client, "mera hisaab"), "show_hisaab")
+    assert requests == []
+
+
+def test_clear_answer_to_generic_question_does_not_call_provider(client, monkeypatch):
+    requests = mock_provider(monkeypatch, [agent.GENERIC])
+    first = turn(client, "Namaste didi")
+    assert first["expect_reply"]
+    second = turn(client, "ok", first)
+    assert second["brain"] == "rules"
+    assert len(requests) == 1
+
+
+def test_gemini_misrouted_narration_reads_back_stated_month(client, monkeypatch):
+    requests = mock_provider(monkeypatch, [("get_household", {"id": 1, "question": "month"})])
+    reply = turn(client, "सुनीता रमेश वाली नौ महीने")
+    prompt = requests[0][1]["systemInstruction"]["parts"][0]["text"]
+    assert "no question marker (kya, kaun, kitna, or ?) is a visit narration." in prompt
+    assert "Call upsert_draft for that statement." in prompt
+    assert [a["type"] for a in reply["actions"]] == ["show_draft"]
+    assert action(reply, "show_draft")["draft"]["fields"]["pregnancy_month"] == 9
+
+
+def test_keyless_statement_uses_stated_month(client):
+    reply = turn(client, "सुनीता रमेश वाली नौ महीने")
+    fields = action(reply, "show_draft")["draft"]["fields"]
+    assert (fields["beneficiary_id"], fields["pregnancy_month"]) == (1, 9)
+
+
+def test_model_cannot_omit_anc_type_or_use_register_month_for_explicit_statement(client, monkeypatch):
+    mock_provider(monkeypatch, [("upsert_draft", {"fields": {"beneficiary_id": 1, "pregnancy_month": 7}})])
+    reply = turn(client, "सुनीता रमेश वाली नौ महीने")
+    fields = action(reply, "show_draft")["draft"]["fields"]
+    assert (fields["visit_type"], fields["pregnancy_month"]) == ("ANC", 9)
+    saved = turn(client, "हाँ मार्क कर दो", reply, "draft")
+    assert action(saved, "confirmed")["result"]["visit"]["pregnancy_month"] == 9

@@ -1,18 +1,31 @@
+import asyncio
 import json
 import os
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 SARVAM_MODEL = "sarvam-105b"
 SARVAM_URL = "https://api.sarvam.ai/v1/chat/completions"
+MODEL_SECONDS = 7.0
+CALL_SECONDS = 4.0
 
 
-def provider():
+def providers():
     for name in ("gemini", "sarvam"):
         key = os.getenv(f"{name.upper()}_API_KEY", "").strip()
         if key:
-            return name, key
-    return None
+            yield name, key
+
+
+@dataclass
+class TurnBudget:
+    started: float = field(default_factory=time.monotonic)
+    rounds: int = 0
+    fallback_reason: str = "none"
+
+    def remaining(self):
+        return max(0.0, MODEL_SECONDS - (time.monotonic() - self.started))
 
 
 @dataclass
@@ -57,13 +70,14 @@ class Chat:
                 "max_tokens": 1024,
             }
 
-    def complete(self):
-        for attempt in range(2):
-            response = self.client.post(self.url, headers=self.headers, json=self.payload, timeout=10.0)
-            if attempt == 0 and (response.status_code == 429 or response.status_code >= 500):
-                continue
-            response.raise_for_status()
-            break
+    async def complete(self, budget):
+        remaining = min(CALL_SECONDS, budget.remaining())
+        if remaining <= 0:
+            raise TimeoutError
+        budget.rounds += 1
+        async with asyncio.timeout(remaining):
+            response = await self.client.post(self.url, headers=self.headers, json=self.payload, timeout=remaining)
+        response.raise_for_status()
         if self.name == "gemini":
             body = response.json()
             candidates = body.get("candidates") or []

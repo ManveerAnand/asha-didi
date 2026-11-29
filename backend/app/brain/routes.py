@@ -1,5 +1,9 @@
+import asyncio
 import json
+import logging
+import sqlite3
 import time
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from typing import Literal
 from uuid import uuid4
@@ -11,11 +15,14 @@ from app import routes as visits
 from app.db import connect
 
 from .agent import converse_turn
+from .llm import TurnBudget
 from .tools import DRAFT_STATE_KEYS, pair, persist_draft
 
 
 router = APIRouter(prefix="/api")
+logger = logging.getLogger("uvicorn.error")
 TTL_SECONDS = 2 * 60 * 60
+SERVER_SECONDS = 8.0
 SESSION_SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
     session_id TEXT PRIMARY KEY,
@@ -32,8 +39,24 @@ class ConverseInput(BaseModel):
     screen: Literal["home", "draft", "result", "hisaab", "household"] = "home"
 
 
-def load_session(session_id):
-    with connect(write=True) as db:
+@contextmanager
+def session_db(budget):
+    deadline = budget.started + SERVER_SECONDS
+    remaining_ms = int((deadline - time.monotonic()) * 1000)
+    if remaining_ms <= 0:
+        raise TimeoutError
+    with connect() as db:
+        db.execute(f"PRAGMA busy_timeout = {min(200, remaining_ms)}")
+        db.execute("ROLLBACK")
+        db.execute("BEGIN IMMEDIATE")
+        db.set_progress_handler(lambda: time.monotonic() >= deadline, 100)
+        yield db
+        if time.monotonic() >= deadline:
+            raise TimeoutError
+
+
+def load_session(session_id, budget):
+    with session_db(budget) as db:
         db.execute(SESSION_SCHEMA)
         session = db.execute(
             "SELECT state, revision FROM sessions WHERE session_id = ? AND expires_at > ?",
@@ -82,7 +105,7 @@ def apply_write(db, turn, continuation):
     turn.say(reply, action, expect_reply=more)
 
 
-def save_household(turn, session_id, transcript, revision):
+def save_household(turn, session_id, transcript, revision, budget):
     fields = turn.write[1].copy()
     age_days = fields.pop("child_age_days", None)
     if age_days is not None:
@@ -93,27 +116,57 @@ def save_household(turn, session_id, transcript, revision):
              {"type": "household_added", "household": household})
     turn.state["last_reply"] = turn.reply
     turn.state["turns"][-1] = {"user": transcript, "reply": turn.reply}
-    with connect(write=True) as db:
+    with session_db(budget) as db:
         db.execute("UPDATE sessions SET state = ? WHERE session_id = ? AND revision = ?",
                    (json.dumps(turn.state, ensure_ascii=False), session_id, revision))
 
 
 @router.post("/converse")
-def converse(payload: ConverseInput):
+async def converse(payload: ConverseInput):
+    budget = TurnBudget()
+    brain = "rules"
+    try:
+        async with asyncio.timeout(SERVER_SECONDS):
+            result = await run_conversation(payload, budget)
+        brain = result["brain"]
+        return result
+    except TimeoutError as exc:
+        budget.fallback_reason = "server_deadline"
+        raise HTTPException(503, "conversation deadline exceeded") from exc
+    except sqlite3.OperationalError as exc:
+        if exc.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT:
+            budget.fallback_reason = "server_deadline"
+            raise HTTPException(503, "conversation deadline exceeded") from exc
+        if exc.sqlite_errorcode not in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
+            raise
+        budget.fallback_reason = "database_busy"
+        raise HTTPException(503, "conversation is busy") from exc
+    finally:
+        logger.info("converse brain=%s rounds=%d total_ms=%d fallback_reason=%s",
+                    brain, budget.rounds, (time.monotonic() - budget.started) * 1000, budget.fallback_reason)
+
+
+async def run_conversation(payload, budget):
     transcript = payload.transcript.strip()
     if not transcript:
         raise HTTPException(422, "transcript is empty")
-    session, state, draft, households = load_session(payload.session_id)
+    session, state, draft, households = await asyncio.to_thread(load_session, payload.session_id, budget)
     session_id = payload.session_id if session else uuid4().hex
-    turn = converse_turn(transcript, payload.screen, state, draft, households)
+    turn = await converse_turn(transcript, payload.screen, state, draft, households, budget)
     household_add = bool(turn.write and turn.write[0] == "add")
     continuation = None
     if (turn.write and turn.write[0] == "confirm" and turn.state.get("resume_after_confirmation")
             and turn.state.get("remaining_visits")):
         # Prepare the response before locking SQLite, then publish it only if the old visit saves.
         next_state = {key: value for key, value in turn.state.items() if key not in DRAFT_STATE_KEYS}
-        continuation = converse_turn("agla ghar", "home", next_state, None, households)
-    with connect(write=True) as db:
+        continuation = await converse_turn("agla ghar", "home", next_state, None, households, budget, allow_model=False)
+    await asyncio.to_thread(store_turn, turn, continuation, household_add, session, session_id, transcript, budget)
+    return {"session_id": session_id, "reply": turn.reply, "actions": turn.actions,
+            "expect_reply": turn.expect_reply, "brain": turn.brain}
+
+
+def store_turn(turn, continuation, household_add, session, session_id, transcript, budget):
+    with session_db(budget) as db:
         now = time.time()
         db.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
         if session:
@@ -137,6 +190,4 @@ def converse(payload: ConverseInput):
         )
     if household_add:
         # Consume the confirmation before calling the register's own transaction.
-        save_household(turn, session_id, transcript, (session["revision"] + 1) if session else 1)
-    return {"session_id": session_id, "reply": turn.reply, "actions": turn.actions,
-            "expect_reply": turn.expect_reply, "brain": turn.brain}
+        save_household(turn, session_id, transcript, (session["revision"] + 1) if session else 1, budget)

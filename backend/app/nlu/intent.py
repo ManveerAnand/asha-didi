@@ -3,15 +3,22 @@ from .numbers import DAY_UNITS, MONTH_UNITS
 from .symptoms import symptoms_in
 
 
-_ASSENT = lex.normalized_set("haan han ha yes ji sahi theek bilkul ok okay हाँ हां हँ हा जी सही ठीक बिल्कुल बिलकुल ओके")
+_ASSENT = lex.normalized_set(
+    "haan han ha yes ji sahi theek thik bilkul ok okay done save sev confirm "
+    "हाँ हां हँ हा जी सही ठीक बिल्कुल बिलकुल ओके डन सेव कन्फर्म"
+)
 _DENIAL = lex.normalized_set(" ".join(lex.NEGATIONS) + " galat wrong mat गलत मत")
 _COURTESY = lex.normalized_set("ji didi जी दीदी")
 _ACK_SUPPORT = lex.normalized_set(
     "hai hain ba bate hau ho gaya gayi gail sab baat bilkul ekdam exactly yahi ye yeh vo woh likha likhi likhe "
     "है हैं बा बाटे हउ हो गया गई गइल सब बात बिल्कुल बिलकुल एकदम यही ये यह वो लिखा लिखी लिखे"
 )
-_SAVE = lex.normalized_set("save sev darj darz record सेव सेब दर्ज")
+_SAVE = lex.normalized_set("save sev darj darz record mark confirm jod सेव सेब दर्ज मार्क कन्फर्म जोड़")
 _IMPERATIVE = lex.normalized_set("kar karo kariye kijiye do dijiye please कर करो करें करिए कीजिए दो दीजिए")
+_SAVE_PHRASES = "mark it as done|mark as done|kar do|कर दो|jod do|जोड़ दो|likh lo|लिख लो"
+_SAVE_SUPPORT = lex.normalized_set("mark it as done likh lo लिख लो")
+_STOP = lex.normalized_set("ruko rukko wait रुको रुकिए")
+_CANCEL = "cancel|cancel draft|cancel karo|draft hata do|visit hata do|mat jodo|कैंसल|रद्द करो|मसौदा हटा दो"
 _FIELD_WORDS = lex.normalized_set(
     "mahina mahine month months age umar naam nam name symptom seva service number "
     "महीना महीने माह उम्र नाम लक्षण सेवा संख्या"
@@ -39,16 +46,18 @@ def classify(transcript: str) -> str:
     words = lex.tokenize(transcript)
     core = tuple(lex.normalize_token(word) for word in words if word != "|")
     tokens = set(core)
+    if lex.contains(words, _CANCEL):
+        return "cancel"
     short_bonus = 1 if len(core) <= 4 else 0
     assent = sum(2 if word not in _COURTESY else 1 for word in core if word in _ASSENT)
     assent += 2 if lex.contains(words, "ho gaya|ho gayi|ho gail|हो गया|हो गई|हो गइल") else 0
-    save_request = bool(tokens & _SAVE and tokens & _IMPERATIVE)
-    denial = sum(2 for word in core if word in _DENIAL)
+    save_request = bool(tokens & _SAVE and tokens & _IMPERATIVE) or lex.contains(words, _SAVE_PHRASES)
+    denial = sum(2 for word in core if word in _DENIAL or word in _STOP)
     scaffolding = _ASSENT | _ACK_SUPPORT | _COURTESY
     if save_request:
         assent += 2
-        scaffolding |= _SAVE | _IMPERATIVE
-    if denial >= 2 and tokens <= scaffolding | _DENIAL | _FIELD_WORDS:
+        scaffolding |= _SAVE | _IMPERATIVE | _SAVE_SUPPORT
+    if denial >= 2 and tokens <= scaffolding | _DENIAL | _FIELD_WORDS | _STOP | _IMPERATIVE:
         return "no"
     if assent + short_bonus >= 2 and assent and tokens <= scaffolding:
         if tokens - _COURTESY or len(core) == 1:

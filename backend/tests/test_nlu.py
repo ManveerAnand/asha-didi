@@ -467,6 +467,20 @@ def test_compositional_intent_scoring(transcript, expected):
     assert classify(transcript) == expected
 
 
+@pytest.mark.parametrize(("transcript", "expected"), [
+    ("mark kar do", "yes"), ("mark it as done", "yes"), ("done", "yes"), ("डन", "yes"),
+    ("ho gaya", "yes"), ("kar do", "yes"), ("कर दो", "yes"), ("jod do", "yes"), ("जोड़ दो", "yes"),
+    ("save", "yes"), ("सेव", "yes"), ("ok", "yes"), ("okay", "yes"), ("ओके", "yes"),
+    ("theek hai", "yes"), ("haan mark kar do", "yes"), ("हाँ मार्क कर दो", "yes"),
+    ("yes", "yes"), ("yes mark it as done", "yes"), ("ok mark it as done", "yes"), ("confirm", "yes"),
+    ("mat karo", "no"), ("मत करो", "no"), ("rukko", "no"), ("ruko", "no"), ("cancel", "cancel"),
+    ("ok mark it as done but BP check kiya", "log_visit"),
+    ("हाँ मार्क कर दो लेकिन नौ महीने", "log_visit"),
+])
+def test_voice_save_and_stop_vocabulary(transcript, expected):
+    assert classify(transcript) == expected
+
+
 @pytest.mark.parametrize(
     "answer, expected",
     [

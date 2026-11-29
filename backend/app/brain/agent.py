@@ -1,5 +1,5 @@
+import asyncio
 import json
-import logging
 import re
 from copy import deepcopy
 from datetime import date
@@ -7,16 +7,17 @@ from datetime import date
 import httpx
 
 from app.nlu.extract import _household_age
+from app.nlu.intent import classify
+from app.nlu.lexicon import contains, tokenize
 
 from . import llm
-from .rules_brain import ADD, ASK, command, pending_turn, rules_turn
+from .rules_brain import ADD, ASK, pending_turn, rules_turn
 from .tools import DRAFT_STATE_KEYS, IDENTITY, TOOLS, Turn, find_matches, household_question, identity_query, pair
 
 
-logger = logging.getLogger(__name__)
-
-
+GENERIC = pair("Didi, thoda aur bataiye?", "दीदी, थोड़ा और बताइए?")
 CLARIFICATIONS = (
+    GENERIC,
     ASK,
     pair("Didi, kis ghar ki baat kar rahi hain?", "दीदी, किस घर की बात कर रही हैं?"),
     pair("Didi, naye ghar ka naam aur pehchaan bataiye.", "दीदी, नए घर का नाम और पहचान बताइए।"),
@@ -28,6 +29,8 @@ For the final answer return only JSON {"text":"Roman Hinglish","speech":"Devanag
 Spell out numbers in speech and use words with digits in text. Ask a single clear question when unsure.
 
 For a narrated visit call upsert_draft with only stated facts. Separate actually given services from plans.
+A statement with a household name and visit facts and no question marker (kya, kaun, kitna, or ?) is a visit narration.
+Call upsert_draft for that statement. Use get_household for direct questions about the register.
 Exclude denied symptoms. A reported high or raised BP is symptom high_bp (plus service bp_check if it was measured). For a correction, only send changed fields. Symptoms and services arrays replace
 the respective old array, so preserve unaffected codes. If several visits are narrated, handle the first
 and pass the remaining visits as separate incomplete or complete narrations in remaining_visits.
@@ -55,20 +58,14 @@ If you have no tool result, your final answer must be exactly one of these safe 
 def model_reply(raw):
     try:
         candidate = json.loads(raw)
-    except json.JSONDecodeError:
-        text = raw.strip()
-        if not text or text.startswith(("{", "[", "\x60")):
-            raise
-        devanagari = re.search(r"[\u0904-\u0939]", text) and all(
-            not char.isalnum() or "\u0900" <= char <= "\u097f" for char in text
-        )
-        return pair(text, text if devanagari else ASK["speech"])
-    if candidate not in CLARIFICATIONS:
-        raise ValueError("unsupported clarification")
-    return candidate
+    except (json.JSONDecodeError, TypeError):
+        candidate = raw
+    if isinstance(candidate, str):
+        return next((reply for reply in CLARIFICATIONS if candidate.strip() in reply.values()), GENERIC)
+    return candidate if candidate in CLARIFICATIONS else GENERIC
 
 
-def run_model(turn, name, key):
+async def run_model(turn, name, key, budget, *, max_rounds):
     roster = []
     for h in turn.households:
         row = {field: h.get(field) for field in ("id", "name", "name_hi", *IDENTITY, "category", "pregnancy_month")}
@@ -79,14 +76,12 @@ def run_model(turn, name, key):
         "draft": turn.draft, "pending_disambiguation": turn.state.get("pending"),
         "recent_turns": [] if turn.fresh_narration else turn.state.get("turns", []), "households": roster,
     }
-    with httpx.Client() as client:
+    async with httpx.AsyncClient() as client:
         chat = llm.Chat(client, name, key, SYSTEM, context, TOOLS)
-        for round_number in range(6):
-            completion = chat.complete()
+        for _ in range(max_rounds):
+            completion = await chat.complete(budget)
             if completion.calls:
-                if round_number == 5:
-                    break
-                chat.respond(completion, turn.dispatch)
+                await asyncio.to_thread(chat.respond, completion, turn.dispatch)
                 # Read-backs, schedules and totals are written by our code, so another model round only adds latency.
                 if turn.write or turn.reply:
                     return True
@@ -96,7 +91,7 @@ def run_model(turn, name, key):
             if turn.lookup_candidates:
                 turn.clarify(turn.lookup_candidates, household_question(turn.transcript) or "household")
                 return True
-            if turn.cancel_authorized or command(turn.transcript) in {"hisaab", "today_list", "log_visit"}:
+            if turn.cancel_authorized or classify(turn.transcript) in {"hisaab", "today_list", "log_visit"}:
                 return False
             if turn.draft:
                 return False
@@ -106,9 +101,37 @@ def run_model(turn, name, key):
     return bool(turn.reply)
 
 
-def converse_turn(transcript, screen, state, draft, households):
-    configured = llm.provider()
-    intent = command(transcript)
+async def provider_turn(make_turn, providers, budget, visit_statement):
+    for index, (name, key) in enumerate(providers):
+        if budget.remaining() <= 0:
+            if budget.fallback_reason == "none":
+                budget.fallback_reason = "model_budget"
+            return None
+        turn = make_turn(name)
+        try:
+            async with asyncio.timeout(budget.remaining()):
+                handled = await run_model(turn, name, key, budget, max_rounds=1 if index else 6)
+        except (TimeoutError, httpx.TimeoutException):
+            budget.fallback_reason = f"{name}_timeout"
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            budget.fallback_reason = f"{name}_http_{status}"
+            if status != 429:
+                return None
+        except (httpx.HTTPError, AttributeError, ValueError, KeyError, TypeError, IndexError) as exc:
+            budget.fallback_reason = f"{name}_{type(exc).__name__}"
+            return None
+        else:
+            if handled and (not visit_statement or turn.draft_dirty or turn.write or turn.state.get("switch_visit")):
+                return turn
+            budget.fallback_reason = f"{name}_no_visit_action" if visit_statement else f"{name}_no_action"
+            return None
+    return None
+
+
+async def converse_turn(transcript, screen, state, draft, households, budget, *, allow_model=True):
+    intent = classify(transcript)
+    clear_response = intent in {"yes", "no", "cancel"}
     waiting = state.get("switch_visit") if draft else None
     discarded = waiting and intent == "no"
     fresh_narration = bool(discarded)
@@ -116,7 +139,7 @@ def converse_turn(transcript, screen, state, draft, households):
     if discarded:
         state = {key: value for key, value in state.items() if key not in DRAFT_STATE_KEYS}
         transcript, screen, draft = waiting, "home", None
-        intent = command(transcript)
+        intent = classify(transcript)
         waiting = None
     elif queued and not draft and not state.get("new_household"):
         if intent == "no":
@@ -125,7 +148,7 @@ def converse_turn(transcript, screen, state, draft, households):
         elif intent == "yes" or transcript.casefold().rstrip(".!?।") in {"agla ghar", "अगला घर", "next"}:
             transcript, *remaining = queued
             state = {**state, "remaining_visits": remaining}
-            intent = command(transcript)
+            intent = classify(transcript)
             fresh_narration = True
 
     def make_turn(brain):
@@ -164,17 +187,18 @@ def converse_turn(transcript, screen, state, draft, households):
             turn.say(pair("Didi, sahi naam bataiye.", "दीदी, सही नाम बताइए।"), expect_reply=True)
             return turn
 
-    if configured:
-        turn = make_turn(configured[0])
-        if intent != "cancel" and pending_turn(turn, intent):
-            turn.brain = "rules"
-            return turn
-        try:
-            if run_model(turn, *configured) and (not fresh_narration or turn.draft or intent != "log_visit"):
-                return turn
-        except (httpx.HTTPError, AttributeError, ValueError, KeyError, TypeError, IndexError) as exc:
-            message = str(exc).replace(configured[1], "[redacted]")
-            logger.warning("%s fallback after %s: %s", configured[0], type(exc).__name__, message)
     turn = make_turn("rules")
-    rules_turn(turn)
+    if await asyncio.to_thread(pending_turn, turn, intent):
+        return turn
+    fast_intent = clear_response or intent in {"hisaab", "today_list"}
+    configured = tuple(llm.providers()) if allow_model and not discarded and not fast_intent else ()
+    if configured:
+        visit_statement = intent == "log_visit" and not (
+            "?" in transcript or household_question(transcript) or re.match(ADD, transcript, re.I)
+            or contains(tokenize(transcript), "kya|kaun|kaunsa|kitna|kitne|kitni|what|which|how|क्या|कौन|कौनसा|कितना|कितने|कितनी")
+        )
+        modeled = await provider_turn(make_turn, configured, budget, visit_statement)
+        if modeled:
+            return modeled
+    await asyncio.to_thread(rules_turn, turn)
     return turn

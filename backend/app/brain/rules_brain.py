@@ -18,7 +18,6 @@ from .tools import (
 ASK = pair("Didi, visit ya ghar ke baare mein thoda aur bataiye.", "दीदी, मुलाकात या घर के बारे में थोड़ा और बताइए।")
 ASK_SAVE = pair("Didi, save kar doon? Haan boliye, ya batayein kya badalna hai.",
                 "दीदी, दर्ज कर दूँ? हाँ बोलिए, या बताइए क्या बदलना है।")
-CANCEL = "cancel|cancel draft|draft hata do|visit hata do|mat jodo|save mat karo|कैंसल|रद्द करो|मसौदा हटा दो|दर्ज मत करो"
 ADD = (
     r"^\s*(?:didi[ ,]+|दीदी[ ,]+)?"
     r"(?:naya ghar jodo|naya ghar add karo|ghar jodo|add household|नया घर जोड़(?:ो| दीजिए)|घर जोड़ो)\s*[:,-]?\s*(.*)"
@@ -36,20 +35,6 @@ AGE_PHRASE = re.compile(
 )
 TOLA = re.compile(r"(?P<place>[^\s,;।.]+)\s+(?:tola|टोला)(?=$|[\s,;।.])", re.I)
 LANDMARK = re.compile(r"(?P<place>[^,;।.]+?)\s+(?:ke\s+paas|के\s+पास)(?=$|[\s,;।.])", re.I)
-
-
-def command(transcript):
-    tokens = tuple(token for token in lex.tokenize(transcript) if token not in ("|", "didi", "दीदी", "ji", "जी"))
-    if lex.contains(tokens, CANCEL):
-        return "cancel"
-    if " ".join(tokens) in {
-        "sab sahi hai", "sab theek hai", "sab thik hai", "save kar do", "save kar dijiye", "kar do save",
-        "darj kar do", "likh lo", "jod do", "haan save kar do", "haan jod do", "haan darj karo",
-        "सब सही है", "सब ठीक है", "सेव कर दो", "सेव कर दीजिए", "दर्ज कर दो", "दर्ज कर दीजिए",
-        "लिख लो", "जोड़ दो", "हाँ सेव कर दो", "हाँ जोड़ दो", "हाँ दर्ज करो",
-    }:
-        return "yes"
-    return classify(transcript)
 
 
 def rule_extract(transcript, households):
@@ -158,7 +143,7 @@ def pending_turn(turn, intent):
 
 
 def rules_turn(turn):
-    intent = command(turn.transcript)
+    intent = classify(turn.transcript)
     if pending_turn(turn, intent):
         return
     add = re.match(ADD, turn.transcript, re.I)

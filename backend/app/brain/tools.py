@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from app import routes
 from app.nlu import lexicon as lex
-from app.nlu.extract import VISIT_TYPES, _CATEGORY_VISIT, _beneficiary, _household_age, _name_token, apply_correction
+from app.nlu.extract import VISIT_TYPES, _CATEGORY_VISIT, _beneficiary, _household_age, _name_token, _quantity, apply_correction
 from app.nlu.numbers import MONTH_UNITS, number_words_hi, number_words_roman, parse_number
 
 
@@ -432,6 +432,10 @@ class Turn:
             if fields.get("beneficiary_name") and fields["beneficiary_name"] not in (household["name"], household["name_hi"]):
                 raise ValueError("beneficiary_name does not match the household")
             revised["beneficiary_name"] = household["name"]
+            if household["category"] == "pregnant" and revised["visit_type"] in (None, "ANC"):
+                spoken_month, _ = _quantity(lex.tokenize(narration), MONTH_UNITS, 1, 9)
+                if spoken_month is not None:
+                    revised.update(visit_type="ANC", pregnancy_month=spoken_month)
             fill_register_ages(revised, household)
         for key in ("symptoms", "services_given"):
             revised[key] = list(dict.fromkeys(revised[key]))
