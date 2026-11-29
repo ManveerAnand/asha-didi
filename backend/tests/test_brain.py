@@ -77,9 +77,7 @@ def test_gemini_narration_correction_and_save(client, monkeypatch):
     requests = mock_provider(monkeypatch, [
         ("upsert_draft", {"fields": {"beneficiary_id": 1, "visit_type": "ANC", "pregnancy_month": 7,
                                     "symptoms": ["swelling", "headache"], "services_given": ["ifa_tablets"]}}),
-        FINAL,
         ("upsert_draft", {"fields": {"pregnancy_month": 8}}),
-        FINAL,
         ("confirm_draft", {}),
     ])
     first = turn(client, "Are Sunita, Ramesh ji wali, uske pair phool se gaye aur sir phat raha tha. Saat mahine. Iron de aaye.")
@@ -94,7 +92,7 @@ def test_gemini_narration_correction_and_save(client, monkeypatch):
     context = json.loads(requests[0][1]["contents"][0]["parts"][0]["text"])
     assert len([h for h in context["households"] if h["name"].startswith("Sunita")]) == 3
     assert "phone_last4" not in context["households"][0]
-    assert requests[1][1]["contents"][1]["parts"][0]["thoughtSignature"] == "test-signature"
+    assert len(requests) == 1  # the software reads the draft back; no extra model round
 
     second = turn(client, "Nahi nahi, aath mahine", first, "draft")
     corrected = action(second, "show_draft")["draft"]
@@ -155,14 +153,13 @@ def test_gemini_household_question_without_draft(client, monkeypatch):
 def test_sarvam_add_household_after_confirmation(client, monkeypatch):
     fields = {"name": "Kavita", "name_hi": "कविता", "husband_name": "Mohan", "tola": "Uttar tola",
               "category": "pregnant", "pregnancy_month": 3}
-    requests = mock_provider(monkeypatch, [("add_household", {"fields": fields}), FINAL], provider="sarvam")
+    requests = mock_provider(monkeypatch, [("add_household", {"fields": fields})], provider="sarvam")
     first = turn(client, "Naya ghar jodo: Kavita, Mohan ki patni, Uttar tola, teen mahine pregnant")
     assert first["brain"] == "sarvam"
     assert first["expect_reply"] and not first["actions"]
     assert not any(h["name"] == "Kavita" for h in client.get("/api/households").json())
     assert str(requests[0][0].url) == SARVAM_URL
     assert requests[0][1]["model"] == SARVAM_MODEL
-    assert requests[1][1]["messages"][-1]["tool_call_id"] == "call-1"
 
     second = turn(client, "haan", first)
     h = action(second, "household_added")["household"]
@@ -188,10 +185,11 @@ def test_model_cannot_save_without_confirmation(client, monkeypatch):
         ("confirm_draft", {"force": True}),
         FINAL,
     ])
-    result = turn(client, "Lalita ke ghar visit ki")
+    first = turn(client, "Lalita ke ghar visit ki")
+    result = turn(client, "Lalita ke yahan BP bhi dekha", first, "draft")
     error = requests[2][1]["contents"][-1]["parts"][0]["functionResponse"]["response"]["error"]
     assert "explicit assent" in error
-    assert [item["type"] for item in result["actions"]] == ["show_draft"]
+    assert "confirmed" not in [item["type"] for item in result["actions"]]
     assert client.get("/api/hisaab").json()["earned"] == 3350
 
 

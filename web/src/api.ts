@@ -2,7 +2,7 @@ export type VisitType = "ANC" | "HBNC" | "IMMUNISATION" | "FP_REFERRAL" | "OTHER
 export type Category = "pregnant" | "newborn" | "child" | "eligible_couple";
 export type Symptom =
   | "swelling" | "headache" | "blurred_vision" | "bleeding" | "fits" | "high_fever"
-  | "severe_abdominal_pain" | "reduced_fetal_movement" | "fever" | "not_feeding"
+  | "severe_abdominal_pain" | "reduced_fetal_movement" | "high_bp" | "fever" | "not_feeding"
   | "fast_breathing" | "cold_body" | "jaundice" | "lethargy" | "umbilical_infection";
 export type Service = "ifa_tablets" | "tt_injection" | "bp_check" | "weight_check"
   | "vaccine_given" | "fp_counselling" | "fp_service_done" | "referral_slip";

@@ -23,7 +23,7 @@ For the final answer return only JSON {"text":"Roman Hinglish","speech":"Devanag
 Spell out numbers in speech and use words with digits in text. Ask a single clear question when unsure.
 
 For a narrated visit call upsert_draft with only stated facts. Separate actually given services from plans.
-Exclude denied symptoms. For a correction, only send changed fields. Symptoms and services arrays replace
+Exclude denied symptoms. A reported high or raised BP is symptom high_bp (plus service bp_check if it was measured). For a correction, only send changed fields. Symptoms and services arrays replace
 the respective old array, so preserve unaffected codes. If several visits are narrated, handle the first
 and pass the remaining visits as separate incomplete or complete narrations in remaining_visits.
 Only confirm_draft after an explicit yes to the previously read draft. Never confirm in the same turn as
@@ -70,7 +70,8 @@ def run_model(turn, name, key):
                 if round_number == 5:
                     break
                 chat.respond(completion, turn.dispatch)
-                if turn.write:
+                # Read-backs, schedules and totals are written by our code, so another model round only adds latency.
+                if turn.write or turn.reply:
                     return True
                 continue
             if turn.reply:

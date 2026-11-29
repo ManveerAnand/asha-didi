@@ -34,7 +34,8 @@ async def speech_to_text(key: Annotated[str, Depends(_api_key)], audio: Annotate
         raise HTTPException(413, "audio too large")
     try:
         transcript = await sarvam.transcribe(
-            key, content, audio.filename or "recording.webm", audio.content_type or "application/octet-stream"
+            # Sarvam rejects codec parameters ("audio/webm;codecs=opus", Android Chrome's default) but accepts the bare type.
+            key, content, audio.filename or "recording.webm", (audio.content_type or "application/octet-stream").split(";")[0].strip()
         )
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
         raise HTTPException(502, "speech recognition unavailable") from exc

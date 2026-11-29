@@ -12,6 +12,7 @@ SYMPTOMS = {
     "high_fever": "tez bukhar|tej bukhar|tez bukhaar|bahut bukhar|bahut tez bukhar|zyada bukhar|high fever|bahut taap|तेज बुखार|तेज़ बुखार|बहुत बुखार|बहुत तेज बुखार|बहुत तेज़ बुखार|ज़्यादा बुखार|तेज ताप|तेज़ ताप",
     "severe_abdominal_pain": "pet mein bahut dard|pet me bahut dard|pet mein tez dard|pet me tez dard|pet mein tej dard|pet mein bahut tez dard|pet mein zyada dard|bahut tez pet dard|tez pet dard|severe abdominal pain|पेट में तेज दर्द|पेट में तेज़ दर्द|पेट में बहुत दर्द|पेट में बहुत तेज दर्द|पेट में बहुत तेज़ दर्द|पेट में ज़्यादा दर्द|बहुत तेज पेट दर्द|जोर का पेट दर्द|पेट में जोर का दरद",
     "reduced_fetal_movement": "bachcha kam hil|baccha kam hil|bacha kam hil|bachha kam hil|bachcha nahi hil|bachcha nahin hil|baccha nahi hil|bacha nahi hil|bachcha hil nahi|bachwa hil nahi|bachcha hila nahi|bachcha ka hilna kam|pet mein bachcha nahi hil|pet mein hil nahi|pet mein nahi hil|pet me hil nahi|halchal kam|halchal nahi|movement kam|baby not moving|baby kam hil|हलचल कम|हलचल नहीं|बच्चा कम हिल|बच्चा नहीं हिल|बच्चा हिल नहीं|बच्चा हिला नहीं|पेट में बच्चा नहीं हिल|पेट में बच्चा हिल नहीं|पेट में हिल नहीं|पेट में नहीं हिल|बच्चे की हरकत कम|हरकत नहीं",
+    "high_bp": "bp zyada|bp jyada|bp jada|bp badha|bp badh|bp high|high bp|bp bahut|bp upar|bp ucha|bp uncha|blood pressure zyada|blood pressure high|blood pressure badha|बीपी ज्यादा|बीपी ज़्यादा|बीपी जादा|बीपी बढ़|बीपी बढा|बीपी हाई|हाई बीपी|बीपी बहुत|बीपी ऊपर|बीपी ऊंचा|बीपी ऊँचा|ब्लड प्रेशर ज्यादा|ब्लड प्रेशर बढ़|ब्लड प्रेशर हाई|रक्तचाप अधिक|रक्तचाप ज्यादा",
     "fever": "bukhar|bukhaar|bukhara|taap|tap|fever|बुखार|बुख़ार|ताप|ज्वर|बोखार",
     "not_feeding": "doodh nahi pi|doodh nahi pee|doodh nahin pi|doodh nahin pee|dudh nahi pi|dudh nahi pee|doodh na pi|dudh na pi|doodh na piye|dudh na piye|doodh naikhe pi|dudh naikhe pi|dudh naikhe piyat|doodh nahi le|doodh nahi pita|doodh nahi peeta|doodh nahi piti|doodh pi nahi|doodh pee nahi|stanpan nahi|not feeding|दूध नहीं पी|दूध नही पी|दूध नहीं पीता|दूध नहीं पीती|दूध नहीं पिया|दूध नहीं ले|दूध पी नहीं|दूध ना पी|दूध नइखे पी|दूध ना पियत|दूध नहीं पियत|दूध नाहीं पी|स्तनपान नहीं|दूध नहीं पी रहा",
     "fast_breathing": "tez saans|tej sans|tezi se saans|saans tez|saans tej|saans phool|sans ful|jaldi jaldi saans|fast breathing|तेज सांस|तेज साँस|तेज़ सांस|तेज़ साँस|सांस तेज|साँस तेज|सांस फूल|साँस फूल|जल्दी जल्दी सांस|जल्दी जल्दी साँस|साँस फूले",
@@ -33,7 +34,7 @@ SERVICES = {
 }
 
 PREGNANCY_DANGER_CUES = frozenset({
-    "fits", "bleeding", "blurred_vision", "reduced_fetal_movement", "swelling", "severe_abdominal_pain",
+    "fits", "bleeding", "blurred_vision", "reduced_fetal_movement", "swelling", "severe_abdominal_pain", "high_bp",
 })
 PREGNANCY = "pregnant|pregnancy|garbhavati|garbhvati|garbhwati|garbh|garbh se|hamil|anc|antenatal|baccha pet mein|bachcha pet mein|bachcha pet me|pet mein bachcha|pet me bachcha|pet mein bachwa|गर्भवती|गर्भवति|गर्भावस्था|गर्भ|हमिल|प्रेग्नेंट|प्रेगनेंट|प्रेग्नेंसी|एएनसी|ए एन सी|पेट में बच्चा|बच्चा पेट में|पेट में बच्चवा|बच्चवा पेट में|गाभिन"
 NEWBORN = "bachcha|bachche|baccha|bacche|bacha|bache|bachha|bachhe|bachwa|baby|newborn|hbnc|navjaat|navjat|janam|बच्चा|बच्चे|बच्चवा|बेबी|नवजात|नवजात शिशु|जन्म|एचबीएनसी|एच बी एन सी|लइका"

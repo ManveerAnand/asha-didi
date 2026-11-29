@@ -79,6 +79,17 @@
     "speech": "गर्भावस्था में बच्चे की हलचल कम होना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
   },
   {
+    "id": "ANC-08",
+    "applies_to": "pregnancy",
+    "all_of": [
+      "high_bp"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Pregnancy mein BP zyada hona danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "गर्भावस्था में बीपी ज़्यादा होना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+  },
+  {
     "id": "HBNC-01",
     "applies_to": "newborn",
     "all_of": [

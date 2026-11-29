@@ -10,6 +10,7 @@ _SYMPTOM_LABELS = {
     "high_fever": ("tez bukhar", "तेज़ बुखार"),
     "severe_abdominal_pain": ("pet mein tez dard", "पेट में तेज़ दर्द"),
     "reduced_fetal_movement": ("pet mein bachche ki kam halchal", "पेट में बच्चे की कम हलचल"),
+    "high_bp": ("BP zyada", "बीपी ज़्यादा"),
     "fever": ("bukhar", "बुखार"),
     "not_feeding": ("doodh nahi pee raha", "दूध नहीं पी रहा"),
     "fast_breathing": ("tez saans", "तेज़ साँस"),

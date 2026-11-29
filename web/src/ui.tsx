@@ -58,6 +58,7 @@ export const symptomLabels: Record<Symptom, string> = {
   high_fever: "Tez bukhar",
   severe_abdominal_pain: "Pet mein tez dard",
   reduced_fetal_movement: "Bachche ki harkat kam",
+  high_bp: "BP zyada",
   fever: "Bukhar",
   not_feeding: "Doodh nahi pee raha",
   fast_breathing: "Tez saans",
@@ -68,7 +69,7 @@ export const symptomLabels: Record<Symptom, string> = {
 };
 
 export const symptomGroups: Partial<Record<VisitType, Symptom[]>> = {
-  ANC: ["swelling", "headache", "blurred_vision", "bleeding", "fits", "high_fever", "severe_abdominal_pain", "reduced_fetal_movement"],
+  ANC: ["swelling", "headache", "blurred_vision", "bleeding", "fits", "high_fever", "severe_abdominal_pain", "reduced_fetal_movement", "high_bp"],
   HBNC: ["fever", "not_feeding", "fast_breathing", "cold_body", "jaundice", "lethargy", "umbilical_infection"],
 };
 symptomGroups.IMMUNISATION = symptomGroups.HBNC;

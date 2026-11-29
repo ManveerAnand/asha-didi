@@ -50,7 +50,7 @@ DRAFT_JSON_KEYS = ("fields", "candidates", "missing", "low_confidence")
 VisitType = Literal["ANC", "HBNC", "IMMUNISATION", "FP_REFERRAL", "OTHER"]
 Symptoms = list[Literal[
     "swelling", "headache", "blurred_vision", "bleeding", "fits", "high_fever",
-    "severe_abdominal_pain", "reduced_fetal_movement", "fever", "not_feeding",
+    "severe_abdominal_pain", "reduced_fetal_movement", "high_bp", "fever", "not_feeding",
     "fast_breathing", "cold_body", "jaundice", "lethargy", "umbilical_infection",
 ]]
 Services = list[Literal[

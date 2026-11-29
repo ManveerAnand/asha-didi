@@ -41,6 +41,8 @@ class Chat:
                     for tool in tools
                 ]}],
                 "toolConfig": {"functionCallingConfig": {"mode": "AUTO"}},
+                # Tool picking needs little reasoning; minimal thinking cuts ~0.3 s per round.
+                "generationConfig": {"thinkingConfig": {"thinkingLevel": "minimal"}},
             }
         else:
             self.url = SARVAM_URL

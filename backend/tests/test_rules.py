@@ -34,7 +34,7 @@ def test_danger_requires_type_symptoms_and_age(kind, symptoms, age, expected):
 
 
 def test_rule_metadata_has_fourteen_distinct_rules():
-    assert len(RULES) == len({rule["id"] for rule in RULES}) == 14
+    assert len(RULES) == len({rule["id"] for rule in RULES}) == 15
     assert all("{name}" in rule["text"] and "{name}" in rule["speech"] for rule in RULES)
 
 
