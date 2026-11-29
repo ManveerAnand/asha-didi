@@ -10,6 +10,7 @@ import { HouseholdScreen } from "./household";
 import { offlineAlerts, readCache, visitQueue, writeCache } from "./offline";
 import { SAMPLE_UTTERANCES } from "./samples";
 import { Header, Hisaab, Home, VoiceDock } from "./screens";
+import { GuidedTour, hasSeenTour, rememberTour } from "./tour";
 import { Icon, Notice } from "./ui";
 import { OfflineChecklist, Sheet, TranscriptForm } from "./visit";
 import { cancelSpeech, listenOnce, speak, stopListening, voiceStatus, type VoiceMode } from "./voice";
@@ -102,6 +103,8 @@ function App() {
   const [prompt, setPrompt] = useState("");
   const [voiceMessage, setVoiceMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourPending, setTourPending] = useState(() => !hasSeenTour());
   const [failure, setFailure] = useState<{ text: string; retry: () => void } | null>(null);
   const listening = useRef<{ controller: AbortController; stopped: boolean }>();
   const voiceEpoch = useRef(0);
@@ -157,6 +160,36 @@ function App() {
     setScreen("home");
     window.scrollTo(0, 0);
   }
+
+  const tourAvailable = phase === "idle" && !busy && !sheet;
+
+  function openTour() {
+    if (!tourAvailable || listening.current || actionLocked.current) return;
+    stopVoice();
+    rememberTour();
+    setTourPending(false);
+    setTourOpen(true);
+  }
+
+  function closeTour(finished: boolean) {
+    cancelSpeech();
+    setTourOpen(false);
+    if (finished) requestAnimationFrame(() => {
+      const orb = document.querySelector<HTMLButtonElement>('[data-tour="orb"]');
+      orb?.scrollIntoView({ block: "nearest", behavior: "instant" });
+      orb?.focus({ preventScroll: true });
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        orb?.querySelector(".voice-orb")?.animate(
+          [{ transform: "scale(1)" }, { transform: "scale(1.15)" }, { transform: "scale(1)" }],
+          { duration: 640, easing: "ease-in-out" },
+        );
+      }
+    });
+  }
+
+  useEffect(() => {
+    if (tourPending && tourAvailable) openTour();
+  }, [tourPending, tourAvailable]);
 
   async function run(action: () => Promise<void>, text = retryMessage) {
     if (actionLocked.current) return;
@@ -257,6 +290,7 @@ function App() {
     const disconnect = () => { setOnline(false); stopVoice(); };
     const navigate = () => {
       stopVoice();
+      setTourOpen(false);
       setFailure(null);
       setSheet(null);
       setPanels(keepDraft);
@@ -301,6 +335,7 @@ function App() {
   }, [confirmedHousehold, page, today]);
 
   async function capture(auto: boolean) {
+    if (tourOpen) return;
     const epoch = stopVoice();
     const controller = new AbortController();
     const activeListen = { controller, stopped: false };
@@ -514,7 +549,7 @@ function App() {
     {queueCount > 0 && <p role="status">Phone mein save · bhejna baaki ({queueCount})</p>}
   </aside>;
   return <div className={`app${page === "anm" ? " app--anm" : " app--has-dock"}${page === "home" ? " app--today" : ""}`}>
-    <Header anm={page === "anm"} onHome={(event) => {
+    <Header anm={page === "anm"} onTour={openTour} tourAvailable={tourAvailable} onHome={(event) => {
       if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
         event.preventDefault();
         goHome();
@@ -570,6 +605,7 @@ function App() {
       {sheet === "offline" && <OfflineChecklist households={households} cachedAt={householdsCachedAt} rules={rules} onSave={saveOffline} busy={busy} onHouseholdChange={setChecklistName}
         onRetry={() => void cacheChecklist()} />}
     </Sheet>}
+    {tourOpen && <GuidedTour onStart={goHome} onClose={closeTour} todayReady={Boolean(today)} />}
   </div>;
 }
 

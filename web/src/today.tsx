@@ -33,7 +33,7 @@ function TriageCard({ item, date, entering, index, done }: {
   const urgent = urgency === "danger";
   return <li className={`card triage-card triage-card--${done ? "done" : urgency}${entering ? " triage-card--enter" : ""}`}
     style={entering ? { animationDelay: `${Math.min(index, 7) * 45}ms` } : undefined}>
-    <a className="triage-link" href={`#/ghar/${item.household_id}`}>
+    <a className="triage-link" data-tour="household" href={`#/ghar/${item.household_id}`}>
       <span className="tile-icon"><Icon name={done ? "check" : urgent ? "warning" : info.icon} size={26} /></span>
       <div className="triage-card-body">
         <h3>{item.name}</h3>
@@ -71,7 +71,7 @@ export function TodayTriage({ today, offline, failed, busy, highlighted, confirm
   const progress = today?.progress ?? { done: items.filter((item) => item.done_today).length, total: items.length };
   const justDone = done.some((item) => item.household_id === confirmedHousehold);
   return <section className={`today-list${highlighted ? " today-list--speaking" : ""}`} aria-labelledby="today-title">
-    <div className="section-heading">
+    <div className="section-heading" data-tour="today">
       <div>
         <h2 id="today-title">Aaj ki visits</h2>
         {items.some((item) => (item.rupees_at_stake ?? 0) > 0) && <SampleRate />}

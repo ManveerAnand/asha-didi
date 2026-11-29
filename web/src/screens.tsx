@@ -4,13 +4,18 @@ import { TodayTriage } from "./today";
 import { claimVisitType, Icon, money, Notice, SampleRate, shortDate, Status, visitTypeInfo } from "./ui";
 import { VoiceOrb, type VoicePhase } from "./voice-orb";
 
-export function Header({ anm, onHome }: { anm: boolean; onHome: MouseEventHandler<HTMLAnchorElement> }) {
+export function Header({ anm, onHome, onTour, tourAvailable }: {
+  anm: boolean; onHome: MouseEventHandler<HTMLAnchorElement>; onTour: () => void; tourAvailable: boolean;
+}) {
   return <header className="app-header">
     <a className="brand" href="#/" onClick={onHome}>
       <img src="/icons/favicon.svg" width="38" height="38" alt="" />
       <span>ASHA Didi</span>
     </a>
-    <a className="role-switch" href={anm ? "#/" : "#/anm"}>{anm ? "ASHA view" : "ANM view"}<Icon name="arrow" size={18} /></a>
+    <div className="header-actions">
+      <button className="tour-help" type="button" aria-label="ASHA Didi ka tour" disabled={!tourAvailable} onClick={onTour}>?</button>
+      <a className="role-switch" href={anm ? "#/" : "#/anm"} data-tour="anm">{anm ? "ASHA view" : "ANM view"}<Icon name="arrow" size={18} /></a>
+    </div>
   </header>;
 }
 
@@ -26,7 +31,7 @@ export function Home({ today, updatedAt, earned, highlighted, offline, failed, o
     <section className="greeting">
       <h1>{salutation}, Meena didi</h1>
       <p className="greeting-date">{today ? `${shortDate(today.date)} · ` : ""}Bakraur, Bihar</p>
-      <a className="earned-chip" href="#/hisaab" onClick={(event) => {
+      <a className="earned-chip" data-tour="earnings" href="#/hisaab" onClick={(event) => {
         if (offline || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         if (!busy) onHisaab();
@@ -88,12 +93,12 @@ export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, of
         <Icon name="keyboard" size={26} />
         <span>Likhein</span>
       </button>
-      <button className={`mic-button mic-button--${phase}`} onClick={onMic} disabled={processing}
+      <button className={`mic-button mic-button--${phase}`} data-tour="orb" onClick={onMic} disabled={processing}
         aria-pressed={listening} aria-label={label}>
         <VoiceOrb phase={phase} offline={offline} />
         <span>Boliye</span>
       </button>
-      <button className="icon-button voice-side" onClick={onSamples} disabled={processing || offline} aria-label="Sample sunein">
+      <button className="icon-button voice-side" data-tour="samples" onClick={onSamples} disabled={processing || offline} aria-label="Sample sunein">
         <Icon name="sample" size={25} />
         <span>Samples</span>
       </button>
