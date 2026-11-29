@@ -22,7 +22,13 @@ CREATE TABLE IF NOT EXISTS households (
     pregnancy_month INTEGER,
     child_dob TEXT,
     phone_last4 TEXT NOT NULL,
-    vaccine_due INTEGER NOT NULL DEFAULT 0
+    vaccine_due INTEGER NOT NULL DEFAULT 0,
+    husband_name TEXT,
+    father_name TEXT,
+    tola TEXT,
+    landmark TEXT,
+    age INTEGER,
+    vaccine_due_date TEXT
 );
 CREATE TABLE IF NOT EXISTS visits (
     id INTEGER PRIMARY KEY,
@@ -90,3 +96,9 @@ def connect(*, write=False):
 def create_tables():
     with connect(write=True) as db:
         db.executescript(SCHEMA)
+        db.execute("BEGIN IMMEDIATE")
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(households)")}
+        for name in ("husband_name", "father_name", "tola", "landmark", "age", "vaccine_due_date"):
+            if name not in columns:
+                column_type = "INTEGER" if name == "age" else "TEXT"
+                db.execute(f"ALTER TABLE households ADD COLUMN {name} {column_type}")

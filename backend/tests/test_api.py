@@ -7,7 +7,8 @@ from types import ModuleType
 import pytest
 from fastapi.testclient import TestClient
 
-from app import seed
+from app import routes, seed
+from app.db import connect
 from app.main import app
 
 
@@ -59,7 +60,8 @@ def stub_nlu(monkeypatch):
     def apply_correction(fields, utterance, households):
         if utterance == "aath mahine":
             return result({**fields, "pregnancy_month": 8})
-        household = next(h for h in households if h["name"] == utterance)
+        assert utterance == "Ramesh wali"
+        household = next(h for h in households if h["husband_name"] == "Ramesh")
         return result({**fields, "beneficiary_id": household["id"], "beneficiary_name": household["name"]})
 
     for module_name, functions in (
@@ -71,7 +73,7 @@ def stub_nlu(monkeypatch):
                 "speech": "सही है?",
             },
             "question_for": lambda missing, candidates: (
-                {"text": "Sunita Devi ya Sunita Kumari?", "speech": "सुनीता देवी या सुनीता कुमारी?"}
+                {"text": "Ramesh wali, Suresh wali ya Mahesh wali?", "speech": "रमेश वाली, सुरेश वाली या महेश वाली?"}
                 if missing and candidates else None
             ),
         }),
@@ -100,6 +102,18 @@ def test_seed_today_and_month_totals(client):
     households = client.get("/api/households").json()
     assert len(households) == 20
     assert "रमेश की पत्नी" in households[0]["aliases"]
+    assert all(
+        (h["husband_name"] or h["father_name"])
+        and h["tola"] and h["landmark"] and h["age"] is not None
+        for h in households
+    )
+    sunitas = {h["husband_name"]: h for h in households if h["name"].startswith("Sunita ")}
+    assert set(sunitas) == {"Ramesh", "Suresh", "Mahesh"}
+    assert sunitas["Ramesh"]["name"] == sunitas["Mahesh"]["name"] == "Sunita Devi"
+    assert "Purab tola · 7 mahine pregnant" in sunitas["Ramesh"]["summary_text"]
+    assert "Paschim tola · 4 mahine ka bachcha" in sunitas["Mahesh"]["summary_text"]
+    assert "Mandir ke paas" in sunitas["Suresh"]["summary_text"]
+    assert len([h for h in households if h["name"].startswith("Rekha ")]) == 2
 
     today = client.get("/api/today").json()
     expected = {
@@ -108,8 +122,22 @@ def test_seed_today_and_month_totals(client):
     }
     due = {item["name"]: item["kind"] for item in today["items"] if item["priority"] == "due"}
     assert expected.items() <= due.items()
+    assert next(item["household_id"] for item in today["items"] if item["name"] == "Sunita Devi") == sunitas["Ramesh"]["id"]
     assert "तीसरे दिन" in today["speech"]
     assert all(name in today["text"] for name in expected)
+    order = ["danger", "today", "overdue", "this_week"]
+    urgencies = [item["urgency"] for item in today["items"]]
+    assert set(urgencies) == set(order)
+    assert urgencies == sorted(urgencies, key=order.index)
+    assert today["progress"] == {
+        "done": sum(item["done_today"] for item in today["items"]),
+        "total": len(today["items"]),
+    }
+    assert all(item["why_speech"] in today["speech"] for item in today["items"][:3])
+    assert all(item["name_hi"] not in today["speech"] for item in today["items"][3:])
+    pooja = next(item for item in today["items"] if item["name"] == "Pooja Devi")
+    assert pooja["urgency"] == "this_week" and pooja["rupees_at_stake"] == 300
+    assert date.fromisoformat(pooja["due_by"]) == date.today() + timedelta(days=7)
 
     summary = client.get("/api/hisaab").json()
     assert summary["earned"] == 3350 == sum(
@@ -130,13 +158,21 @@ def test_seed_stays_in_current_month_on_first_three_days(monkeypatch, tmp_path, 
         def today(cls):
             return cls(2026, 11, day)
 
+    class EarlyDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 11, day, 9, tzinfo=tz)
+
     monkeypatch.setattr(seed, "date", EarlyDate)
+    monkeypatch.setattr(routes, "date", EarlyDate)
+    monkeypatch.setattr(routes, "datetime", EarlyDatetime)
     monkeypatch.setenv("DB_PATH", str(tmp_path / "asha.db"))
     with TestClient(app) as client:
         summary = client.get("/api/hisaab", params={"month": "2026-11"}).json()
         assert summary["earned"] == 3350
         lines = client.get("/api/anm/claims", params={"month": "2026-11"}).json()["lines"]
         assert all(line["visit"]["visit_date"][:7] == "2026-11" for line in lines)
+        assert {item["urgency"] for item in routes.today()["items"]} == {"danger", "today", "overdue", "this_week"}
 
 
 @pytest.mark.parametrize(
@@ -162,8 +198,10 @@ def test_confirmation_records_alerts_before_claim_speech(client, stub_nlu, name,
         assert summary["text"] == "Didi, is mahine aapke ₹3,450 bante hain. Do family planning referral pending hain."
         assert "तीन हज़ार चार सौ पचास रुपये" in summary["speech"]
 
-    first = client.get("/api/today").json()["items"][0]
-    assert (first["name"], first["priority"]) == (name, "red")
+    items = client.get("/api/today").json()["items"]
+    item = next(item for item in items if item["household_id"] == result["visit"]["household_id"])
+    assert (item["name"], item["priority"], item["urgency"]) == (name, "red", "danger")
+    assert item["done_today"]
     claim_id = result["claim_lines"][0]["id"]
     line = next(line for line in client.get("/api/anm/claims").json()["lines"] if line["id"] == claim_id)
     assert line["visit"] == result["visit"]
@@ -245,14 +283,109 @@ def test_candidate_correction_and_intent(client, stub_nlu):
     assert client.post("/api/intent", json={"transcript": "mera hisaab"}).json() == {"intent": "hisaab"}
     draft = make_draft(client, "Sunita")
     url = f"/api/visits/draft/{draft['draft_id']}"
-    assert len(draft["candidates"]) == 2
-    assert draft["question"]["text"] == "Sunita Devi ya Sunita Kumari?"
+    assert len(draft["candidates"]) == 3
+    assert draft["question"]["text"] == "Ramesh wali, Suresh wali ya Mahesh wali?"
     assert client.post(f"{url}/confirm").status_code == 409
-    resolved = client.post(f"{url}/correct", json={"utterance": "Sunita Devi"}).json()
+    resolved = client.post(f"{url}/correct", json={"utterance": "Ramesh wali"}).json()
     assert resolved["question"] is None and resolved["fields"]["beneficiary_name"] == "Sunita Devi"
     corrected = client.post(f"{url}/correct", json={"utterance": "aath mahine"}).json()
     assert corrected["fields"] == {**resolved["fields"], "pregnancy_month": 8}
     assert client.post(f"{url}/confirm").json()["visit"]["pregnancy_month"] == 8
+
+
+def test_household_register_details_and_direct_helpers(client):
+    response = client.post("/api/households", json={
+        "name": " Kavita Sharma ", "husband_name": "Mohan", "tola": "Uttar tola",
+        "category": "pregnant", "pregnancy_month": 3,
+    })
+    assert response.status_code == 201, response.text
+    household = response.json()
+    household_id = household["id"]
+    assert household["name"] == household["name_hi"] == "Kavita Sharma"
+    assert household["summary_text"] == "Mohan ji ki patni · Uttar tola · 3 mahine pregnant"
+    assert client.get(f"/api/households/{household_id}").json() == {
+        "household": household, "recent_visits": [], "open_claims": [],
+    }
+
+    draft = routes.create_draft({
+        "beneficiary_id": household_id, "visit_type": "ANC", "pregnancy_month": 3,
+    }, "Kavita ke ghar gayi")
+    updated = routes.update_draft(draft["draft_id"], {"services_given": ["bp_check"]})
+    assert updated["fields"]["services_given"] == ["bp_check"]
+    assert routes.get_draft(draft["draft_id"]) == updated
+    confirmed = routes.confirm(draft["draft_id"])
+    detail = routes.household_detail(household_id)
+    assert detail["recent_visits"] == [confirmed["visit"]]
+    assert detail["open_claims"] == confirmed["claim_lines"]
+    assert client.get(f"/api/households/{household_id}").json() == detail
+    assert client.get("/api/households/99999").status_code == 404
+
+    nayi = routes.add_household({"name": "Rina", "father_name": "Ajit", "category": "eligible_couple"})
+    assert nayi["summary_text"] == "Pita Ajit ji"
+
+
+@pytest.mark.parametrize("changes", [
+    {"name": "  "},
+    {"category": "unknown"},
+    {"husband_name": None},
+    {"age": -1},
+    {"pregnancy_month": None},
+    {"pregnancy_month": 10},
+    {"category": "child", "pregnancy_month": None},
+    {"category": "child", "pregnancy_month": None, "child_dob": "2999-01-01"},
+])
+def test_household_input_validation(client, changes):
+    valid = {"name": "Kavita Sharma", "husband_name": "Mohan", "category": "pregnant", "pregnancy_month": 3}
+    response = client.post("/api/households", json={**valid, **changes})
+    assert response.status_code == 422
+    assert "error" in response.json()
+
+
+def test_triage_uses_scheduled_dates_and_keeps_completed_vaccine_visible(client):
+    today = date.today()
+    with connect(write=True) as db:
+        db.execute("UPDATE households SET pregnancy_month = 9 WHERE id = 1")
+        db.execute("UPDATE households SET child_dob = ? WHERE id = 3", ((today - timedelta(days=3)).isoformat(),))
+        db.execute(
+            "INSERT INTO visits (household_id, visit_type, visit_date) VALUES (6, 'ANC', ?)",
+            ((today - timedelta(days=35)).isoformat(),),
+        )
+
+    before = client.get("/api/today").json()
+    assert next(item for item in before["items"] if item["household_id"] == 1)["urgency"] == "today"
+    overdue = [item for item in before["items"] if item["urgency"] == "overdue"]
+    assert [item["household_id"] for item in overdue][:2] == [6, 3]
+    assert overdue[0]["due_by"] == (today - timedelta(days=5)).isoformat()
+    assert "5 din" in overdue[0]["why_text"] and "पाँच दिन" in overdue[0]["why_speech"]
+    assert overdue[1]["due_by"] == (today - timedelta(days=1)).isoformat()
+
+    vaccine = client.post("/api/visits/sync", json={
+        "client_id": "anjali-teeka", "household_id": 5, "visit_type": "IMMUNISATION",
+        "symptoms": [], "services_given": ["vaccine_given"], "recorded_at": datetime.now().isoformat(),
+    })
+    assert vaccine.status_code == 200, vaccine.text
+    after = client.get("/api/today").json()
+    anjali = next(item for item in after["items"] if item["household_id"] == 5)
+    assert anjali["done_today"] and anjali["urgency"] == "today"
+    assert after["progress"] == {
+        "done": before["progress"]["done"] + 1, "total": before["progress"]["total"],
+    }
+
+
+def test_triage_recent_alert_expires_or_clears_after_a_later_visit(client):
+    red = next(item for item in routes.today()["items"] if item["urgency"] == "danger")
+    with connect(write=True) as db:
+        db.execute("UPDATE alerts SET created_at = ?", ((datetime.now() - timedelta(hours=49)).isoformat(),))
+    assert not any(item["urgency"] == "danger" for item in routes.today()["items"])
+
+    with connect(write=True) as db:
+        db.execute("UPDATE alerts SET created_at = ?", (datetime.now().isoformat(),))
+    assert any(item["urgency"] == "danger" for item in routes.today()["items"])
+    draft = routes.create_draft({
+        "beneficiary_id": red["household_id"], "visit_type": "OTHER",
+    }, "Ghar ja kar dobara dekha")
+    routes.confirm(draft["draft_id"])
+    assert not any(item["urgency"] == "danger" for item in routes.today()["items"])
 
 
 def test_review_query_and_print_form(client):

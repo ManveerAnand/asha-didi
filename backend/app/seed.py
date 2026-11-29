@@ -1,51 +1,84 @@
 import json
+from calendar import monthrange
 from datetime import date, timedelta
 
 from app.claims import create_claim
+from app.danger import evaluate
 from app.db import connect
 
 
 def seed_if_empty():
     today = date.today()
+    birth_year, month_index = divmod(today.year * 12 + today.month - 5, 12)
+    birth_month = month_index + 1
+    four_months_ago = date(birth_year, birth_month, min(today.day, monthrange(birth_year, birth_month)[1]))
     with connect(write=True) as db:
-        if db.execute("SELECT 1 FROM asha LIMIT 1").fetchone():
+        if db.execute("SELECT 1 FROM households LIMIT 1").fetchone():
             return
         db.execute(
-            "INSERT INTO asha VALUES (1, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO asha VALUES (1, ?, ?, ?, ?, ?, ?)",
             ("Meena Devi", "Bakraur", "Bodh Gaya", "Gaya", "Bihar", "Sushila Kumari"),
         )
         # Ages are elapsed days. The HBNC schedule counts the day of birth as day one.
         households = [
             ("Sunita Devi", "सुनीता देवी", ["Sunita", "सुनीता", "Ramesh ki patni", "रमेश की पत्नी"], "pregnant", 7, None, False),
-            ("Sunita Kumari", "सुनीता कुमारी", ["Sunita", "सुनीता", "Mohan ki patni", "मोहन की पत्नी"], "eligible_couple", None, None, False),
+            ("Sunita Kumari", "सुनीता कुमारी", ["Sunita", "सुनीता", "Suresh ki patni", "सुरेश की पत्नी"], "eligible_couple", None, None, False),
             ("Rekha Kumari", "रेखा कुमारी", ["Rekha", "रेखा", "Raju ki patni", "राजू की पत्नी"], "newborn", None, 2, False),
             ("Pooja Devi", "पूजा देवी", ["Pooja", "पूजा", "Ajay ki patni", "अजय की पत्नी"], "eligible_couple", None, None, False),
             ("Anjali", "अंजलि", ["Anjali", "अंजलि", "Suman ki beti", "सुमन की बेटी"], "child", None, 280, True),
             ("Lalita Devi", "ललिता देवी", ["Lalita", "ललिता", "Vijay ki patni", "विजय की पत्नी"], "pregnant", 4, None, False),
             ("Neelam Devi", "नीलम देवी", ["Neelam", "नीलम", "Deepak ki patni", "दीपक की पत्नी"], "pregnant", 5, None, False),
             ("Kavita Kumari", "कविता कुमारी", ["Kavita", "कविता", "Manoj ki patni", "मनोज की पत्नी"], "pregnant", 8, None, False),
-            ("Usha Devi", "उषा देवी", ["Usha", "उषा", "Mukesh ki patni", "मुकेश की पत्नी"], "pregnant", 6, None, False),
+            ("Rekha Devi", "रेखा देवी", ["Rekha", "रेखा", "Mukesh ki patni", "मुकेश की पत्नी"], "pregnant", 6, None, False),
             ("Mamta Devi", "ममता देवी", ["Mamta", "ममता", "Sanjay ki patni", "संजय की पत्नी"], "pregnant", 3, None, False),
             ("Rani Kumari", "रानी कुमारी", ["Rani", "रानी", "Anil ki patni", "अनिल की पत्नी"], "newborn", None, 18, False),
             ("Seema Devi", "सीमा देवी", ["Seema", "सीमा", "Vinod ki patni", "विनोद की पत्नी"], "newborn", None, 24, False),
             ("Geeta Devi", "गीता देवी", ["Geeta", "गीता", "Amit ki patni", "अमित की पत्नी"], "newborn", None, 32, False),
             ("Ritu Kumari", "ऋतु कुमारी", ["Ritu", "ऋतु", "Ravi ki patni", "रवि की पत्नी"], "newborn", None, 36, False),
             ("Rahul", "राहुल", ["Rahul", "राहुल", "Nisha ka beta", "निशा का बेटा"], "child", None, 330, False),
-            ("Khushi", "खुशी", ["Khushi", "खुशी", "Sita ki beti", "सीता की बेटी"], "child", None, 405, False),
-            ("Aman", "अमन", ["Aman", "अमन", "Kiran ka beta", "किरण का बेटा"], "child", None, 510, False),
+            ("Khushi", "खुशी", ["Khushi", "खुशी", "Sita ki beti", "सीता की बेटी"], "child", None, 405, True),
+            ("Sunita Devi", "सुनीता देवी", ["Sunita", "सुनीता", "Mahesh ki patni", "महेश की पत्नी"], "child", None, (today - four_months_ago).days, False),
             ("Sangeeta Devi", "संगीता देवी", ["Sangeeta", "संगीता", "Arun ki patni", "अरुण की पत्नी"], "eligible_couple", None, None, False),
             ("Manju Devi", "मंजू देवी", ["Manju", "मंजू", "Pawan ki patni", "पवन की पत्नी"], "eligible_couple", None, None, False),
             ("Renu Kumari", "रेणु कुमारी", ["Renu", "रेणु", "Alok ki patni", "आलोक की पत्नी"], "eligible_couple", None, None, False),
         ]
-        for household_id, household in enumerate(households, start=1):
-            name, name_hi, aliases, category, month, age, vaccine_due = household
-            dob = today - timedelta(days=age) if age is not None else None
+        register = [
+            ("Ramesh", None, "Purab tola", "Peepal ke paas", 25),
+            ("Suresh", None, "Mandir tola", "Mandir ke paas", 27),
+            ("Raju", None, "Uttar tola", "School ke paas", 23),
+            ("Ajay", None, "Dakshin tola", "Panchayat ghar ke paas", 26),
+            (None, "Bimal", "Mandir tola", "Kuen ke paas", 0),
+            ("Vijay", None, "Paschim tola", "Anganwadi ke paas", 24),
+            ("Deepak", None, "Purab tola", "Dukaan ke paas", 28),
+            ("Manoj", None, "Dakshin tola", "Pokhar ke paas", 22),
+            ("Mukesh", None, "Paschim tola", "School ke pichhe", 27),
+            ("Sanjay", None, "Uttar tola", "Chaupal ke paas", 26),
+            ("Anil", None, "Mandir tola", "Dak ghar ke paas", 29),
+            ("Vinod", None, "Paschim tola", "Aam ke ped ke paas", 24),
+            ("Amit", None, "Purab tola", "Paani tanki ke paas", 28),
+            ("Ravi", None, "Uttar tola", "Nahar ke paas", 22),
+            (None, "Prakash", "Dakshin tola", "Hanuman mandir ke paas", 0),
+            (None, "Santosh", "Purab tola", "Pul ke paas", 1),
+            ("Mahesh", None, "Paschim tola", "Hand pump ke paas", 24),
+            ("Arun", None, "Uttar tola", "Baragad ke paas", 32),
+            ("Pawan", None, "Dakshin tola", "Chakki ke paas", 30),
+            ("Alok", None, "Mandir tola", "Chowk ke paas", 23),
+        ]
+        for household_id, (household, card) in enumerate(zip(households, register, strict=True), start=1):
+            name, name_hi, aliases, category, month, child_age, vaccine_due = household
+            dob = today - timedelta(days=child_age) if child_age is not None else None
+            vaccine_date = {"Anjali": today, "Khushi": today - timedelta(days=1)}.get(name)
             db.execute(
-                "INSERT INTO households VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                """
+                INSERT INTO households (id, name, name_hi, aliases, category, pregnancy_month, child_dob,
+                                        phone_last4, vaccine_due, husband_name, father_name, tola, landmark, age,
+                                        vaccine_due_date)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
                 (
                     household_id, name, name_hi, json.dumps(aliases, ensure_ascii=False),
                     category, month, dob.isoformat() if dob else None,
-                    str(4100 + household_id), vaccine_due,
+                    str(4100 + household_id), vaccine_due, *card, vaccine_date.isoformat() if vaccine_date else None,
                 ),
             )
 
@@ -58,25 +91,42 @@ def seed_if_empty():
         ]
         for visit_type, household_ids, count, services in groups:
             for index in range(count):
-                recorded_date = max(today.replace(day=1), today - timedelta(days=index + 1))
+                danger_seed = visit_type == "ANC" and index == count - 1
+                days_ago = 1 if danger_seed else index + 1
+                recorded_date = max(today.replace(day=1), today - timedelta(days=days_ago))
                 household_id = household_ids[index % len(household_ids)]
                 _, _, _, _, month, age, _ = households[household_id - 1]
                 child_age = max(0, age - (today - recorded_date).days) if age is not None else None
+                symptoms = ["bleeding"] if danger_seed else []
+                recorded_at = f"{recorded_date.isoformat()}T00:00:00"
                 visit_id = db.execute(
                     """
                     INSERT INTO visits (household_id, visit_type, pregnancy_month, child_age_days,
-                                        services_given, referral_made, visit_date)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                                        services_given, referral_made, visit_date, symptoms)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         household_id, visit_type, month, child_age, json.dumps(services),
-                        "referral_slip" in services, recorded_date.isoformat(),
+                        "referral_slip" in services, recorded_date.isoformat(), json.dumps(symptoms),
                     ),
                 ).lastrowid
                 line_id = create_claim(
                     db, visit_id, household_id, visit_type, services,
-                    f"{recorded_date.isoformat()}T00:00:00",
+                    recorded_at,
                 )
+                if symptoms:
+                    name, name_hi = households[household_id - 1][:2]
+                    alerts = evaluate(
+                        {"visit_type": visit_type, "symptoms": symptoms},
+                        {"id": household_id, "name": name, "name_hi": name_hi},
+                    )
+                    db.executemany(
+                        """
+                        INSERT INTO alerts (visit_id, household_id, rule_id, text, speech, created_at)
+                        VALUES (:visit_id, :household_id, :rule_id, :text, :speech, :created_at)
+                        """,
+                        [{**alert, "visit_id": visit_id, "created_at": recorded_at} for alert in alerts],
+                    )
                 if index % 2 == 0:
                     db.execute(
                         "UPDATE claim_lines SET status = 'approved' WHERE id = ? AND status = 'awaiting_anm'",
