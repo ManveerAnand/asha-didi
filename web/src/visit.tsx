@@ -119,8 +119,9 @@ export function Result({ result, onDone }: { result: ConfirmResult; onDone: () =
     <article className="result-card card">
       <div className="tile-icon tile-icon--ok"><Icon name="check" size={30} /></div>
       <h3>{earned.length ? "Claim jud gaya" : pending.length ? "Follow-up baaki" : "Visit jud gayi"}</h3>
-      {total > 0 && <div><CountUp amount={total} /> <SampleRate /></div>}
-      {earned.length > 0 && <p>Is mahine ab tak <strong>{money(result.earned_total)}</strong> <SampleRate /></p>}
+      {total > 0 && <CountUp amount={total} />}
+      <SampleRate />
+      {earned.length > 0 && <p>Is mahine ab tak <strong>{money(result.earned_total)}</strong></p>}
       {pending.length > 0 && <p>Seva hone par yeh rakam judegi.</p>}
     </article>
     <button className="button button--ink" onClick={onDone}><Icon name="home" /> Aaj par lautein</button>

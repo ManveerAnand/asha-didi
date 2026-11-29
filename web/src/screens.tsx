@@ -113,9 +113,9 @@ export function Hisaab({ data, failed, onRetry, onSpeak }: {
     </div>
     {failed && <Notice onRetry={onRetry}>Naya hisaab abhi nahi aa raha.</Notice>}
     <section className="hisaab-hero">
-      <p>{month}</p>
+      <p>{month} · Kul kamai</p>
       <h2>{money(data.earned)}</h2>
-      <span>Kul kamai</span> <SampleRate />
+      <SampleRate />
     </section>
     <div className="money-split">
       <div className="card stat stat--ok"><span>Manzoor</span><strong>{money(data.approved)}</strong><SampleRate /></div>
@@ -136,12 +136,15 @@ export function Hisaab({ data, failed, onRetry, onSpeak }: {
       <button className="button button--outline" onClick={() => void copy()}><Icon name="copy" /> Copy karein</button>
       {copyStatus && <p role="status">{copyStatus}</p>}
     </section>
-    <section>
-      <h2 className="list-heading">Visit ka hisaab</h2>
-      <ul className="claim-list card">
+    <section className="card">
+      <header className="claim-list-heading">
+        <h2>Visit ka hisaab</h2>
+        <SampleRate />
+      </header>
+      <ul className="claim-list">
         {data.lines.map((line) => <li key={line.id}>
           <div><strong>{line.name}</strong><p>{visitTypeInfo[claimVisitType[line.code]].label}</p><Status status={line.status} /></div>
-          <div className="line-amount"><strong>{money(line.amount)}</strong><SampleRate /></div>
+          <strong className="line-amount">{money(line.amount)}</strong>
         </li>)}
         {!data.lines.length && <li>Is mahine ki koi visit abhi tak nahi judi.</li>}
       </ul>
@@ -187,6 +190,10 @@ export function Anm() {
   }
 
   const categories = [["Manzoor", "approved"], ["Jaanch baaki", "awaiting_anm"], ["Follow-up baaki", "pending_followup"]] as const;
+  const sortedLines = [...(lines ?? [])].sort((a, b) =>
+    Number(b.alerts.length > 0) - Number(a.alerts.length > 0)
+    || b.created_at.localeCompare(a.created_at)
+    || b.id - a.id);
   return <main className="stack anm">
     <div className="anm-heading">
       <div><p>Sushila Kumari · Bakraur</p><h1>Mahine ke claims</h1></div>
@@ -203,14 +210,14 @@ export function Anm() {
       </article>)}</div>
       <div className="card table-wrap" tabIndex={0} role="region" aria-label="Claims ki table">
         <table>
-          <thead><tr><th>Date</th><th>Beneficiary</th><th>Visit</th><th>Flag</th><th>Status</th><th>Amount <SampleRate /></th><th>Action</th></tr></thead>
+          <thead><tr><th>Date</th><th>Beneficiary</th><th>Flag</th><th>Visit</th><th>Status</th><th>Amount <SampleRate /></th><th>Action</th></tr></thead>
           <tbody>
             {!lines.length && <tr><td colSpan={7}>Is mahine koi claim nahi hai.</td></tr>}
-            {lines.map((line) => <tr key={line.id}>
+            {sortedLines.map((line) => <tr key={line.id}>
               <td>{shortDate(line.visit.visit_date)}</td>
               <th scope="row">{line.name}</th>
-              <td>{visitTypeInfo[line.visit.visit_type].label}</td>
               <td>{line.alerts.length ? <span className="status status--flag"><Icon name="warning" size={16} /> Danger</span> : "—"}</td>
+              <td>{visitTypeInfo[line.visit.visit_type].label}</td>
               <td><Status status={line.status} />{line.note && <p className="claim-note">{line.note}</p>}</td>
               <td className="amount-cell">{money(line.amount)}</td>
               <td>{line.status === "awaiting_anm" && (

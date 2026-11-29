@@ -314,7 +314,6 @@ textarea { resize: vertical; }
 .secondary > .back-link { margin-top: -9px; margin-bottom: -8px; }
 .hisaab-hero { padding: 17px 20px; border-radius: 24px; background: var(--ink); color: var(--sheet); }
 .hisaab-hero h2 { color: #ffda98; font-size: 3.55rem; letter-spacing: -.03em; }
-.hisaab-hero span { margin-right: 6px; }
 .money-split, .anm-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .stat { display: grid; gap: 2px; padding: 12px; }
 .stat > span { font-weight: 600; }
@@ -325,12 +324,11 @@ textarea { resize: vertical; }
 .follow-up ul { padding-left: 24px; }
 .summary { display: grid; gap: 9px; padding: 14px; }
 .summary textarea { background: var(--paper); line-height: 1.2; }
-.list-heading { margin-bottom: 8px; }
+.claim-list-heading { padding: 11px 13px; border-bottom: 1px solid var(--rule); }
 .claim-list li { display: flex; justify-content: space-between; gap: 10px; padding: 11px 13px; }
 .claim-list li + li { border-top: 1px solid var(--rule); }
 .claim-list p { margin: 3px 0 5px; }
-.line-amount { display: grid; align-content: start; justify-items: end; white-space: nowrap; }
-.line-amount strong { font: 800 1.3rem/1 var(--display); }
+.line-amount { font: 800 1.3rem/1 var(--display); white-space: nowrap; }
 .status { display: inline-flex; gap: 4px; align-items: center; border-radius: 999px; padding: 3px 8px; background: var(--paper); font: 700 .78rem/1.3 var(--body); white-space: nowrap; }
 .status--approved { background: var(--ok-soft); color: var(--ok); }
 .status--pending_followup { background: var(--gold-soft); }
