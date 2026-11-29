@@ -1,0 +1,158 @@
+[
+  {
+    "id": "ANC-01",
+    "applies_to": "pregnancy",
+    "all_of": [
+      "bleeding"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Pregnancy mein khoon aana danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "गर्भावस्था में खून आना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+  },
+  {
+    "id": "ANC-02",
+    "applies_to": "pregnancy",
+    "all_of": [
+      "swelling",
+      "headache"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Pregnancy mein sujan aur sir dard danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "गर्भावस्था में सूजन और सिर दर्द खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+  },
+  {
+    "id": "ANC-03",
+    "applies_to": "pregnancy",
+    "all_of": [
+      "swelling",
+      "blurred_vision"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Pregnancy mein sujan aur dhundhla dikhna danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "गर्भावस्था में सूजन और धुंधला दिखना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+  },
+  {
+    "id": "ANC-04",
+    "applies_to": "pregnancy",
+    "all_of": [
+      "fits"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Pregnancy mein daure padna danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "गर्भावस्था में दौरे पड़ना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+  },
+  {
+    "id": "ANC-05",
+    "applies_to": "pregnancy",
+    "all_of": [
+      "high_fever"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Pregnancy mein tez bukhar danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "गर्भावस्था में तेज़ बुखार खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+  },
+  {
+    "id": "ANC-06",
+    "applies_to": "pregnancy",
+    "all_of": [
+      "severe_abdominal_pain"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Pregnancy mein pet mein tez dard danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "गर्भावस्था में पेट में तेज़ दर्द खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+  },
+  {
+    "id": "ANC-07",
+    "applies_to": "pregnancy",
+    "all_of": [
+      "reduced_fetal_movement"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Pregnancy mein bachche ki halchal kam hona danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "गर्भावस्था में बच्चे की हलचल कम होना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+  },
+  {
+    "id": "HBNC-01",
+    "applies_to": "newborn",
+    "all_of": [
+      "fever"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Bachche ko bukhar danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "बच्चे को बुखार खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+  },
+  {
+    "id": "HBNC-02",
+    "applies_to": "newborn",
+    "all_of": [
+      "not_feeding"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Bachche ka doodh na peena danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "बच्चे का दूध न पीना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+  },
+  {
+    "id": "HBNC-03",
+    "applies_to": "newborn",
+    "all_of": [
+      "fast_breathing"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Bachche ka tez saans lena danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "बच्चे का तेज़ साँस लेना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+  },
+  {
+    "id": "HBNC-04",
+    "applies_to": "newborn",
+    "all_of": [
+      "cold_body"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Bachche ka badan thanda hona danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "बच्चे का बदन ठंडा होना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+  },
+  {
+    "id": "HBNC-05",
+    "applies_to": "newborn",
+    "all_of": [
+      "jaundice"
+    ],
+    "any_of": [],
+    "max_child_age_days": 1,
+    "text": "Janm ke pehle din bachche ka peela padna danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "जन्म के पहले दिन बच्चे का पीला पड़ना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+  },
+  {
+    "id": "HBNC-06",
+    "applies_to": "newborn",
+    "all_of": [
+      "lethargy"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Bachche ka bahut sust hona danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "बच्चे का बहुत सुस्त होना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+  },
+  {
+    "id": "HBNC-07",
+    "applies_to": "newborn",
+    "all_of": [
+      "umbilical_infection"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Bachche ki naabhi mein infection ke sanket danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "बच्चे की नाभि में इन्फेक्शन के संकेत खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+  }
+]

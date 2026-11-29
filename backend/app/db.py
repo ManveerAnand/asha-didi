@@ -1,0 +1,92 @@
+import os
+import sqlite3
+from contextlib import closing, contextmanager
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS asha (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    village TEXT NOT NULL,
+    block TEXT NOT NULL,
+    district TEXT NOT NULL,
+    state TEXT NOT NULL,
+    anm_name TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS households (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    name_hi TEXT NOT NULL,
+    aliases TEXT NOT NULL,
+    category TEXT NOT NULL,
+    pregnancy_month INTEGER,
+    child_dob TEXT,
+    phone_last4 TEXT NOT NULL,
+    vaccine_due INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS visits (
+    id INTEGER PRIMARY KEY,
+    household_id INTEGER NOT NULL REFERENCES households(id),
+    visit_type TEXT NOT NULL,
+    pregnancy_month INTEGER,
+    child_age_days INTEGER,
+    symptoms TEXT NOT NULL DEFAULT '[]',
+    services_given TEXT NOT NULL DEFAULT '[]',
+    referral_made INTEGER NOT NULL DEFAULT 0,
+    transcript TEXT NOT NULL DEFAULT '',
+    visit_date TEXT NOT NULL,
+    client_id TEXT UNIQUE,
+    sync_result TEXT
+);
+CREATE INDEX IF NOT EXISTS visits_by_household
+    ON visits (household_id, visit_type, visit_date);
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY,
+    visit_id INTEGER NOT NULL REFERENCES visits(id),
+    household_id INTEGER NOT NULL REFERENCES households(id),
+    rule_id TEXT NOT NULL,
+    text TEXT NOT NULL,
+    speech TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS alerts_by_visit ON alerts (visit_id);
+CREATE TABLE IF NOT EXISTS claim_lines (
+    id INTEGER PRIMARY KEY,
+    visit_id INTEGER NOT NULL REFERENCES visits(id),
+    household_id INTEGER NOT NULL REFERENCES households(id),
+    code TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    note TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS claims_by_month ON claim_lines (created_at);
+CREATE INDEX IF NOT EXISTS claims_by_household
+    ON claim_lines (household_id, code, status);
+CREATE TABLE IF NOT EXISTS drafts (
+    draft_id TEXT PRIMARY KEY,
+    fields TEXT NOT NULL,
+    candidates TEXT NOT NULL,
+    missing TEXT NOT NULL,
+    low_confidence TEXT NOT NULL,
+    source TEXT NOT NULL,
+    transcript TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+"""
+
+
+@contextmanager
+def connect(*, write=False):
+    path = os.getenv("DB_PATH") or "./asha.db"
+    with closing(sqlite3.connect(path, timeout=10)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys = ON")
+        with db:
+            db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+            yield db
+
+
+def create_tables():
+    with connect(write=True) as db:
+        db.executescript(SCHEMA)

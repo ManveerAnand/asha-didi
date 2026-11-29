@@ -1,0 +1,94 @@
+from .numbers import number_words_hi, number_words_roman
+
+
+_SYMPTOM_LABELS = {
+    "swelling": ("sujan", "सूजन"),
+    "headache": ("sir dard", "सिर दर्द"),
+    "blurred_vision": ("dhundhla dikhna", "धुंधला दिखना"),
+    "bleeding": ("khoon aana", "खून आना"),
+    "fits": ("jhatke", "झटके"),
+    "high_fever": ("tez bukhar", "तेज़ बुखार"),
+    "severe_abdominal_pain": ("pet mein tez dard", "पेट में तेज़ दर्द"),
+    "reduced_fetal_movement": ("pet mein bachche ki kam halchal", "पेट में बच्चे की कम हलचल"),
+    "fever": ("bukhar", "बुखार"),
+    "not_feeding": ("doodh nahi pee raha", "दूध नहीं पी रहा"),
+    "fast_breathing": ("tez saans", "तेज़ साँस"),
+    "cold_body": ("thanda badan", "ठंडा बदन"),
+    "jaundice": ("peelapan", "पीलापन"),
+    "lethargy": ("susti", "सुस्ती"),
+    "umbilical_infection": ("naabhi mein sankraman", "नाभि में संक्रमण"),
+}
+_SERVICE_LABELS = {
+    "ifa_tablets": ("iron ki goli di", "आयरन की गोली दी"),
+    "tt_injection": ("TT ka tika lagaya", "टीटी का टीका लगाया"),
+    "bp_check": ("BP check kiya", "बीपी जाँचा"),
+    "weight_check": ("vajan liya", "वज़न लिया"),
+    "vaccine_given": ("tika lagaya", "टीका लगाया"),
+    "fp_counselling": ("parivar niyojan samjhaya", "परिवार नियोजन समझाया"),
+    "fp_service_done": ("parivar niyojan ki seva ho gayi", "परिवार नियोजन की सेवा हो गई"),
+    "referral_slip": ("referral ki parchi di", "रेफ़रल की पर्ची दी"),
+}
+_VISIT_LABELS = {
+    "ANC": ("pregnancy ki jaanch", "गर्भावस्था की जाँच"),
+    "HBNC": ("navjaat ki ghar par jaanch", "नवजात की घर पर जाँच"),
+    "IMMUNISATION": ("tika lagane ki visit", "टीकाकरण की मुलाकात"),
+    "FP_REFERRAL": ("parivar niyojan ki visit", "परिवार नियोजन की मुलाकात"),
+    "OTHER": ("aam mulaqat", "सामान्य मुलाकात"),
+}
+_QUESTIONS = {
+    "beneficiary": ("Didi, aap kis se milin?", "दीदी, आप किससे मिलीं?"),
+    "visit_type": ("Didi, yeh kis tarah ki visit thi?", "दीदी, यह किस तरह की मुलाकात थी?"),
+    "pregnancy_month": ("Didi, pregnancy ka kaunsa mahina hai?", "दीदी, गर्भावस्था का कौन सा महीना है?"),
+    "child_age_days": ("Didi, bachcha kitne din ka hai?", "दीदी, बच्चा कितने दिन का है?"),
+}
+
+
+def _pair(text: str, speech: str) -> dict:
+    return {"text": text, "speech": speech}
+
+
+def _join(items: list[str], conjunction: str) -> str:
+    if len(items) < 2:
+        return "".join(items)
+    return f"{', '.join(items[:-1])} {conjunction} {items[-1]}"
+
+
+def readback(fields: dict, household: dict | None) -> dict:
+    parts = []
+    name = fields.get("beneficiary_name") or (household or {}).get("name")
+    if name:
+        parts.append((name, (household or {}).get("name_hi") or name))
+    visit_type = fields.get("visit_type")
+    month, days = fields.get("pregnancy_month"), fields.get("child_age_days")
+    if visit_type == "ANC" and month is not None:
+        parts.append((f"{number_words_roman(month)} ({month}) mahine pregnant",
+                      f"{number_words_hi(month)} महीने की गर्भवती"))
+    elif visit_type in {"HBNC", "IMMUNISATION"} and days is not None:
+        parts.append((f"{number_words_roman(days)} ({days}) din ka bachcha",
+                      f"{number_words_hi(days)} दिन का बच्चा"))
+        if visit_type == "IMMUNISATION" and "vaccine_given" not in fields.get("services_given", ()):
+            parts.append(_VISIT_LABELS[visit_type])
+    elif visit_type in _VISIT_LABELS:
+        parts.append(_VISIT_LABELS[visit_type])
+
+    for label_map, key in ((_SYMPTOM_LABELS, "symptoms"), (_SERVICE_LABELS, "services_given")):
+        labels = [label_map[code] for code in fields.get(key, ()) if code in label_map]
+        if labels:
+            parts.append((_join([label[0] for label in labels], "aur"),
+                          _join([label[1] for label in labels], "और")))
+    if fields.get("referral_made") and "referral_slip" not in fields.get("services_given", ()):
+        parts.append(("refer kiya", "रेफ़र किया"))
+    if not parts:
+        return _pair("Didi, visit ke baare mein bataiye.", "दीदी, मुलाकात के बारे में बताइए।")
+    text, speech = (", ".join(part[i] for part in parts) for i in (0, 1))
+    return _pair(f"{text}. Sahi hai?", f"{speech}। सही है?")
+
+
+def question_for(missing: list[str], candidates: list[dict]) -> dict | None:
+    if not missing:
+        return None
+    if missing[0] == "beneficiary" and len(candidates) > 1:
+        text = _join([candidate["name"] for candidate in candidates], "ya")
+        speech = _join([candidate.get("name_hi") or candidate["name"] for candidate in candidates], "या")
+        return _pair(f"{text}?", f"{speech}?")
+    return _pair(*_QUESTIONS[missing[0]]) if missing[0] in _QUESTIONS else None
