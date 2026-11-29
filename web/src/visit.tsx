@@ -75,7 +75,7 @@ export function Readback({ draft }: { draft: Draft }) {
     <div className="readback-top">
       <div className="tile-icon"><Icon name={visitType?.icon ?? "home"} size={29} /></div>
     </div>
-    <h3 key={fields.beneficiary_name} className="changed-field">{fields.beneficiary_name ?? "Kiski visit?"}</h3>
+    <h2 key={fields.beneficiary_name} className="changed-field">{fields.beneficiary_name ?? "Visit ki jankari"}</h2>
     {visitType && <p key={fields.visit_type} className="changed-field readback-type">{visitType.label}</p>}
     {age !== null && <p className="changed-field visit-age" key={`${unit}-${age}`}>
       <strong aria-hidden="true">{age}</strong><span>{agePhrase ?? `${age} ${unit}`}</span>

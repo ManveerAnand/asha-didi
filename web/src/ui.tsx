@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ClaimCode, ClaimStatus, Service, Symptom, VisitType } from "./api";
 
 const iconPaths = {
+  keyboard: "M3 6h18v12H3z M6.5 9.5h.01 M10 9.5h.01 M14 9.5h.01 M17.5 9.5h.01 M6.5 13h.01 M10 13h.01 M14 13h.01 M17.5 13h.01 M8 15.5h8",
+  sample: "M4 5h16v14H4z M10 8.5l5 3.5-5 3.5z",
+  retry: "M20 7v5h-5 M20 12a8 8 0 1 0-2.1 5.4",
   mic: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z M5 11v1a7 7 0 0 0 14 0v-1 M12 19v3 M9 22h6",
   stop: "M6 6h12v12H6z",
   back: "m12 5-7 7 7 7 M5 12h14",

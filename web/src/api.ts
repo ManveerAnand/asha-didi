@@ -149,12 +149,6 @@ export interface ConversationReply {
   brain: Brain;
 }
 
-export interface ConversationTurn {
-  id: number;
-  transcript: string;
-  reply: string;
-}
-
 export interface ClaimWithVisit extends Line {
   visit: Visit;
   alerts: Alert[];

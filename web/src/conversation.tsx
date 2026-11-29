@@ -1,26 +1,10 @@
-import { useLayoutEffect, useRef } from "react";
-import type { ConversationAction, ConversationTurn, HouseholdCard } from "./api";
+import type { ConversationAction, HouseholdCard } from "./api";
 import { claimVisitType, Icon, money, SampleRate, shortDate, Status, visitTypeInfo } from "./ui";
 import { Readback, Result } from "./visit";
 
 export type ConversationPanel = Extract<ConversationAction, {
   type: "show_draft" | "confirmed" | "disambiguate" | "show_household" | "household_added";
 }>;
-
-export function ConversationStrip({ turns }: { turns: ConversationTurn[] }) {
-  const strip = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const element = strip.current;
-    if (element) element.scrollTop = element.scrollHeight;
-  }, [turns]);
-  if (!turns.length) return null;
-  return <section className="conversation-strip" ref={strip} role="log" aria-label="Pichhli baatcheet" tabIndex={0}>
-    {turns.map((turn) => <div className="conversation-turn" key={turn.id}>
-      <p className="bubble bubble--you"><strong>Aap</strong>{turn.transcript}</p>
-      <p className="bubble bubble--didi"><strong>Didi</strong>{turn.reply}</p>
-    </div>)}
-  </section>;
-}
 
 function householdDetails(household: HouseholdCard) {
   return [
@@ -32,12 +16,11 @@ function householdDetails(household: HouseholdCard) {
     .map(([, label]) => label).join(" · ");
 }
 
-function CandidateCards({ panel, reply, busy, onTurn }: {
-  panel: Extract<ConversationPanel, { type: "disambiguate" }>; reply?: string; busy: boolean; onTurn: (text: string) => void;
+function CandidateCards({ panel, busy, onTurn }: {
+  panel: Extract<ConversationPanel, { type: "disambiguate" }>; busy: boolean; onTurn: (text: string) => void;
 }) {
   return <section className="stack">
-    <h2>Kis ghar ki baat hai?</h2>
-    {panel.question.text !== reply && <p className="question">{panel.question.text}</p>}
+    <h2>Ghar chunein</h2>
     {panel.candidates.map((candidate) => {
       const details = householdDetails(candidate);
       return <button key={candidate.id} className="sample-choice" disabled={busy} onClick={() =>
@@ -90,8 +73,8 @@ function HouseholdView({ panel }: { panel: Extract<ConversationPanel, { type: "s
   </section>;
 }
 
-export function ConversationCards({ panels, reply, expectReply, busy, onTurn, onType, onDone }: {
-  panels: ConversationPanel[]; reply?: string; expectReply: boolean; busy: boolean;
+export function ConversationCards({ panels, expectReply, busy, onTurn, onType, onDone }: {
+  panels: ConversationPanel[]; expectReply: boolean; busy: boolean;
   onTurn: (text: string) => void; onType: () => void; onDone: () => void;
 }) {
   const picking = panels.some((panel) => panel.type === "disambiguate");
@@ -102,10 +85,8 @@ export function ConversationCards({ panels, reply, expectReply, busy, onTurn, on
         case "show_draft":
           if (picking && !panel.draft.fields.visit_type && !panel.draft.fields.symptoms.length
             && !panel.draft.fields.services_given.length) return null;
-          return <section className="stack" key={`draft-${panel.draft.draft_id}`}>
-            <h2>{picking ? "Visit ki jankari" : "Visit sahi hai?"}</h2>
+          return <section className="stack" aria-label="Visit ki jankari" key={`draft-${panel.draft.draft_id}`}>
             <Readback draft={panel.draft} />
-            {!picking && panel.draft.question && <p className="question">{panel.draft.question.text}</p>}
             {!picking && <>
               <div className="answer-actions">
                 <button className="button button--gold" disabled={busy || !!panel.draft.missing.length || !!panel.draft.candidates.length}
@@ -119,7 +100,7 @@ export function ConversationCards({ panels, reply, expectReply, busy, onTurn, on
           return <Result key={`result-${panel.result.visit.id}`} result={panel.result} onDone={onDone}
             showDone={!expectReply && index === panels.length - 1} />;
         case "disambiguate":
-          return <CandidateCards key="disambiguate" panel={panel} reply={reply} busy={busy} onTurn={onTurn} />;
+          return <CandidateCards key="disambiguate" panel={panel} busy={busy} onTurn={onTurn} />;
         case "show_household":
         case "household_added":
           return <HouseholdView key={`${panel.type}-${panel.household.id}`} panel={panel} />;

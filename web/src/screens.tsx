@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEventHandler } from "react";
+import { useEffect, useState, type MouseEventHandler, type ReactNode } from "react";
 import { api, type HisaabData, type Today } from "./api";
 import { TodayTriage } from "./today";
 import { AnimatedMoney, claimVisitType, Icon, money, Notice, SampleRate, shortDate, Status, visitTypeInfo } from "./ui";
@@ -16,10 +16,10 @@ export function Header({ anm, onHome }: { anm: boolean; onHome: MouseEventHandle
   </header>;
 }
 
-export function Home({ today, earned, earnedDelta, highlighted, offline, failed, onRetry, onSpeak, onHisaab, busy, confirmedHousehold }: {
-  today: Today | null; earned: number | null; earnedDelta: number; highlighted: boolean;
+export function Home({ today, earned, highlighted, offline, failed, onRetry, onSpeak, onHisaab, busy, confirmedHousehold, actions }: {
+  today: Today | null; earned: number | null; highlighted: boolean;
   offline: boolean; failed: boolean; onRetry: () => void; onSpeak: () => void; onHisaab: () => void; busy: boolean;
-  confirmedHousehold: number | null;
+  confirmedHousehold: number | null; actions?: ReactNode;
 }) {
   const hour = new Date().getHours();
   const salutation = hour < 11 ? "Suprabhat" : hour < 17 ? "Namaste" : "Shubh sandhya";
@@ -28,7 +28,7 @@ export function Home({ today, earned, earnedDelta, highlighted, offline, failed,
   }, [earned]);
   return <main className="home">
     <section className="greeting">
-      <div className="greeting-date"><Icon name="sun" size={20} /> {today ? `Aaj, ${shortDate(today.date)}` : "Aaj se shuru karein"}</div>
+      {today && <div className="greeting-date"><Icon name="sun" size={20} /> {shortDate(today.date)}</div>}
       <h1>{salutation}<br />Meena didi</h1>
       <p>Bakraur, Bihar</p>
       <a className="earned-chip" href="#/hisaab" onClick={(event) => {
@@ -45,51 +45,63 @@ export function Home({ today, earned, earnedDelta, highlighted, offline, failed,
         <Icon name="arrow" size={23} />
       </a>
     </section>
+    {actions}
     {failed && !offline && <Notice onRetry={onRetry}>Abhi jankari nahi aa rahi.</Notice>}
     <TodayTriage today={today} offline={offline} failed={failed} busy={busy} highlighted={highlighted}
       confirmedHousehold={confirmedHousehold} onSpeak={onSpeak} />
-    {earnedDelta > 0 && <div className="earn-toast" role="status">+{money(earnedDelta)} · SAMPLE rate</div>}
   </main>;
 }
 
-export function VoiceDock({ phase, waiting, partial, message, offline, mode, brain, handsFree, onHandsFree, onMic, onSamples, onType }: {
-  phase: VoicePhase; waiting: boolean; partial: string; message: string;
-  offline: boolean; mode: string; brain: string | null; handsFree: boolean;
-  onHandsFree: () => void; onMic: () => void; onSamples: () => void; onType: () => void;
+export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, offline, failure, onMic, onSamples, onType }: {
+  phase: VoicePhase; waiting: boolean; partial: string; spoken: string; prompt: string; message: string;
+  offline: boolean; failure: { text: string; retry: () => void } | null;
+  onMic: () => void; onSamples: () => void; onType: () => void;
 }) {
+  const [idleVisible, setIdleVisible] = useState(true);
   const listening = phase === "listening";
-  const speaking = phase === "speaking" && !offline;
+  const speaking = phase === "speaking";
   const processing = waiting || phase === "transcribing";
-  const label = offline ? "Offline visit" : listening ? "Sun rahi hoon" : speaking ? "Didi bol rahi hai" : processing ? "Ek pal…" : "Bolo";
+  const idle = phase === "idle" && !processing;
+  const hint = message || (offline ? "Offline visit" : prompt || "Bolo didi");
+  useEffect(() => {
+    if (!idle) return;
+    setIdleVisible(true);
+    const timeout = window.setTimeout(() => setIdleVisible(false), 4000);
+    return () => window.clearTimeout(timeout);
+  }, [idle, hint]);
+  const caption = listening ? partial || "Sun rahi hoon…" : speaking ? spoken : processing ? "Ek pal…" : hint;
+  const label = offline ? "Offline visit" : listening ? "Sun rahi hoon. Rokane ke liye dabayein"
+    : speaking ? "Didi bol rahi hai. Beech mein bolein" : "Bolo didi";
+  const showCaption = !idle || idleVisible;
   return <div className="voice-dock">
-    {message && <p className="voice-message" role="status">{message}</p>}
-    <div className="voice-indicators">
-      <span className="voice-mode">Samajh: {brain ?? "…"}</span>
-      <span className="voice-mode">Awaaz: {mode}</span>
-    </div>
-    <button className={`mic-button mic-button--${phase}`} onClick={onMic} disabled={processing}
-      aria-pressed={listening} aria-label={listening ? "Sun rahi hoon. Rokane ke liye dabayein" : speaking ? "Didi bol rahi hai. Beech mein bolein" : label}>
-      <VoiceOrb phase={phase} offline={offline} />
-      <span className="mic-label">
-        <span>{label}</span>
-        <small aria-live="polite">{listening ? partial || "Rokane ke liye dabayein" : speaking ? "Beech mein bolein" : ""}</small>
-      </span>
-    </button>
-    <div className="dock-actions">
-      <button className="text-button" onClick={onSamples} disabled={waiting || offline}>Sample bolo</button>
-      <button className="hands-free" role="switch" aria-checked={handsFree} aria-label="Haath-free"
-        onClick={onHandsFree} disabled={offline}>Haath-free <span>{handsFree ? "Chalu" : "Band"}</span></button>
-      <button className="text-button" onClick={onType} disabled={waiting || offline}>Likhein</button>
+    {idle && failure ? <button className="voice-caption voice-caption--retry" onClick={failure.retry}
+      aria-label={`${failure.text} Phir koshish karein`}>
+      <span>{failure.text}</span><Icon name="retry" size={20} />
+    </button> : <p className={`voice-caption voice-caption--${phase}${showCaption ? "" : " voice-caption--faded"}`}
+      role="status" aria-hidden={!showCaption}>
+      {speaking && <Icon name="speaker" size={17} />}
+      <span>{caption}</span>
+    </p>}
+    <div className="voice-controls">
+      <button className="icon-button voice-side" onClick={onType} disabled={processing || offline} aria-label="Likhein">
+        <Icon name="keyboard" size={26} />
+      </button>
+      <button className={`mic-button mic-button--${phase}`} onClick={onMic} disabled={processing}
+        aria-pressed={listening} aria-label={label}>
+        <VoiceOrb phase={phase} offline={offline} />
+      </button>
+      <button className="icon-button voice-side" onClick={onSamples} disabled={processing || offline} aria-label="Sample sunein">
+        <Icon name="sample" size={25} />
+      </button>
     </div>
   </div>;
 }
 
-export function Hisaab({ data, failed, onRetry, onSpeak, onHome, busy }: {
-  data: HisaabData | null; failed: boolean; onRetry: () => void; onSpeak: () => void; onHome: () => void; busy: boolean;
+export function Hisaab({ data, failed, onRetry, onSpeak, busy }: {
+  data: HisaabData | null; failed: boolean; onRetry: () => void; onSpeak: () => void; busy: boolean;
 }) {
   const [copyStatus, setCopyStatus] = useState("");
   if (!data) return <main className="stack secondary">
-    <button className="back-link" onClick={onHome}><Icon name="back" /> Aaj</button>
     <h1>Mera hisaab</h1>
     {failed ? <Notice onRetry={onRetry}>Hisaab abhi nahi aa raha.</Notice> : <p role="status">Hisaab aa raha hai…</p>}
   </main>;
@@ -104,7 +116,6 @@ export function Hisaab({ data, failed, onRetry, onSpeak, onHome, busy }: {
     }
   }
   return <main className="stack secondary">
-    <button className="back-link" onClick={onHome}><Icon name="back" /> Aaj</button>
     <div className="section-heading">
       <h1>Mera hisaab</h1>
       <button className="icon-button" onClick={onSpeak} aria-label="Hisaab sunein" disabled={busy}><Icon name="speaker" /></button>
