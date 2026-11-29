@@ -11,7 +11,7 @@ from app import routes as visits
 from app.db import connect
 
 from .agent import converse_turn
-from .tools import pair, persist_draft
+from .tools import DRAFT_STATE_KEYS, pair, persist_draft
 
 
 router = APIRouter(prefix="/api")
@@ -47,7 +47,7 @@ def load_session(session_id):
     return session, state, draft, households
 
 
-def apply_write(db, turn):
+def apply_write(db, turn, continuation):
     _, force = turn.write
     draft = turn.draft
     try:
@@ -60,15 +60,26 @@ def apply_write(db, turn):
             turn.awaiting_confirmation = True
             return
         raise
-    turn.state.pop("draft_id", None)
-    turn.state.pop("duplicate", None)
-    turn.state.pop("pending", None)
-    more = bool(turn.state.get("remaining_visits"))
+    for key in DRAFT_STATE_KEYS:
+        turn.state.pop(key, None)
+    action = {"type": "confirmed", "result": result}
     reply = pair(result["text"], result["speech"])
+    if continuation:
+        if continuation.draft_dirty:
+            persist_draft(db, continuation)
+        for script in ("text", "speech"):
+            reply[script] += f" {continuation.reply[script]}"
+        turn.say(reply, action, expect_reply=continuation.expect_reply)
+        turn.actions.extend(continuation.actions)
+        turn.state = continuation.state
+        turn.awaiting_confirmation = continuation.awaiting_confirmation
+        turn.brain = continuation.brain
+        return
+    more = bool(turn.state.get("remaining_visits"))
     if more:
         reply["text"] += " Agla ghar shuru karoon?"
         reply["speech"] += " अगला घर शुरू करूँ?"
-    turn.say(reply, {"type": "confirmed", "result": result}, expect_reply=more)
+    turn.say(reply, action, expect_reply=more)
 
 
 def save_household(turn, session_id, transcript, revision):
@@ -96,6 +107,12 @@ def converse(payload: ConverseInput):
     session_id = payload.session_id if session else uuid4().hex
     turn = converse_turn(transcript, payload.screen, state, draft, households)
     household_add = bool(turn.write and turn.write[0] == "add")
+    continuation = None
+    if (turn.write and turn.write[0] == "confirm" and turn.state.get("resume_after_confirmation")
+            and turn.state.get("remaining_visits")):
+        # Prepare the response before locking SQLite, then publish it only if the old visit saves.
+        next_state = {key: value for key, value in turn.state.items() if key not in DRAFT_STATE_KEYS}
+        continuation = converse_turn("agla ghar", "home", next_state, None, households)
     with connect(write=True) as db:
         now = time.time()
         db.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
@@ -106,7 +123,7 @@ def converse(payload: ConverseInput):
         if turn.draft_dirty:
             persist_draft(db, turn)
         if turn.write and not household_add:
-            apply_write(db, turn)
+            apply_write(db, turn, continuation)
         turn.state["confirm_offered"] = turn.awaiting_confirmation
         turn.state["last_reply"] = turn.reply
         turn.state["turns"] = [*turn.state.get("turns", []), {"user": transcript, "reply": turn.reply}][-12:]

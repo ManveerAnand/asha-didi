@@ -4,14 +4,14 @@ from calendar import monthrange
 from datetime import date
 
 from app.nlu import lexicon as lex
-from app.nlu.extract import _CATEGORY_VISIT, _household_age, _result, apply_correction, extract
+from app.nlu.extract import _CATEGORY_VISIT, _result, apply_correction, extract
 from app.nlu.intent import classify
 from app.nlu.numbers import DAY_UNITS, MONTH_UNITS, parse_number
 from app.nlu.speech import question_for
 
 from .tools import (
-    EMPTY_FIELDS, HOUSE_SCHEMA, find_matches, hi_name, household_question, lookup_matches, object_schema,
-    pair, split_visits, validate, words,
+    EMPTY_FIELDS, HOUSE_SCHEMA, correct_spoken_draft, fill_register_ages, find_matches, hi_name,
+    household_question, lookup_matches, object_schema, pair, split_visits, validate, words,
 )
 
 
@@ -22,11 +22,6 @@ CANCEL = "cancel|cancel draft|draft hata do|visit hata do|mat jodo|save mat karo
 ADD = (
     r"^\s*(?:didi[ ,]+|दीदी[ ,]+)?"
     r"(?:naya ghar jodo|naya ghar add karo|ghar jodo|add household|नया घर जोड़(?:ो| दीजिए)|घर जोड़ो)\s*[:,-]?\s*(.*)"
-)
-NEGATION = "|".join(map(re.escape, sorted(lex.NEGATIONS)))
-NEGATION_SEPARATOR = r"[\s,;.!?।॥]"
-REPEATED_NEGATION = re.compile(
-    rf"^\s*(?:(?:{NEGATION}){NEGATION_SEPARATOR}+)+(?=(?:{NEGATION})(?:{NEGATION_SEPARATOR}|$))", re.I,
 )
 RELATION = re.compile(
     r"^(?P<names>.+?)\s+(?:(?:ji|जी)\s+)?"
@@ -71,16 +66,8 @@ def rule_extract(transcript, households):
 
 def complete_fields(fields, household, result):
     if household:
-        if fields["visit_type"] == "ANC" and fields["pregnancy_month"] is None:
-            fields["pregnancy_month"] = household["pregnancy_month"]
-        if fields["visit_type"] in ("HBNC", "IMMUNISATION") and fields["child_age_days"] is None:
-            fields["child_age_days"] = _household_age(household)
+        fill_register_ages(fields, household)
     return _result(fields, result["candidates"], bool(result["low_confidence"]))
-
-
-def correct_spoken_draft(fields, transcript, households):
-    # Keep one initial negation for NLU and leave negations inside the actual correction intact.
-    return apply_correction(fields, REPEATED_NEGATION.sub("", transcript), households)
 
 
 def roman_name(name):
@@ -211,6 +198,9 @@ def rules_turn(turn):
             turn.confirm_draft()
             return
         result = correct_spoken_draft(turn.draft["fields"], turn.transcript, turn.households)
+        ids = {h["id"] for h in result["candidates"]} or {result["fields"]["beneficiary_id"]}
+        if turn.guard_draft_identity([h for h in turn.households if h["id"] in ids]):
+            return
         if result["fields"] != turn.draft["fields"] or result["candidates"]:
             turn.stage_draft(result)
         else:

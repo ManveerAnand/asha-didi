@@ -52,7 +52,8 @@ def mock_provider(monkeypatch, responses, provider="gemini"):
                 name, args = next_response
                 parts = [{"functionCall": {"name": name, "args": args}, "thoughtSignature": "test-signature"}]
             else:
-                parts = [{"text": json.dumps(next_response, ensure_ascii=False)}]
+                text = next_response if isinstance(next_response, str) else json.dumps(next_response, ensure_ascii=False)
+                parts = [{"text": text}]
             return httpx.Response(200, json={"candidates": [{"content": {"role": "model", "parts": parts}}]})
         if isinstance(next_response, tuple):
             name, args = next_response
@@ -311,3 +312,128 @@ def test_keyless_register_child_with_father_and_landmark(client, transcript, nam
     else:
         birth = date.fromisoformat(household["child_dob"])
         assert (date.today() - birth).days in range(59, 63)
+
+
+@pytest.mark.parametrize("with_provider", [False, True])
+@pytest.mark.parametrize("decision", ["हाँ", "नहीं"])
+def test_new_household_preserves_previous_draft_until_decision(client, monkeypatch, with_provider, decision):
+    if with_provider:
+        requests = mock_provider(monkeypatch, [
+            ("upsert_draft", {"fields": {"beneficiary_id": 6, "visit_type": "ANC", "pregnancy_month": 5,
+                                        "services_given": ["ifa_tablets"]}}),
+            ("upsert_draft", {"fields": {"beneficiary_id": 1}}),
+        ])
+    first = turn(client, "ललिता देवी पांच महीने की गर्भवती है और आयरन की गोली दी")
+    lalita = action(first, "show_draft")["draft"]
+    switch = turn(client, "सुनीता आई थी", first, "home")
+    assert switch["actions"] == []
+    assert switch["reply"]["text"] == "Lalita ki visit abhi save nahi hui. Pehle use save karoon?"
+    assert switch["expect_reply"]
+    assert client.get("/api/hisaab").json()["earned"] == 3350
+
+    decision_reply = turn(client, decision, switch)
+    if decision == "हाँ":
+        confirmed = action(decision_reply, "confirmed")["result"]["visit"]
+        assert (confirmed["household_id"], confirmed["pregnancy_month"]) == (6, 5)
+        assert confirmed["services_given"] == ["ifa_tablets"]
+        assert [a["type"] for a in decision_reply["actions"]] == ["confirmed", "disambiguate"]
+        assert decision_reply["reply"]["text"].startswith("Yeh ANC visit aapke claim mein jud gayi. Kaun si Sunita?")
+        assert client.get("/api/hisaab").json()["earned"] == 3450
+    else:
+        assert [a["type"] for a in decision_reply["actions"]] == ["cancelled", "disambiguate"]
+        assert client.get("/api/hisaab").json()["earned"] == 3350
+    assert decision_reply["expect_reply"]
+    assert len(action(decision_reply, "disambiguate")["candidates"]) == 3
+    resolved = turn(client, "रमेश जी वाली", decision_reply, "draft")
+    sunita = action(resolved, "show_draft")["draft"]
+    assert sunita["draft_id"] != lalita["draft_id"]
+    assert sunita["fields"]["beneficiary_id"] == 1
+    assert sunita["fields"]["pregnancy_month"] == 7
+    assert sunita["fields"]["services_given"] == []
+    if with_provider:
+        context = json.loads(requests[-1][1]["contents"][0]["parts"][0]["text"])
+        assert context["draft"] is None and context["recent_turns"] == []
+
+
+@pytest.mark.parametrize("with_provider", [False, True])
+def test_explicit_name_correction_uses_fresh_identity_and_registry_age(client, monkeypatch, with_provider):
+    if with_provider:
+        mock_provider(monkeypatch, [
+            ("upsert_draft", {"fields": {"beneficiary_id": 6, "visit_type": "ANC", "pregnancy_month": 5,
+                                        "child_age_days": 11, "symptoms": ["swelling", "headache"],
+                                        "services_given": ["ifa_tablets", "tt_injection"]}}),
+        ])
+    first = turn(client, "Lalita Devi paanch mahine, sujan thi aur iron ki goli di")
+    original = action(first, "show_draft")["draft"]
+    correction = turn(client, "nahi Sunita thi", first, "draft")
+    draft = action(correction, "show_draft")["draft"]
+    assert draft["draft_id"] == original["draft_id"]
+    assert len(action(correction, "disambiguate")["candidates"]) == 3
+    assert draft["fields"]["beneficiary_id"] is None
+    assert draft["fields"]["pregnancy_month"] is None
+    assert draft["fields"]["child_age_days"] is None
+    assert draft["fields"]["symptoms"] == ["swelling"]
+    assert draft["fields"]["services_given"] == ["ifa_tablets"]
+    picked = turn(client, "Ramesh ji wali", correction, "draft")
+    fields = action(picked, "show_draft")["draft"]["fields"]
+    assert fields["beneficiary_id"] == 1
+    assert fields["pregnancy_month"] == 7
+
+
+def test_unrecognized_identity_change_from_model_cannot_replace_draft(client, monkeypatch):
+    mock_provider(monkeypatch, [
+        ("upsert_draft", {"fields": {"beneficiary_id": 6, "visit_type": "ANC", "pregnancy_month": 5}}),
+        ("upsert_draft", {"fields": {"beneficiary_id": 1}}),
+    ])
+    first = turn(client, "Lalita Devi paanch mahine")
+    switched = turn(client, "Us doosre ghar gayi thi", first, "home")
+    assert switched["brain"] == "gemini"
+    assert switched["actions"] == []
+    assert switched["reply"]["text"].startswith("Lalita ki visit abhi save nahi hui.")
+
+
+def test_provider_fallback_logs_exception_without_key(client, monkeypatch, caplog):
+    monkeypatch.setenv("GEMINI_API_KEY", "private-test-key")
+
+    def failed_provider(*args):
+        raise ValueError("No content parts for private-test-key")
+
+    monkeypatch.setattr(agent, "run_model", failed_provider)
+    reply = turn(client, "Lalita Devi paanch mahine")
+    assert reply["brain"] == "rules"
+    assert "gemini fallback after ValueError: No content parts for [redacted]" in caplog.text
+    assert "private-test-key" not in caplog.text
+
+
+@pytest.mark.parametrize(("plain", "speech"), [
+    ("दीदी, किस घर की बात है?", "दीदी, किस घर की बात है?"),
+    ("Didi, kis ghar ki baat hai?", agent.ASK["speech"]),
+    ("दीदी, kaun sa ghar?", agent.ASK["speech"]),
+])
+def test_gemini_plain_text_preserves_text_and_uses_script_safe_speech(client, monkeypatch, caplog, plain, speech):
+    mock_provider(monkeypatch, [plain])
+    reply = turn(client, "Namaste didi")
+    assert reply["brain"] == "gemini"
+    assert reply["reply"] == {"text": plain, "speech": speech}
+    assert reply["actions"] == []
+    assert "JSONDecodeError" not in caplog.text
+
+
+def test_switch_only_advances_after_old_visit_saves_and_speaks_alert_first(client):
+    narration = "Lalita Devi paanch mahine, sujan aur sir dard"
+    draft = turn(client, narration)
+    switch = turn(client, "सुनीता आई थी", draft, "home")
+    another_session = turn(client, narration)
+    turn(client, "haan", another_session, "draft")
+
+    duplicate = turn(client, "haan", switch)
+    assert duplicate["actions"] == []
+    assert "pehle se darj hai" in duplicate["reply"]["text"]
+    assert duplicate["expect_reply"]
+
+    saved = turn(client, "haan", duplicate)
+    assert [a["type"] for a in saved["actions"]] == ["confirmed", "disambiguate"]
+    result = action(saved, "confirmed")["result"]
+    assert result["alerts"][0]["rule_id"] == "ANC-02"
+    assert saved["reply"]["speech"].startswith(result["alerts"][0]["speech"])
+    assert saved["reply"]["speech"].endswith(action(saved, "disambiguate")["question"]["speech"])

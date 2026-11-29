@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from app import routes
 from app.nlu import lexicon as lex
-from app.nlu.extract import VISIT_TYPES, _beneficiary, _household_age, _name_token
+from app.nlu.extract import VISIT_TYPES, _CATEGORY_VISIT, _beneficiary, _household_age, _name_token, apply_correction
 from app.nlu.numbers import MONTH_UNITS, number_words_hi, number_words_roman, parse_number
 
 
@@ -26,6 +26,15 @@ EMPTY_FIELDS = {
     "beneficiary_id": None, "beneficiary_name": None, "visit_type": None, "pregnancy_month": None,
     "child_age_days": None, "symptoms": [], "services_given": [], "referral_made": False,
 }
+DRAFT_STATE_KEYS = ("draft_id", "pending", "duplicate", "switch_visit", "correcting_identity",
+                    "draft_utterances", "resume_after_confirmation")
+NEGATION = "|".join(map(re.escape, sorted(lex.NEGATIONS)))
+NEGATION_SEPARATOR = r"[\s,;.!?।॥]"
+REPEATED_NEGATION = re.compile(
+    rf"^\s*(?:(?:{NEGATION}){NEGATION_SEPARATOR}+)+(?=(?:{NEGATION})(?:{NEGATION_SEPARATOR}|$))", re.I,
+)
+WRONG_NAME = {("galat", "naam"), ("naam", "galat"), ("galat", "nam"), ("nam", "galat"),
+              ("गलत", "नाम"), ("नाम", "गलत"), ("wrong", "name")}
 DRAFT_SCHEMA = {
     "beneficiary_id": {"type": ["integer", "null"]},
     "beneficiary_name": {"type": ["string", "null"]},
@@ -140,6 +149,32 @@ def words(value):
     return tuple(map(_name_token, lex.tokenize(value)))
 
 
+def correct_spoken_draft(fields, transcript, households):
+    # Keep one lead-in for NLU without removing negations inside the actual correction.
+    return apply_correction(fields, REPEATED_NEGATION.sub("", transcript), households)
+
+
+def identity_query(transcript):
+    tokens = list(lex.tokenize(transcript))
+    while tokens and tokens[0] in {"|", "didi", "दीदी", "ji", "जी"}:
+        tokens.pop(0)
+    explicit = bool(tokens and tokens[0] in lex.NEGATIONS)
+    if explicit:
+        while tokens and (tokens[0] in lex.NEGATIONS or tokens[0] == "|"):
+            tokens.pop(0)
+    wrong_name = tuple(tokens[:2]) in WRONG_NAME
+    if wrong_name:
+        tokens = tokens[2:]
+    return explicit or wrong_name, wrong_name, " ".join(tokens).replace("|", ",")
+
+
+def fill_register_ages(fields, household):
+    if fields["visit_type"] == "ANC" and fields["pregnancy_month"] is None:
+        fields["pregnancy_month"] = household["pregnancy_month"]
+    if fields["visit_type"] in ("HBNC", "IMMUNISATION") and fields["child_age_days"] is None:
+        fields["child_age_days"] = _household_age(household)
+
+
 def find_matches(query, households, *, in_candidates=False):
     query_tokens = lex.tokenize(query)
     matches, _ = _beneficiary(query_tokens, households, None)
@@ -225,6 +260,7 @@ class Turn:
         self.draft_dirty = False
         self.authorized = False
         self.cancel_authorized = False
+        self.fresh_narration = False
         self.awaiting_confirmation = False
         self.write = None
         self.actions = []
@@ -246,13 +282,52 @@ class Turn:
         self.say(question, {"type": "disambiguate", "candidates": candidates, "question": question}, expect_reply=True)
         return candidates
 
+    def ask_to_switch_visit(self, narration):
+        self.state["switch_visit"] = narration
+        household = next(h for h in self.households if h["id"] == self.draft["fields"]["beneficiary_id"])
+        name, name_hi = household["name"].split()[0], household["name_hi"].split()[0]
+        self.say(pair(f"{name} ki visit abhi save nahi hui. Pehle use save karoon?",
+                      f"{name_hi} की मुलाकात अभी दर्ज नहीं हुई। पहले उसे दर्ज करूँ?"), expect_reply=True)
+        self.awaiting_confirmation = not self.draft["missing"]
+
+    def guard_draft_identity(self, matches):
+        beneficiary = self.draft["fields"]["beneficiary_id"] if self.draft else None
+        if beneficiary is None or not matches or {h["id"] for h in matches} == {beneficiary}:
+            return False
+        explicit, _, _ = identity_query(self.transcript)
+        if not (explicit or self.state.get("correcting_identity")):
+            self.ask_to_switch_visit(self.transcript)
+            return True
+
+        self.state.pop("correcting_identity", None)
+        previous = self.draft["fields"]
+        fields = {**EMPTY_FIELDS}
+        narrated = self.state.get("draft_utterances") or [self.draft["transcript"]]
+        evidence = [correct_spoken_draft(EMPTY_FIELDS, utterance, [])["fields"] for utterance in narrated]
+        for key in ("symptoms", "services_given"):
+            verified = {code for spoken in evidence for code in spoken[key]}
+            fields[key] = [code for code in previous[key] if code in verified]
+        fields["referral_made"] = previous["referral_made"] and any(spoken["referral_made"] for spoken in evidence)
+        fields = correct_spoken_draft(fields, self.transcript, [])["fields"]
+        if len(matches) == 1:
+            household = matches[0]
+            fields.update(beneficiary_id=household["id"], beneficiary_name=household["name"])
+            if not fields["visit_type"]:
+                fields["visit_type"] = _CATEGORY_VISIT.get(household["category"])
+            fill_register_ages(fields, household)
+        candidates = [{key: h[key] for key in ("id", "name", "name_hi", "category")} for h in matches]
+        self.stage_draft(routes.prepare_draft(fields, self.households, candidates=candidates if len(candidates) > 1 else []))
+        return True
+
     def stage_draft(self, result):
+        narrated = (self.state.get("draft_utterances") or [self.draft["transcript"]]) if self.draft else []
         self.draft = routes.draft_details(
             {"draft_id": self.draft["draft_id"] if self.draft else uuid4().hex,
              "transcript": self.draft["transcript"] if self.draft else self.transcript, **result},
             self.households,
         )
         self.draft_dirty = True
+        self.state["draft_utterances"] = [*narrated, self.transcript][-12:]
         self.state["draft_id"] = self.draft["draft_id"]
         self.state.pop("duplicate", None)
         self.state.pop("pending", None)
@@ -265,6 +340,8 @@ class Turn:
                  {"type": "show_draft", "draft": self.draft}, expect_reply=True)
         if result["candidates"]:
             self.clarify([h for h in self.households if h["id"] in ids], "draft")
+            if self.fresh_narration:
+                self.actions = [action for action in self.actions if action["type"] != "show_draft"]
         if self.state.get("remaining_visits") and not self.draft["missing"]:
             upcoming = find_matches(self.state["remaining_visits"][0], self.households)
             first = next((h for h in self.households if h["id"] == result["fields"]["beneficiary_id"]), None)
@@ -323,7 +400,14 @@ class Turn:
         revised = {**(self.draft["fields"] if self.draft else EMPTY_FIELDS), **fields}
         pending = self.state.get("pending") or {}
         narration = split_visits(self.transcript, self.households)[0] if queue else self.transcript
-        candidates = find_matches(narration, self.households)
+        _, _, query = identity_query(narration)
+        candidates = find_matches(query, self.households)
+        selected = next((h for h in self.households if h["id"] == fields.get("beneficiary_id")), None)
+        if self.guard_draft_identity(candidates or ([selected] if selected else [])):
+            return {"draft": self.draft, "awaiting_prior_visit_confirmation": bool(self.state.get("switch_visit"))}
+        if (self.draft and self.draft["fields"]["beneficiary_id"] is not None
+                and "beneficiary_id" in fields and fields["beneficiary_id"] is None and not candidates):
+            raise ValueError("a resolved beneficiary needs an explicit named correction or a new visit")
         if pending.get("purpose") == "draft":
             pool = [h for h in self.households if h["id"] in pending["ids"]]
             candidates = find_matches(self.transcript, pool, in_candidates=True) or pool
@@ -348,10 +432,7 @@ class Turn:
             if fields.get("beneficiary_name") and fields["beneficiary_name"] not in (household["name"], household["name_hi"]):
                 raise ValueError("beneficiary_name does not match the household")
             revised["beneficiary_name"] = household["name"]
-            if revised["visit_type"] == "ANC" and revised["pregnancy_month"] is None:
-                revised["pregnancy_month"] = household["pregnancy_month"]
-            if revised["visit_type"] in ("HBNC", "IMMUNISATION") and revised["child_age_days"] is None:
-                revised["child_age_days"] = _household_age(household)
+            fill_register_ages(revised, household)
         for key in ("symptoms", "services_given"):
             revised[key] = list(dict.fromkeys(revised[key]))
         if queue is not None:
@@ -418,7 +499,7 @@ class Turn:
         return {"pending_confirmation": True}
 
     def cancel_draft(self):
-        for key in ("draft_id", "pending", "duplicate", "remaining_visits", "new_household"):
+        for key in (*DRAFT_STATE_KEYS, "remaining_visits", "new_household"):
             self.state.pop(key, None)
         self.draft = None
         self.draft_dirty = False

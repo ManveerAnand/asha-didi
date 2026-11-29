@@ -65,8 +65,16 @@ class Chat:
             response.raise_for_status()
             break
         if self.name == "gemini":
-            message = response.json()["candidates"][0]["content"]
-            parts = message["parts"]
+            body = response.json()
+            candidates = body.get("candidates") or []
+            if not candidates:
+                reason = (body.get("promptFeedback") or {}).get("blockReason", "unspecified")
+                raise ValueError(f"Gemini returned no candidate ({reason})")
+            candidate = candidates[0]
+            message = candidate.get("content") or {}
+            parts = message.get("parts") or []
+            if not parts:
+                raise ValueError(f"Gemini returned no content parts ({candidate.get('finishReason', 'unspecified')})")
             calls = [part["functionCall"] for part in parts if "functionCall" in part]
             text = "".join(part.get("text", "") for part in parts if not part.get("thought"))
         else:
