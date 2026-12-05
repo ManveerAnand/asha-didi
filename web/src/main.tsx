@@ -15,7 +15,9 @@ import { urgencyOf } from "./today";
 import { GuidedTour, hasSeenTour, rememberTour } from "./tour";
 import { Icon, Notice } from "./ui";
 import { OfflineChecklist, Sheet, TranscriptForm } from "./visit";
-import { cancelSpeech, listenOnce, speak, stopListening, voiceStatus, type VoiceMode } from "./voice";
+import { voiceStatus, type VoiceMode } from "./voice";
+// `?duplex=1` streams voice over one WebSocket; without the flag these are the classic ./voice functions.
+import { bargedIn, cancelSpeech, converse, listenOnce, speak, stopListening } from "./voice/duplex";
 import type { VoicePhase } from "./voice-orb";
 import "./styles.css";
 
@@ -495,7 +497,7 @@ function App() {
     setHighlighted(false);
     if (practiceCue) await tourCue.current?.();
     if (epoch !== voiceEpoch.current) return;
-    if (expectReply && navigator.onLine) void capture(true);
+    if ((bargedIn() || expectReply) && navigator.onLine) void capture(true);
   }
 
   function applyReply(response: ConversationReply) {
@@ -572,7 +574,7 @@ function App() {
       const previous = saving ? await api.household(target) : null;
       let response: ConversationReply;
       try {
-        response = await api.converse(startHousehold ? null : sessionId.current, transcript, screen, selectedHousehold, guided || undefined);
+        response = await converse(startHousehold ? null : sessionId.current, transcript, screen, selectedHousehold, guided || undefined);
       } catch (error) {
         if (!previous || target == null || !(error instanceof ApiError) || (error.status !== 0 && error.status < 500)) throw error;
         const check = async () => {
