@@ -16,6 +16,6 @@ COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
 COPY --from=web /web/dist ./static
-ENV STATIC_DIR=/app/static PORT=3000
+ENV STATIC_DIR=/app/static PORT=3000 DB_DIR=/data/workspaces
 EXPOSE 3000
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT}"]

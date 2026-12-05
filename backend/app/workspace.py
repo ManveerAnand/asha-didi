@@ -1,0 +1,102 @@
+"""Private demo villages: one seeded SQLite file per visitor, chosen per request."""
+import os
+import re
+import secrets
+import threading
+import time
+from pathlib import Path
+
+from app.db import create_tables, db_path, workspace
+from app.seed import seed_if_empty
+
+COOKIE = "asha_ws"
+HEADER = "x-demo-workspace"
+IDLE_SECONDS = 24 * 60 * 60
+MAX_WORKSPACES = 500
+SWEEP_EVERY = 200
+_ID = re.compile(r"[a-z0-9-]{1,32}")
+_lock = threading.Lock()
+_ready: set[str] = set()
+_requests = 0
+
+
+def single_file():
+    """Tests and scripts set only DB_PATH and talk to one file; deployments set DB_DIR (or neither)."""
+    return bool(os.getenv("DB_PATH")) and not os.getenv("DB_DIR")
+
+
+def directory():
+    return Path(os.getenv("DB_DIR") or "./workspaces")
+
+
+def clean(value):
+    value = (value or "").strip().lower()
+    return value if _ID.fullmatch(value) else None
+
+
+def new_id():
+    return secrets.token_hex(8)
+
+
+def _files(ws):
+    path = db_path(ws)
+    return [path, path.with_name(path.name + "-journal"), path.with_name(path.name + "-wal")]
+
+
+def _init(ws):
+    token = workspace.set(ws)
+    try:
+        create_tables()
+        seed_if_empty()
+    finally:
+        workspace.reset(token)
+    _ready.add(ws)
+
+
+def ensure(ws):
+    """Create and seed the workspace on first use; mark it used for the idle sweep."""
+    global _requests
+    path = db_path(ws)
+    with _lock:
+        if ws not in _ready or not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _init(ws)
+        else:
+            os.utime(path)
+        _requests += 1
+        due = _requests % SWEEP_EVERY == 0
+    if due:
+        sweep(keep=ws)
+
+
+def reset(ws):
+    with _lock:
+        for file in _files(ws):
+            file.unlink(missing_ok=True)
+        _ready.discard(ws)
+        db_path(ws).parent.mkdir(parents=True, exist_ok=True)
+        _init(ws)
+
+
+def sweep(now=None, keep=None):
+    """Delete workspaces idle for a day, then the oldest beyond the cap."""
+    now = now or time.time()
+    with _lock:
+        files = []
+        for path in directory().glob("*.db"):
+            try:
+                files.append((path.stat().st_mtime, path))
+            except FileNotFoundError:
+                continue
+        files.sort()
+        live = [(mtime, path) for mtime, path in files if now - mtime <= IDLE_SECONDS or path.stem == keep]
+        doomed = [path for mtime, path in files if (mtime, path) not in live]
+        extra = len(live) - MAX_WORKSPACES
+        doomed += [path for _, path in live if path.stem != keep][:max(0, extra)]
+        for path in doomed:
+            try:
+                for file in _files(path.stem):
+                    file.unlink(missing_ok=True)
+            except OSError:
+                continue  # Still open on Windows; the next sweep gets it.
+            _ready.discard(path.stem)

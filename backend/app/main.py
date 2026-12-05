@@ -7,17 +7,26 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
-from app.db import create_tables
+from app import workspace
+from app.db import create_tables, workspace as current_workspace
 from app.routes import router
 from app.seed import seed_if_empty
+
+# Endpoints that never touch the register, so they don't create a workspace (health pings, voice).
+NO_WORKSPACE = ("/api/health", "/api/tts", "/api/stt")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    create_tables()
-    seed_if_empty()
+    if workspace.single_file():
+        create_tables()
+        seed_if_empty()
+    else:
+        workspace.directory().mkdir(parents=True, exist_ok=True)
+        await run_in_threadpool(workspace.sweep)
     yield
 
 
@@ -29,6 +38,27 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(router)
+
+
+@app.middleware("http")
+async def demo_workspace(request: Request, call_next):
+    path = request.url.path
+    if workspace.single_file() or not path.startswith("/api/") or path.startswith(NO_WORKSPACE):
+        return await call_next(request)
+    ws = (workspace.clean(request.headers.get(workspace.HEADER))
+          or workspace.clean(request.query_params.get("ws"))
+          or workspace.clean(request.cookies.get(workspace.COOKIE)))
+    fresh = ws is None
+    ws = ws or workspace.new_id()
+    await run_in_threadpool(workspace.ensure, ws)
+    token = current_workspace.set(ws)
+    try:
+        response = await call_next(request)
+    finally:
+        current_workspace.reset(token)
+    if fresh:
+        response.set_cookie(workspace.COOKIE, ws, max_age=workspace.IDLE_SECONDS, samesite="lax")
+    return response
 
 try:
     from app.voice.routes import router as voice_router

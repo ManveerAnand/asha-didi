@@ -10,8 +10,8 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app import claims, danger
-from app.db import connect
+from app import claims, danger, workspace
+from app.db import connect, workspace as current_workspace
 
 
 router = APIRouter(prefix="/api")
@@ -915,3 +915,9 @@ def claim_form(month: str | None = None):
 · FP follow-up pending ₹{summary['pending_followup_total']:,}</p>
 <div class="signature">ANM signature · {escape(asha['anm_name'])}</div>
 </html>"""
+
+
+@router.post("/workspace/reset")
+def reset_workspace():
+    workspace.reset(current_workspace.get())
+    return {"ok": True}

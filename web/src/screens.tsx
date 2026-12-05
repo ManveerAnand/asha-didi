@@ -12,7 +12,7 @@ export function Header({ anm, desktop, onHome, onTour, tourAvailable, today, ear
       <img src="/icons/favicon.svg" width="38" height="38" alt="" />
       <span>ASHA Didi</span>
     </a>;
-  const help = <button className="tour-help" type="button" aria-label="ASHA Didi ka tour" disabled={!tourAvailable} onClick={onTour}>?</button>;
+  const help = <><button className="tour-help" type="button" aria-label="ASHA Didi ka tour" disabled={!tourAvailable} onClick={onTour}>?</button><NewDemo /></>;
   if (desktop) {
     const now = new Date();
     const hour = now.getHours();
@@ -43,6 +43,29 @@ export function Header({ anm, desktop, onHome, onTour, tourAvailable, today, ear
       <a className="role-switch" href={anm ? "#/" : "#/anm"} data-tour={anm ? "asha" : "anm"}>{anm ? "ASHA view" : "ANM view"}<Icon name="arrow" size={18} /></a>
     </div>
   </header>;
+}
+
+function NewDemo() {
+  const [state, setState] = useState<"idle" | "confirm" | "busy" | "failed">("idle");
+  async function reset() {
+    setState("busy");
+    try {
+      await api.resetWorkspace();
+      location.reload();
+    } catch {
+      setState("failed");
+    }
+  }
+  return <div className="new-demo">
+    <button type="button" className="new-demo-button" aria-expanded={state !== "idle"} onClick={() => setState(state === "idle" ? "confirm" : "idle")}>Naya demo</button>
+    {state !== "idle" && <div className="new-demo-confirm" role="dialog" aria-label="Naya demo">
+      <p>{state === "failed" ? "Abhi nahi ho paaya. Phir koshish karein?" : "Sab demo data phir se shuru karein?"}</p>
+      <div>
+        <button type="button" className="primary" disabled={state === "busy"} onClick={() => void reset()}>{state === "busy" ? "Ho raha hai…" : "Haan, naya shuru"}</button>
+        <button type="button" disabled={state === "busy"} onClick={() => setState("idle")}>Nahi</button>
+      </div>
+    </div>}
+  </div>;
 }
 
 export function Home({ today, updatedAt, earned, highlighted, offline, failed, onRetry, onSpeak, onHisaab, busy, confirmedHousehold, actions, voice, sidebar, featuredId }: {

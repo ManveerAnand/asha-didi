@@ -9,7 +9,7 @@ services:
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_API_KEY_2=${GEMINI_API_KEY_2:-}
       - GEMINI_MODEL=${GEMINI_MODEL:-}
-      - DB_PATH=/data/asha.db
+      - DB_DIR=/data/workspaces
     volumes:
       - asha-data:/data
     restart: unless-stopped

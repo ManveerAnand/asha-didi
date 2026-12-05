@@ -53,6 +53,33 @@ svg { flex: none; vertical-align: middle; }
   background: var(--sheet);
   font: 800 1.4rem/1 var(--display);
 }
+.new-demo { position: relative; }
+.new-demo-button {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid #7c86a9;
+  border-radius: 22px;
+  background: var(--sheet);
+  font: 700 .8rem/1.1 var(--body);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.new-demo-confirm {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(270px, calc(100vw - 32px));
+  padding: 14px;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: var(--sheet);
+  box-shadow: 0 12px 32px rgba(27, 37, 89, .18);
+}
+.new-demo-confirm p { margin: 0 0 10px; font-weight: 700; color: var(--ink); }
+.new-demo-confirm div { display: flex; gap: 8px; }
+.new-demo-confirm button { min-height: 44px; flex: 1; padding: 0 10px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper); font-weight: 700; color: var(--ink); }
+.new-demo-confirm button.primary { border-color: var(--ink); background: var(--ink); color: var(--sheet); }
 .brand, .role-switch { display: inline-flex; align-items: center; min-height: 56px; }
 .brand { gap: 9px; font: 800 1.55rem/.95 var(--display); letter-spacing: -.035em; white-space: nowrap; }
 .brand img { border-radius: 11px; }

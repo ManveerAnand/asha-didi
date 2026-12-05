@@ -200,6 +200,23 @@ export class ApiError extends Error {
   }
 }
 
+// Private demo village: `?demo=<name>` shares one village; otherwise a random id kept for a day in a cookie.
+function demoWorkspace(): string {
+  const clean = (value: string | null | undefined) => {
+    const id = (value ?? "").trim().toLowerCase();
+    return /^[a-z0-9-]{1,32}$/.test(id) ? id : null;
+  };
+  const named = clean(new URLSearchParams(location.search).get("demo"));
+  if (named) return named;
+  const saved = clean(document.cookie.match(/(?:^|;\s*)asha_ws=([^;]*)/)?.[1]);
+  if (saved) return saved;
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+  document.cookie = `asha_ws=${id}; Max-Age=86400; Path=/; SameSite=Lax`;
+  return id;
+}
+
+export const workspaceId = demoWorkspace();
+
 async function request<T>(path: string, body?: object): Promise<T> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 15_000);
@@ -208,11 +225,8 @@ async function request<T>(path: string, body?: object): Promise<T> {
     response = await fetch(`/api${path}`, {
       cache: "no-store",
       signal: controller.signal,
-      ...(body === undefined ? {} : {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      }),
+      headers: { "X-Demo-Workspace": workspaceId, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
     });
   } catch {
     throw new ApiError(0, "network");
@@ -239,5 +253,6 @@ export const api = {
   claims: () => request<{ lines: ClaimWithVisit[] }>("/anm/claims"),
   approve: (id: number) => request<Line>(`/anm/claims/${id}/approve`, {}),
   query: (id: number, note: string) => request<Line>(`/anm/claims/${id}/query`, { note }),
-  claimForm: (month?: string) => month ? `/api/claim-form?month=${encodeURIComponent(month)}` : "/api/claim-form",
+  resetWorkspace: () => request<{ ok: boolean }>("/workspace/reset", {}),
+  claimForm: (month?: string) => `/api/claim-form?ws=${workspaceId}${month ? `&month=${encodeURIComponent(month)}` : ""}`,
 };

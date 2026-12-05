@@ -1,4 +1,6 @@
 import os
+from contextvars import ContextVar
+from pathlib import Path
 import sqlite3
 from contextlib import closing, contextmanager
 
@@ -82,9 +84,20 @@ CREATE TABLE IF NOT EXISTS drafts (
 """
 
 
+# Set per request to the visitor's demo workspace; unset only in tests/scripts (single-file DB_PATH mode).
+workspace = ContextVar("workspace", default=None)
+
+
+def db_path(ws=None):
+    ws = ws or workspace.get()
+    if ws:
+        return Path(os.getenv("DB_DIR") or "./workspaces") / f"{ws}.db"
+    return Path(os.getenv("DB_PATH") or "./asha.db")
+
+
 @contextmanager
 def connect(*, write=False):
-    path = os.getenv("DB_PATH") or "./asha.db"
+    path = db_path()
     with closing(sqlite3.connect(path, timeout=10)) as db:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")
