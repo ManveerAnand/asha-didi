@@ -329,6 +329,9 @@ svg { flex: none; vertical-align: middle; }
 .draft-resume:focus-visible { outline-color: var(--ink); }
 .draft-resume-action { flex: none; white-space: nowrap; font-weight: 700; }
 .quick-reply { margin-block: 13px; padding: 13px; }
+.house-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.house-choices .button { min-height: 48px; padding-inline: 14px; }
+.quick-hint { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--ink-2); font-weight: 700; }
 .cancel-turn { justify-self: center; }
 .household-profile, .household-history { padding: 14px; }
 .household-back { display: flex; align-items: center; justify-self: start; gap: 7px; min-height: 56px; font-weight: 700; }
