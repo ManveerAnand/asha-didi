@@ -111,8 +111,7 @@ def apply_write(db, turn, continuation):
         turn.readback_spoken = continuation.readback_spoken
         turn.brain = continuation.brain
         return
-    reply["text"] += " Agla ghar kaunsa hai?"
-    reply["speech"] += " अगला घर कौन सा है?"
+    # Don't stack a question onto the save; the mic stays open and "agla ghar" or a name just works.
     turn.state["awaiting_next_house"] = True
     turn.say(reply, action, expect_reply=True)
 

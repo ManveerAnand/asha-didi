@@ -11,7 +11,7 @@ from app.nlu.intent import classify, is_filler, is_no_symptoms, is_uncertain, re
 from app.nlu.lexicon import contains, normalize_token, tokenize
 
 from . import llm, smalltalk
-from .rules_brain import ADD, ASK, is_work_query, pending_turn, rules_turn, select_household
+from .rules_brain import ADD, ASK, is_work_query, parse_household, pending_turn, rules_turn, select_household
 from .tools import (
     DRAFT_STATE_KEYS, IDENTITY, TOOLS, Turn, find_matches, has_recent_readback, household_question, identity_query,
     name_visit_matches, pair,
@@ -166,6 +166,16 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
         transcript = ""
     elif fresh_narration:
         intent = classify(transcript)
+    if state.get("adding_household"):
+        # Didi just asked "naya ghar kiska hai?"; the answer completes what was already said.
+        heard = state["adding_household"] if isinstance(state["adding_household"], str) else ""
+        state = {key: value for key, value in state.items() if key != "adding_household"}
+        if intent != "cancel" and not re.match(ADD, transcript, re.I):
+            name, _, rest = heard.partition(",")
+            if heard and not parse_household(transcript):
+                transcript = f"{name}, {transcript.strip(' ,.।')}, {rest}".strip(" ,")
+            transcript, state["add_retry"] = f"naya ghar jodo: {transcript}", True
+    add = re.match(ADD, transcript, re.I)
 
     def make_turn(brain):
         turn = Turn(transcript, screen, deepcopy(state), deepcopy(draft), households, brain)
@@ -256,7 +266,8 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
         if matches:
             await asyncio.to_thread(turn.start_household_visit, matches)
             return turn
-    fast_intent = clear_response or is_uncertain(transcript) or intent in {"hisaab", "today_list"}
+    fast_intent = (clear_response or is_uncertain(transcript) or intent in {"hisaab", "today_list"}
+                   or (add and not (add[1] or add[2] or "").strip()))
     configured = tuple(llm.providers()) if allow_model and not discarded and not fast_intent else ()
     if configured:
         visit_statement = intent == "log_visit" and not (

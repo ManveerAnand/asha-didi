@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app import claims, danger, workspace
 from app.db import connect, workspace as current_workspace
+from app.nlu.readings import OTHER
 
 
 router = APIRouter(prefix="/api")
@@ -130,6 +131,7 @@ class DraftFieldsInput(BaseModel):
     services_given: Services = Field(default_factory=list)
     referral_made: bool = False
     readings: Readings = Field(default_factory=Readings)
+    other: list[Literal[tuple(OTHER)]] = Field(default_factory=list)
 
 
 def household_card(row):
@@ -596,6 +598,9 @@ def prepare_draft(fields, households, *, candidates=None, missing=None, low_conf
         raise HTTPException(422, "invalid draft fields") from exc
     from app.nlu.readings import reading_symptoms
 
+    if fields["visit_type"] not in (None, "ANC"):
+        fields["pregnancy_month"] = None
+
     fields["readings"] = {key: value for key, value in fields["readings"].items() if value is not None}
     fields["symptoms"] = list(dict.fromkeys(
         [*fields["symptoms"], *reading_symptoms(fields["readings"], fields["visit_type"])]))
@@ -690,7 +695,7 @@ def visit_from(db, visit_id):
     row = db.execute(
         """
         SELECT id, household_id, visit_type, pregnancy_month, child_age_days, symptoms,
-               services_given, referral_made, readings, transcript, visit_date, client_id
+               services_given, referral_made, readings, other, transcript, visit_date, client_id
         FROM visits WHERE id = ?
         """,
         (visit_id,),
@@ -702,11 +707,12 @@ def visit_from(db, visit_id):
     visit["services_given"] = json.loads(visit["services_given"])
     visit["referral_made"] = bool(visit["referral_made"])
     visit["readings"] = json.loads(visit["readings"])
+    visit["other"] = json.loads(visit["other"])
     return visit
 
 
 def summarize_visit(visit):
-    from app.nlu.readings import reading_labels
+    from app.nlu.readings import other_labels, reading_labels
     from app.nlu.speech import _SERVICE_LABELS, child_age
 
     visit_type = visit["visit_type"]
@@ -719,6 +725,7 @@ def summarize_visit(visit):
         pieces.append((f"{text} ka bachcha", f"{speech} का बच्चा"))
     pieces.extend(danger.OBSERVATIONS[code] for code in visit["symptoms"] if code in danger.OBSERVATIONS)
     pieces.extend(reading_labels(visit.get("readings") or {}))
+    pieces.extend(other_labels(visit.get("other") or []))
     pieces.extend(_SERVICE_LABELS[code] for code in visit["services_given"] if code in _SERVICE_LABELS)
     if visit["referral_made"] and "referral_slip" not in visit["services_given"]:
         pieces.append(("refer kiya", "रेफ़र किया"))
@@ -769,13 +776,13 @@ def confirm_visit(db, fields, recorded_at, transcript="", client_id=None, force=
     visit_id = db.execute(
         """
         INSERT INTO visits (household_id, visit_type, pregnancy_month, child_age_days, symptoms,
-                            services_given, referral_made, readings, transcript, visit_date, client_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            services_given, referral_made, readings, other, transcript, visit_date, client_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
-            household_id, visit_type, fields.get("pregnancy_month"), age, json.dumps(fields["symptoms"]),
+            household_id, visit_type, fields.get("pregnancy_month") if visit_type == "ANC" else None, age, json.dumps(fields["symptoms"]),
             json.dumps(services), fields.get("referral_made", "referral_slip" in services),
-            json.dumps(fields.get("readings") or {}), transcript, day, client_id,
+            json.dumps(fields.get("readings") or {}), json.dumps(fields.get("other") or []), transcript, day, client_id,
         ),
     ).lastrowid
     visit = visit_from(db, visit_id)

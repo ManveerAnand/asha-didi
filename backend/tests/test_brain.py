@@ -659,7 +659,7 @@ def test_keyless_clear_reply_recovers_after_touch_fallback(client, monkeypatch):
     saved = action(sixth, "confirmed")["result"]
     assert saved["visit"]["household_id"] == draft["fields"]["beneficiary_id"]
     assert saved["visit"]["symptoms"] == [] and saved["alerts"] == []
-    assert sixth["reply"]["text"].endswith("Agla ghar kaunsa hai?") and sixth["expect_reply"]
+    assert sixth["reply"]["text"].endswith("jud gayi.") and sixth["expect_reply"]
     seventh = turn(client, "nahi bas", sixth, "result")
     assert "yahin tak" in seventh["reply"]["text"]
     assert not seventh["expect_reply"] and seventh["actions"] == []
@@ -915,7 +915,7 @@ def test_all_clear_reads_back_and_requires_separate_save_then_offers_next_house(
     assert reread["actions"] == [] and reread["expect_reply"]
     assert reread["reply"]["text"].endswith("Sahi hai?")
     saved = turn(client, "हाँ सही है", reread, "draft")
-    assert saved["reply"]["text"].endswith("Agla ghar kaunsa hai?") and saved["expect_reply"]
+    assert saved["reply"]["text"].endswith("jud gayi.") and saved["expect_reply"]
     assert action(saved, "confirmed")["result"]["visit"]["symptoms"] == []
     stop = turn(client, "bas", saved, "result")
     assert not stop["expect_reply"] and not stop["actions"]
@@ -1012,3 +1012,26 @@ def test_backup_gemini_key_is_tried_after_the_first(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY_2", "k2")
     monkeypatch.setenv("SARVAM_API_KEY", "s1")
     assert list(llm.providers()) == [("gemini", "k1"), ("gemini", "k2"), ("sarvam", "s1")]
+
+
+def test_new_entry_asks_once_then_adds_from_the_answer(client):
+    ask = turn(client, "nayi entry banani hai")
+    assert ask["reply"]["text"].startswith("Naya ghar kiska hai?") and ask["expect_reply"]
+    ready = turn(client, "Geeta Devi, Mohan ji ki patni, paanch mahine pregnant", ask)
+    assert "Geeta Devi" in ready["reply"]["text"] and ready["expect_reply"]
+    vague = turn(client, "nayi entry banani hai")
+    again = turn(client, "Geeta", vague)
+    assert "Naya ghar kiska hai?" in again["reply"]["text"]
+    assert "Naya ghar kiska" not in turn(client, "Geeta", again)["reply"]["text"]
+
+
+def test_hold_and_help_phrases(client):
+    assert turn(client, "ek minute ruko")["reply"]["text"] == "Theek hai, jab tayyar ho tab bolo."
+    assert "naya ghar jodo" in turn(client, "mujhe nahi pata kya bolna hai")["reply"]["text"]
+
+
+def test_new_entry_without_husband_keeps_what_was_said(client):
+    ask = turn(client, "ek nayi mahila register karni hai, Geeta Devi, 5 mahine pregnant")
+    assert "pati ka naam" in ask["reply"]["text"]
+    ready = turn(client, "Mohan ji ki patni", ask)
+    assert "Geeta Devi" in ready["reply"]["text"] and "Mohan" in ready["reply"]["text"]

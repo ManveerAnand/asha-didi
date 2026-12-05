@@ -74,6 +74,7 @@ export interface DraftFields {
   services_given: Service[];
   referral_made: boolean;
   readings?: Readings;
+  other?: string[];
 }
 
 export interface Readings { temp_f?: number; bp_sys?: number; bp_dia?: number; weight_kg?: number; hb?: number }

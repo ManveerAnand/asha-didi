@@ -43,3 +43,36 @@ def test_spoken_temperature_reaches_the_draft(client):
 def test_stray_exclamations_are_fillers(text, filler):
     assert is_filler(text) is filler
     assert (classify(text) == "unknown") or not filler
+
+
+@pytest.mark.parametrize("text, found, denied", [
+    ("Lalita ko chakkar aa rahe hain aur ulti ho rahi hai", ["dizziness", "vomiting"], []),
+    ("दस्त हो रहे हैं, ओआरएस दिया", ["diarrhoea", "ors_given"], []),
+    ("ulti nahi hai", [], ["vomiting"]),
+    ("Mamta ki delivery ho gayi", ["delivered"], []),
+    ("Doors band hain", [], []),
+])
+def test_other_observations(text, found, denied):
+    from app.nlu.readings import other_in
+    assert other_in(text) == (found, denied)
+
+
+def test_other_observations_reach_the_saved_visit(client):
+    draft = client.post("/api/visits/draft", json={"transcript": "Rekha ke bachche ko dast hai, ORS diya"}).json()
+    assert draft["fields"]["other"] == ["diarrhoea", "ors_given"]
+    assert "dast aur ORS diya" in draft["readback"]["text"]
+
+
+@pytest.mark.parametrize("text, details", [
+    ("nayi entry banani hai", ""),
+    ("नई एंट्री बनानी है", ""),
+    ("ek nayi mahila register karni hai, Geeta Devi, 5 mahine pregnant", "Geeta Devi, 5 mahine pregnant"),
+    ("Naya ghar jodo: Kavita Devi", "Kavita Devi"),
+    ("ghar jodo Seema", "Seema"),
+    ("Naina ke ghar gayi", None),
+])
+def test_new_entry_phrases(text, details):
+    import re
+    from app.brain.rules_brain import ADD
+    match = re.match(ADD, text, re.I)
+    assert (match[1] or match[2] or "" if match else None) == details

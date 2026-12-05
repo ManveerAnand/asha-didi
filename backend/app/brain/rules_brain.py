@@ -22,8 +22,14 @@ from .tools import (
 ASK = pair("Kiske ghar se aa rahi ho? Wahan kya hua?", "किसके घर से आ रही हो? वहाँ क्या हुआ?")
 ASK_SAVE = pair("Likh doon? Haan bolo, ya batao kya badalna hai.", "लिख दूँ? हाँ बोलो, या बताओ क्या बदलना है।")
 ADD = (
-    r"^\s*(?:didi[ ,]+|दीदी[ ,]+)?"
-    r"(?:naya ghar jodo|naya ghar add karo|ghar jodo|add household|नया घर जोड़(?:ो| दीजिए)|घर जोड़ो)\s*[:,-]?\s*(.*)"
+    r"^\s*(?:didi[ ,]+|दीदी[ ,]+)?(?:ek\s+|एक\s+)?"
+    r"(?:(?:naya|nayi|nai|new)\s+(?:ghar|entry|mahila|parivar|household|naam|beneficiary)"
+    r"|(?:नया|नई|नयी)\s+(?:घर|एंट्री|महिला|परिवार|नाम))"
+    r"(?:\s+(?:jodo|jod do|jodna hai|jodni hai|add karo|add karna hai|banao|banani hai|banana hai|"
+    r"register karo|register karna hai|register karni hai|darj karo|likho|"
+    r"जोड़ो|जोड़ दो|जोड़ दीजिए|जोड़ना है|जोड़नी है|बनाओ|बनानी है|बनाना है|दर्ज करो|रजिस्टर करो|रजिस्टर करनी है))?"
+    r"\s*(?:hai|है)?\s*[:,.-]?\s*(.*)"
+    r"|^\s*(?:ghar jodo|add household|घर जोड़ो)\s*[:,-]?\s*(.*)"
 )
 RELATION = re.compile(
     r"^(?P<names>.+?)\s+(?:(?:ji|जी)\s+)?"
@@ -222,13 +228,20 @@ def rules_turn(turn, intent=None, *, skip_pending=False):
     if not skip_pending and pending_turn(turn, intent):
         return
     add = re.match(ADD, turn.transcript, re.I)
+    retry = turn.state.pop("add_retry", None)
     if add:
-        fields = parse_household(add[1])
+        details = (add[1] or add[2] or "").strip(" ,.।")
+        fields = parse_household(details)
         try:
             validate(fields, object_schema(HOUSE_SCHEMA, "name", "name_hi", "category"), "fields")
             turn.add_household(fields)
         except ValueError:
-            turn.say(pair("Naya ghar kiska hai? Naam aur pehchaan bolo.", "नया घर किसका है? नाम और पहचान बोलो।"), expect_reply=True)
+            if not retry:  # ask once more; a second unclear answer drops back to normal talk
+                turn.state["adding_household"] = details or True
+            turn.say(pair("Naya ghar kiska hai? Naam aur pati ka naam bolo, jaise "
+                          "'Geeta Devi, Mohan ji ki patni, paanch mahine pregnant'.",
+                          "नया घर किसका है? नाम और पति का नाम बोलो, जैसे गीता देवी, मोहन जी की पत्नी, पाँच महीने की गर्भवती।"),
+                     expect_reply=True)
         return
     if intent == "hisaab":
         month = re.search(r"\b[0-9]{4}-(?:0[1-9]|1[0-2])\b", turn.transcript)

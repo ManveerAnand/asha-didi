@@ -89,6 +89,10 @@ export function Readback({ draft, review }: { draft: Draft; review: boolean }) {
       <h4>Jaanch</h4>
       <div className="tags">{readingTags(fields.readings).map((item) => <span key={item} className="tag changed-field">{item}</span>)}</div>
     </div>}
+    {(fields.other?.length ?? 0) > 0 && <div className="detail-block">
+      <h4>Aur</h4>
+      <div className="tags">{fields.other!.map((item) => <span key={item} className="tag changed-field">{otherLabels[item] ?? item}</span>)}</div>
+    </div>}
     {fields.services_given.length > 0 && <div className="detail-block">
       <h4>Di gayi seva</h4>
       <div className="tags">{fields.services_given.map((item) => <span key={item} className="tag changed-field">{serviceLabels[item]}</span>)}</div>
@@ -96,6 +100,12 @@ export function Readback({ draft, review }: { draft: Draft; review: boolean }) {
     <p className="draft-unsaved">Abhi save nahi hui</p>
   </article>;
 }
+
+const otherLabels: Record<string, string> = {
+  dizziness: "Chakkar", vomiting: "Ulti", diarrhoea: "Dast", cough: "Khansi", cold: "Sardi-zukaam",
+  weakness: "Kamzori", anaemia: "Khoon ki kami", rash: "Daane", ors_given: "ORS diya", zinc_given: "Zinc di",
+  delivered: "Delivery ho gayi",
+};
 
 function readingTags(r: Readings = {}): string[] {
   return [

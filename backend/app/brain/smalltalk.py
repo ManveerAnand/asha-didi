@@ -40,7 +40,13 @@ GOODBYE = (
 )
 HELP = (
     "kya kar sakti|kya kar sakte|madad|help|kaise use|kaise chalaun|kaise chalate|kya kya kar|"
-    "क्या कर सकती|क्या कर सकते|मदद|हेल्प|कैसे चलाऊं|कैसे चलाएं|क्या क्या कर"
+    "nahi pata|nahin pata|pata nahi|samajh nahi|kya bolna|kya bolun|kya boloon|kaise bolun|"
+    "क्या कर सकती|क्या कर सकते|मदद|हेल्प|कैसे चलाऊं|कैसे चलाएं|क्या क्या कर|"
+    "नहीं पता|पता नहीं|समझ नहीं|क्या बोलना|क्या बोलूं|क्या बोलूँ|कैसे बोलूं"
+)
+HOLD = (
+    "ek minute|ek min|ek second|ek sec|ruko|ruk jao|rukiye|thoda ruko|zara ruko|jara ruko|wait|hold on|"
+    "एक मिनट|एक सेकंड|रुको|रुक जाओ|रुकिए|थोड़ा रुको|ज़रा रुको|जरा रुको"
 )
 # Words that may surround an opener without turning it into a request ("hello didi, kaise ho aap?").
 SMALL = lex.normalized_set(
@@ -68,6 +74,8 @@ def kind(transcript, households=()):
         return None
     if lex.contains(words, HELP):
         return "help"
+    if lex.contains(words, HOLD) and len(tokens) <= 5:
+        return "hold"
     how = lex.contains(words, HOW_ARE_YOU)
     if how or (tokens & GREETING and tokens <= GREETING | SMALL):
         return "how_are_you" if how else "greeting"
@@ -82,7 +90,7 @@ def applies(found, state, draft):
     # Greetings and "what next" answer over an open draft and then resume it; the rest wait for it.
     if not found or any(state.get(key) for key in OPEN_STATES):
         return False
-    return found in {"greeting", "how_are_you", "next_work"} or draft is None
+    return found in {"greeting", "how_are_you", "next_work", "hold"} or draft is None
 
 
 def salutation(now=None):
@@ -128,13 +136,16 @@ def join(*parts):
 
 
 def reply(turn, found, now=None):
+    if found == "hold":
+        turn.say(pair("Theek hai, jab tayyar ho tab bolo.", "ठीक है, जब तैयार हो तब बोलो।"), expect_reply=True)
+        return
     if found in {"thanks", "goodbye", "help"}:
         if found == "help":
             turn.say(pair(
                 "Main visit likhti hoon, khatre ke lakshan pakadti hoon, aur hisaab rakhti hoon. Bolo jaise: "
-                "'Sunita ke ghar gayi, BP check kiya', 'aage kya kaam hai', ya 'mera hisaab'.",
+                "'Sunita ke ghar gayi, BP check kiya', 'naya ghar jodo', 'aage kya kaam hai', ya 'mera hisaab'.",
                 "मैं विज़िट लिखती हूँ, ख़तरे के लक्षण पकड़ती हूँ, और हिसाब रखती हूँ। बोलो जैसे: "
-                "सुनीता के घर गई, बी पी चेक किया; आगे क्या काम है; या मेरा हिसाब।"), expect_reply=True)
+                "सुनीता के घर गई, बी पी चेक किया; नया घर जोड़ो; आगे क्या काम है; या मेरा हिसाब।"), expect_reply=True)
             return
         if found == "thanks":
             turn.say(pair("Koi baat nahi! Aur kuch?", "कोई बात नहीं! और कुछ?"), expect_reply=True)

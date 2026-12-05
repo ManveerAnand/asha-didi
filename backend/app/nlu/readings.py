@@ -84,12 +84,53 @@ def reading_labels(readings: dict) -> list[tuple[str, str]]:
     return labels
 
 
-def merge_readings(fields: dict, transcript: str) -> dict:
-    """Fields with readings from `transcript` merged in; danger codes implied only by a replaced reading are dropped."""
+def merge_readings(fields: dict, transcript: str, *, keep_symptoms: bool = False) -> dict:
+    """Fields with readings and other observations from `transcript` merged in.
+
+    Danger codes implied only by a replaced reading are dropped unless the speaker named symptoms this turn.
+    """
+    fields = dict(fields)
+    found, denied = other_in(transcript)
+    if found or denied:
+        fields["other"] = [code for code in dict.fromkeys([*(fields.get("other") or []), *found]) if code not in denied]
     new = readings_in(transcript)
-    if not new:
-        return fields
-    old = fields.get("readings") or {}
-    stale = set(reading_symptoms(old, fields.get("visit_type")))
-    return {**fields, "readings": {**old, **new},
-            "symptoms": [code for code in fields.get("symptoms", []) if code not in stale]}
+    if new:
+        old = fields.get("readings") or {}
+        stale = set() if keep_symptoms else set(reading_symptoms(old, fields.get("visit_type")))
+        fields["readings"] = {**old, **new}
+        fields["symptoms"] = [code for code in fields.get("symptoms", []) if code not in stale]
+    return fields
+
+
+# Things an ASHA reports that no danger rule covers. Recorded and read back so nothing said is lost.
+OTHER = {
+    "dizziness": ("chakkar", "चक्कर", r"chakkar|chakar|चक्कर"),
+    "vomiting": ("ulti", "उल्टी", r"ulti|ultee|ultiyan|vomit\w*|उल्टी|उल्टियां|उल्टियाँ"),
+    "diarrhoea": ("dast", "दस्त", r"dast|loose motion\w*|diarrh?o?ea|दस्त"),
+    "cough": ("khansi", "खाँसी", r"khansi|khaansi|khasi|cough|खांसी|खाँसी"),
+    "cold": ("sardi-zukaam", "सर्दी-ज़ुकाम", r"zukaam|jukam|jukaam|sardi|ज़ुकाम|जुकाम|सर्दी"),
+    "weakness": ("kamzori", "कमज़ोरी", r"kamzori|kamjori|weakness|कमज़ोरी|कमजोरी"),
+    "anaemia": ("khoon ki kami", "खून की कमी", r"khoon ki kami|khun ki kami|anaemia|anemia|खून की कमी"),
+    "rash": ("daane", "दाने", r"daane|dane|rash|दाने"),
+    "ors_given": ("ORS diya", "ओआरएस दिया", r"ors|ओआरएस"),
+    "zinc_given": ("zinc di", "ज़िंक दी", r"zinc|जिंक|ज़िंक"),
+    "delivered": ("delivery ho gayi", "डिलीवरी हो गई",
+                  r"delivery ho gayi|delivery hui|delivery ho gai|prasav ho gaya|bachcha hua|bachchi hui|"
+                  r"डिलीवरी हो गई|डिलीवरी हुई|प्रसव हो गया|बच्चा हुआ|बच्ची हुई"),
+}
+_NOT = r"(?:\s+(?:nahi|nahin|nhi|na|no|नहीं|नही|ना)\b|\s+(?:\S+\s+){0,2}(?:nahi|nahin|नहीं)\s+(?:hai|hain|है|हैं|tha|थी|था|ho|हो|aa|आ|aaya|आया|di|दी|diya|दिया)\b)"
+_OTHER_RE = {code: re.compile(rf"(?<![\w\u0900-\u097f])(?:{pattern})(?![\w\u0900-\u097f])({_NOT})?", re.I)
+             for code, (_, _, pattern) in OTHER.items()}
+
+
+def other_in(transcript: str) -> tuple[list[str], list[str]]:
+    """(affirmed, denied) codes for observations outside the danger rules."""
+    found, denied = [], []
+    for code, pattern in _OTHER_RE.items():
+        for match in pattern.finditer(transcript):
+            (denied if match.group(1) else found).append(code)
+    return list(dict.fromkeys(found)), [code for code in dict.fromkeys(denied) if code not in found]
+
+
+def other_labels(codes: list[str]) -> list[tuple[str, str]]:
+    return [OTHER[code][:2] for code in codes if code in OTHER]

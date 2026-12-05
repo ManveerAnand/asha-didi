@@ -1,5 +1,5 @@
 from .numbers import number_words_hi, number_words_roman
-from .readings import reading_labels, reading_symptoms
+from .readings import other_labels, reading_labels, reading_symptoms
 
 
 _SYMPTOM_LABELS = {
@@ -91,6 +91,7 @@ def readback(fields: dict, household: dict | None) -> dict:
         [_SYMPTOM_LABELS[code] for code in fields.get("symptoms", ())
          if code in _SYMPTOM_LABELS and code not in reading_symptoms(readings, visit_type)],
         reading_labels(readings),
+        other_labels(fields.get("other") or []),
         [_SERVICE_LABELS[code] for code in fields.get("services_given", ()) if code in _SERVICE_LABELS],
     ):
         if labels:

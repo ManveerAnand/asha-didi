@@ -27,7 +27,7 @@ PLACE_WORDS_HI = {
 }
 EMPTY_FIELDS = {
     "beneficiary_id": None, "beneficiary_name": None, "visit_type": None, "pregnancy_month": None,
-    "child_age_days": None, "symptoms": [], "services_given": [], "referral_made": False, "readings": {},
+    "child_age_days": None, "symptoms": [], "services_given": [], "referral_made": False, "readings": {}, "other": [],
 }
 DRAFT_STATE_KEYS = ("draft_id", "pending", "duplicate", "switch_visit", "correcting_identity",
                     "draft_utterances", "resume_after_confirmation", "opening_question", "name_visit")
