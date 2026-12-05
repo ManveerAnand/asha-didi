@@ -10,7 +10,7 @@ from app.nlu.extract import _household_age
 from app.nlu.intent import classify, is_filler, is_no_symptoms, is_uncertain, readback_assent
 from app.nlu.lexicon import contains, normalize_token, tokenize
 
-from . import llm
+from . import llm, smalltalk
 from .rules_brain import ADD, ASK, is_work_query, pending_turn, rules_turn, select_household
 from .tools import (
     DRAFT_STATE_KEYS, IDENTITY, TOOLS, Turn, find_matches, has_recent_readback, household_question, identity_query,
@@ -184,6 +184,13 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
     if draft and isinstance(state.get("duplicate"), dict):
         turn = make_turn("rules")
         await asyncio.to_thread(pending_turn, turn, intent)
+        return turn
+
+    # Greetings and "what next" always get the same rule-built answer, never a model's improvisation.
+    opener = smalltalk.kind(transcript, households)
+    if smalltalk.applies(opener, state, draft):
+        turn = make_turn("rules")
+        await asyncio.to_thread(smalltalk.reply, turn, opener)
         return turn
 
     if draft and is_work_query(transcript, intent):

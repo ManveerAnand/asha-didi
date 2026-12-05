@@ -1,0 +1,175 @@
+"""Fixed replies for conversation openers and "what next" questions.
+
+These are answered by rules, never by the model, so that the same question always gets the same
+shape of answer. The answer is built from the same /api/today list the screen shows, in the same order.
+"""
+from datetime import datetime, timedelta, timezone
+
+from app import routes
+from app.db import connect
+from app.nlu import lexicon as lex
+from app.nlu.intent import classify
+
+from .tools import hi_name, household_question, number, pair
+
+
+IST = timezone(timedelta(hours=5, minutes=30))  # the server may run in UTC; ASHAs are in India
+GREETING = lex.normalized_set(
+    "namaste namaskar namskar pranam parnam pranaam hello helo hi hey ram radhe jai shri sita suprabhat "
+    "good morning evening afternoon shubh sandhya din "
+    "नमस्ते नमस्कार प्रणाम परनाम हेलो हैलो हाय राम राधे जय श्री सीता सुप्रभात गुड मॉर्निंग शुभ संध्या"
+)
+HOW_ARE_YOU = (
+    "kaise ho|kaisi ho|kaise hain|kaisi hain|kaisan ba|kaisan baadu|kya haal|kya hal|haal chaal|hal chal|"
+    "how are you|कैसे हो|कैसी हो|कैसे हैं|कैसी हैं|कइसन बा|कैसन बा|कइसन बाड़ू|क्या हाल|हाल चाल"
+)
+NEXT_WORK = (
+    "aage kya|aage kaun|aage kaunsa|aage kahan|age kya|ab kya karna|ab kya karu|ab kya karun|ab kya karoon|"
+    "kya karna chahiye|kya karu ab|kya karun ab|ab kahan|agla ghar kaun|agla ghar kaunsa|agla ghar kya|"
+    "agle ghar|kya baaki|kya baki|kitna baaki|kitna baki|kaam baaki|kam baki|bacha hai|bache hain|"
+    "aaj ka kaam|aaj kya karna|aaj kya kaam|next kya|what next|what should i do|sabse zaroori|sabse jaruri|"
+    "pehle kahan|pahle kahan|pehle kis|pahle kis|"
+    "आगे क्या|आगे कौन|आगे कहाँ|अब क्या करना|अब क्या करूँ|अब क्या करूं|क्या करना चाहिए|अब कहाँ|अब कहां|"
+    "अगला घर कौन|अगला घर कौनसा|अगले घर|क्या बाकी|कितना बाकी|काम बाकी|बचा है|बचे हैं|आज का काम|"
+    "आज क्या करना|आज क्या काम|सबसे ज़रूरी|सबसे जरूरी|पहले कहाँ|पहले कहां|पहले किस|का करे के बा|अब का करीं"
+)
+THANKS = "dhanyawad|dhanyavad|shukriya|thank you|thanks|thank u|धन्यवाद|शुक्रिया|थैंक यू|थैंक्यू"
+GOODBYE = (
+    "bye|alvida|phir milte|fir milte|kal milte|aaj itna hi|aaj bas|chalo bas|band karo|"
+    "बाय|अलविदा|फिर मिलते|कल मिलते|आज इतना ही|आज बस|चलो बस|बंद करो"
+)
+HELP = (
+    "kya kar sakti|kya kar sakte|madad|help|kaise use|kaise chalaun|kaise chalate|kya kya kar|"
+    "क्या कर सकती|क्या कर सकते|मदद|हेल्प|कैसे चलाऊं|कैसे चलाएं|क्या क्या कर"
+)
+# Words that may surround an opener without turning it into a request ("hello didi, kaise ho aap?").
+SMALL = lex.normalized_set(
+    "didi ji aap tum tu sab theek thik hai hain ho ba bate aur or acha achha bahut accha ok okay to toh "
+    "दीदी जी आप तुम तू सब ठीक है हैं हो बा बाटे और अच्छा बहुत ओके तो"
+)
+OPEN_STATES = ("duplicate", "switch_visit", "pending", "new_household")
+
+
+def kind(transcript, households=()):
+    """Opener or "what next" kind for a transcript that is only that, else None."""
+    words = lex.tokenize(transcript)
+    tokens = {lex.normalize_token(word) for word in words if word != "|"}
+    names = {lex.normalize_token(word) for h in households for key in ("name", "name_hi")
+             for word in lex.tokenize(h.get(key) or "")} - SMALL
+    if not tokens or tokens & names:
+        return None
+    intent = classify(transcript)
+    # Visits, earnings, cancels and questions about one household keep their existing handling.
+    if intent in {"log_visit", "hisaab", "cancel", "no"} or household_question(transcript):
+        return None
+    if lex.contains(words, NEXT_WORK):
+        return "next_work"
+    if intent == "today_list":
+        return None
+    if lex.contains(words, HELP):
+        return "help"
+    how = lex.contains(words, HOW_ARE_YOU)
+    if how or (tokens & GREETING and tokens <= GREETING | SMALL):
+        return "how_are_you" if how else "greeting"
+    if lex.contains(words, THANKS) and len(tokens) <= 5:
+        return "thanks"
+    if lex.contains(words, GOODBYE) and len(tokens) <= 5:
+        return "goodbye"
+    return None
+
+
+def applies(found, state, draft):
+    # Greetings and "what next" answer over an open draft and then resume it; the rest wait for it.
+    if not found or any(state.get(key) for key in OPEN_STATES):
+        return False
+    return found in {"greeting", "how_are_you", "next_work"} or draft is None
+
+
+def salutation(now=None):
+    hour = (now or datetime.now(IST)).hour
+    return ("Suprabhat", "सुप्रभात") if hour < 12 else ("Namaste", "नमस्ते") if hour < 17 else ("Shubh sandhya", "शुभ संध्या")
+
+
+def asha_name():
+    with connect() as db:
+        name = routes.asha_from(db)["name"].split()[0]
+    return name, hi_name(name)
+
+
+def progress(items):
+    pending = [item for item in items if not item["done_today"]]
+    return len(items), len(items) - len(pending), pending
+
+
+def first_stop(item, lead):
+    text, speech = lead
+    reason_text, reason_speech = item["reason_text"].rstrip(" .।"), item["reason_speech"].rstrip(" .।")
+    return pair(f"{text} {item['name']} ke ghar jao: {reason_text}.", f"{speech} {item['name_hi']} के घर जाओ: {reason_speech}।")
+
+
+def summary(schedule):
+    total, done, pending = progress(schedule["items"])
+    if not total:
+        return pair("Aaj koi ghar baaki nahi hai.", "आज कोई घर बाकी नहीं है।"), pending
+    if not pending:
+        count = number(total)
+        return pair(f"Aaj ke sab {count['text']} ghar ho gaye. Bahut badhiya!",
+                    f"आज के सब {count['speech']} घर हो गए। बहुत बढ़िया!"), pending
+    total_n, done_n, left_n = number(total), number(done), number(len(pending))
+    if not done:
+        return pair(f"Aaj {total_n['text']} ghar baaki hain.", f"आज {total_n['speech']} घर बाकी हैं।"), pending
+    return pair(f"Aaj {total_n['text']} ghar hain: {done_n['text']} ho gaye, {left_n['text']} baaki.",
+                f"आज {total_n['speech']} घर हैं: {done_n['speech']} हो गए, {left_n['speech']} बाकी।"), pending
+
+
+def join(*parts):
+    return pair(" ".join(part["text"] for part in parts if part["text"]),
+                " ".join(part["speech"] for part in parts if part["speech"]))
+
+
+def reply(turn, found, now=None):
+    if found in {"thanks", "goodbye", "help"}:
+        if found == "help":
+            turn.say(pair(
+                "Main visit likhti hoon, khatre ke lakshan pakadti hoon, aur hisaab rakhti hoon. Bolo jaise: "
+                "'Sunita ke ghar gayi, BP check kiya', 'aage kya kaam hai', ya 'mera hisaab'.",
+                "मैं विज़िट लिखती हूँ, ख़तरे के लक्षण पकड़ती हूँ, और हिसाब रखती हूँ। बोलो जैसे: "
+                "सुनीता के घर गई, बी पी चेक किया; आगे क्या काम है; या मेरा हिसाब।"), expect_reply=True)
+            return
+        if found == "thanks":
+            turn.say(pair("Koi baat nahi! Aur kuch?", "कोई बात नहीं! और कुछ?"), expect_reply=True)
+            return
+        status, _ = summary(routes.today())
+        turn.state.pop("awaiting_next_house", None)
+        turn.say(join(pair("Theek hai, phir milte hain.", "ठीक है, फिर मिलते हैं।"), status))
+        return
+    schedule = routes.today()
+    status, pending = summary(schedule)
+    turn.state.pop("awaiting_next_house", None)
+    if found == "next_work":
+        if not pending:
+            tail = pair("Kal ki list sunni ho to bolo 'kal kahan jaana hai'.",
+                        "कल की सूची सुननी हो तो बोलो: कल कहाँ जाना है।") if schedule["items"] else pair("", "")
+            turn.say(join(status, tail), {"type": "show_today", "today": schedule})
+            return
+        steps = [first_stop(pending[0], ("Ab", "अब"))]
+        later = pending[1:3]
+        if later:
+            steps.append(pair("Uske baad " + ", phir ".join(item["name"] for item in later) + ".",
+                              "उसके बाद " + ", फिर ".join(item["name_hi"] for item in later) + "।"))
+        count = number(len(pending))
+        steps.append(pair(f"Aaj {count['text']} ghar baaki.", f"आज {count['speech']} घर बाकी।"))
+        turn.say(join(*steps), {"type": "show_today", "today": schedule}, expect_reply=True)
+        return
+    hello_text, hello_speech = salutation(now)
+    name, name_hi = asha_name()
+    opener = pair(f"{hello_text}, {name} didi!", f"{hello_speech}, {name_hi} दीदी!")
+    if found == "how_are_you":
+        opener = join(opener, pair("Main theek hoon.", "मैं ठीक हूँ।"))
+    parts = [opener, status]
+    if pending:
+        urgent = pending[0].get("urgency") == "danger"
+        parts.append(first_stop(pending[0], ("Sabse pehle", "सबसे पहले") if urgent else ("Pehle", "पहले")))
+    parts.append(pair("Kahan se shuru karein?", "कहाँ से शुरू करें?") if pending
+                 else pair("Kisi visit ki baat karni ho to bolo.", "किसी विज़िट की बात करनी हो तो बोलो।"))
+    turn.say(join(*parts), {"type": "show_today", "today": schedule}, expect_reply=True)

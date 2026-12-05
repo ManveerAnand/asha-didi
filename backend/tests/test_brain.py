@@ -434,7 +434,7 @@ def test_provider_fallback_logs_exception_without_key(client, monkeypatch, caplo
 ])
 def test_gemini_final_has_safe_clarification_without_fallback(client, monkeypatch, caplog, raw, expected):
     mock_provider(monkeypatch, [raw])
-    reply = turn(client, "Namaste didi")
+    reply = turn(client, "Aaj mausam accha hai")
     assert reply["brain"] == "gemini"
     assert reply["reply"] == expected
     assert reply["actions"] == []
@@ -547,7 +547,7 @@ def test_no_cancel_today_and_hisaab_run_without_provider(client, monkeypatch):
 
 def test_clear_answer_to_generic_question_does_not_call_provider(client, monkeypatch):
     requests = mock_provider(monkeypatch, [agent.GENERIC])
-    first = turn(client, "Namaste didi")
+    first = turn(client, "Aaj mausam accha hai")
     assert first["expect_reply"]
     second = turn(client, "ok", first)
     assert second["brain"] == "rules"

@@ -74,7 +74,7 @@ export function Home({ today, updatedAt, earned, highlighted, offline, failed, o
   confirmedHousehold: number | null; updatedAt: string | null; actions?: ReactNode; voice?: ReactNode; sidebar?: boolean; featuredId?: number;
 }) {
   const hour = new Date().getHours();
-  const salutation = hour < 11 ? "Suprabhat" : hour < 17 ? "Namaste" : "Shubh sandhya";
+  const salutation = hour < 12 ? "Suprabhat" : hour < 17 ? "Namaste" : "Shubh sandhya";
   const Container = sidebar ? "div" : "main";
   return <Container className="home">
     {!sidebar && <div className="home-side">
