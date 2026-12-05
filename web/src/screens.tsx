@@ -12,7 +12,7 @@ export function Header({ anm, desktop, onHome, onTour, tourAvailable, today, ear
       <img src="/icons/favicon.svg" width="38" height="38" alt="" />
       <span>ASHA Didi</span>
     </a>;
-  const help = <><button className="tour-help" type="button" aria-label="ASHA Didi ka tour" disabled={!tourAvailable} onClick={onTour}>?</button><NewDemo /></>;
+  const help = <><button className="tour-help" type="button" aria-label="ASHA Didi ka tour" disabled={!tourAvailable} onClick={onTour}>?</button><NewDemo compact={!desktop} /></>;
   if (desktop) {
     const now = new Date();
     const hour = now.getHours();
@@ -40,12 +40,12 @@ export function Header({ anm, desktop, onHome, onTour, tourAvailable, today, ear
     {brand}
     <div className="header-actions">
       {help}
-      <a className="role-switch" href={anm ? "#/" : "#/anm"} data-tour={anm ? "asha" : "anm"}>{anm ? "ASHA view" : "ANM view"}<Icon name="arrow" size={18} /></a>
+      <a className="role-switch" href={anm ? "#/" : "#/anm"} data-tour={anm ? "asha" : "anm"}>{anm ? "ASHA" : "ANM"}<span className="role-view"> view</span><Icon name="arrow" size={18} /></a>
     </div>
   </header>;
 }
 
-function NewDemo() {
+function NewDemo({ compact }: { compact: boolean }) {
   const [state, setState] = useState<"idle" | "confirm" | "busy" | "failed">("idle");
   async function reset() {
     setState("busy");
@@ -57,7 +57,8 @@ function NewDemo() {
     }
   }
   return <div className="new-demo">
-    <button type="button" className="new-demo-button" aria-expanded={state !== "idle"} onClick={() => setState(state === "idle" ? "confirm" : "idle")}>Naya demo</button>
+    <button type="button" className="new-demo-button" aria-expanded={state !== "idle"} aria-label="Naya demo" title="Naya demo"
+      onClick={() => setState(state === "idle" ? "confirm" : "idle")}>{compact ? <Icon name="retry" size={22} /> : "Naya demo"}</button>
     {state !== "idle" && <div className="new-demo-confirm" role="dialog" aria-label="Naya demo">
       <p>{state === "failed" ? "Abhi nahi ho paaya. Phir koshish karein?" : "Sab demo data phir se shuru karein?"}</p>
       <div>

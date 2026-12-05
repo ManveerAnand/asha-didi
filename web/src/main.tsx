@@ -694,7 +694,7 @@ function App() {
   };
   const quickReply = expectReply && online && !panels.some((panel) => panel.type === "show_draft" || panel.type === "disambiguate" || panel.type === "duplicate");
   // Haan/Nahi only for yes/no questions; an open question ("Agla ghar kaunsa hai?") gets a household picker or a speak hint.
-  const openQuestion = /(kaun|kaunsa|kis|kise|kiske|kiska|kiski|kitne|kitna|kitni|kahan|kab|kaise|naam)/i.test(prompt);
+  const openQuestion = /\b(kaun|kaunsa|kis|kise|kiske|kiska|kiski|kitne|kitna|kitni|kahan|kab|kaise|naam)\b/i.test(prompt);
   const houseChoices = openQuestion && /ghar|kiske|naam/i.test(prompt) ? (today?.items ?? []).filter((item) => !item.done_today).slice(0, 6) : [];
   const quickActions = quickReply && <div className="card stack quick-reply">
     {prompt && <p>{prompt}</p>}
