@@ -4,6 +4,7 @@ from difflib import SequenceMatcher
 
 from . import lexicon as lex
 from .numbers import DAY_UNITS, MONTH_UNITS, parse_number
+from .readings import merge_readings, readings_in
 from .symptoms import symptoms_in
 
 
@@ -293,6 +294,7 @@ def extract(transcript: str, households: list[dict]) -> dict:
         "symptoms": symptoms,
         "services_given": services,
         "referral_made": bool(referred),
+        "readings": readings_in(transcript),
     }
     return _result(fields, matches, fuzzy, source)
 
@@ -340,4 +342,8 @@ def apply_correction(fields: dict, utterance: str, households: list[dict]) -> di
         ))
     if referred is not None:
         revised["referral_made"] = referred
+    if not symptom_mentioned:
+        revised = merge_readings(revised, utterance)
+    else:
+        revised["readings"] = {**(fields.get("readings") or {}), **readings_in(utterance)}
     return _result(revised, matches, fuzzy)

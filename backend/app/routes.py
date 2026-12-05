@@ -64,6 +64,16 @@ Symptoms = list[Literal[
     "severe_abdominal_pain", "reduced_fetal_movement", "high_bp", "fever", "not_feeding",
     "fast_breathing", "cold_body", "jaundice", "lethargy", "umbilical_infection",
 ]]
+class Readings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    temp_f: float | None = Field(default=None, ge=90, le=110)
+    bp_sys: int | None = Field(default=None, ge=60, le=260)
+    bp_dia: int | None = Field(default=None, ge=30, le=180)
+    weight_kg: float | None = Field(default=None, gt=0, le=200)
+    hb: float | None = Field(default=None, ge=2, le=22)
+
+
 Services = list[Literal[
     "ifa_tablets", "tt_injection", "bp_check", "weight_check", "vaccine_given",
     "fp_counselling", "fp_service_done", "referral_slip",
@@ -119,6 +129,7 @@ class DraftFieldsInput(BaseModel):
     symptoms: Symptoms = Field(default_factory=list)
     services_given: Services = Field(default_factory=list)
     referral_made: bool = False
+    readings: Readings = Field(default_factory=Readings)
 
 
 def household_card(row):
@@ -583,6 +594,11 @@ def prepare_draft(fields, households, *, candidates=None, missing=None, low_conf
         fields = DraftFieldsInput.model_validate(fields).model_dump()
     except ValidationError as exc:
         raise HTTPException(422, "invalid draft fields") from exc
+    from app.nlu.readings import reading_symptoms
+
+    fields["readings"] = {key: value for key, value in fields["readings"].items() if value is not None}
+    fields["symptoms"] = list(dict.fromkeys(
+        [*fields["symptoms"], *reading_symptoms(fields["readings"], fields["visit_type"])]))
     if source not in ("rules", "llm"):
         raise HTTPException(422, "invalid draft source")
     if fields["beneficiary_id"] is not None:
@@ -674,7 +690,7 @@ def visit_from(db, visit_id):
     row = db.execute(
         """
         SELECT id, household_id, visit_type, pregnancy_month, child_age_days, symptoms,
-               services_given, referral_made, transcript, visit_date, client_id
+               services_given, referral_made, readings, transcript, visit_date, client_id
         FROM visits WHERE id = ?
         """,
         (visit_id,),
@@ -685,10 +701,12 @@ def visit_from(db, visit_id):
     visit["symptoms"] = json.loads(visit["symptoms"])
     visit["services_given"] = json.loads(visit["services_given"])
     visit["referral_made"] = bool(visit["referral_made"])
+    visit["readings"] = json.loads(visit["readings"])
     return visit
 
 
 def summarize_visit(visit):
+    from app.nlu.readings import reading_labels
     from app.nlu.speech import _SERVICE_LABELS, child_age
 
     visit_type = visit["visit_type"]
@@ -700,6 +718,7 @@ def summarize_visit(visit):
         text, speech = child_age(age)
         pieces.append((f"{text} ka bachcha", f"{speech} का बच्चा"))
     pieces.extend(danger.OBSERVATIONS[code] for code in visit["symptoms"] if code in danger.OBSERVATIONS)
+    pieces.extend(reading_labels(visit.get("readings") or {}))
     pieces.extend(_SERVICE_LABELS[code] for code in visit["services_given"] if code in _SERVICE_LABELS)
     if visit["referral_made"] and "referral_slip" not in visit["services_given"]:
         pieces.append(("refer kiya", "रेफ़र किया"))
@@ -750,13 +769,13 @@ def confirm_visit(db, fields, recorded_at, transcript="", client_id=None, force=
     visit_id = db.execute(
         """
         INSERT INTO visits (household_id, visit_type, pregnancy_month, child_age_days, symptoms,
-                            services_given, referral_made, transcript, visit_date, client_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            services_given, referral_made, readings, transcript, visit_date, client_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             household_id, visit_type, fields.get("pregnancy_month"), age, json.dumps(fields["symptoms"]),
             json.dumps(services), fields.get("referral_made", "referral_slip" in services),
-            transcript, day, client_id,
+            json.dumps(fields.get("readings") or {}), transcript, day, client_id,
         ),
     ).lastrowid
     visit = visit_from(db, visit_id)

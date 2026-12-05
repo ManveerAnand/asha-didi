@@ -97,7 +97,7 @@ def seed_if_empty():
                 household_id = household_ids[index % len(household_ids)]
                 _, _, _, _, month, age, _ = households[household_id - 1]
                 child_age = max(0, age - (today - recorded_date).days) if age is not None else None
-                symptoms = ["bleeding"] if danger_seed else []
+                symptoms = ["high_bp", "swelling"] if danger_seed else []
                 recorded_at = f"{recorded_date.isoformat()}T00:00:00"
                 transcript = ""
                 if visit_type == "FP_REFERRAL" and "referral_slip" in services:

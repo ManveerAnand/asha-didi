@@ -10,6 +10,7 @@ from app import routes
 from app.nlu import lexicon as lex
 from app.nlu.extract import VISIT_TYPES, _CATEGORY_VISIT, _beneficiary, _household_age, _name_token, _quantity, apply_correction
 from app.nlu.numbers import MONTH_UNITS, number_words_hi, number_words_roman, parse_number
+from app.nlu.readings import merge_readings
 from app.nlu.speech import _SYMPTOM_LABELS, child_age
 
 
@@ -26,7 +27,7 @@ PLACE_WORDS_HI = {
 }
 EMPTY_FIELDS = {
     "beneficiary_id": None, "beneficiary_name": None, "visit_type": None, "pregnancy_month": None,
-    "child_age_days": None, "symptoms": [], "services_given": [], "referral_made": False,
+    "child_age_days": None, "symptoms": [], "services_given": [], "referral_made": False, "readings": {},
 }
 DRAFT_STATE_KEYS = ("draft_id", "pending", "duplicate", "switch_visit", "correcting_identity",
                     "draft_utterances", "resume_after_confirmation", "opening_question", "name_visit")
@@ -678,6 +679,8 @@ class Turn:
             fill_register_ages(revised, household)
         for key in ("symptoms", "services_given"):
             revised[key] = list(dict.fromkeys(revised[key]))
+        # Measured values come from the words spoken, never from the model.
+        revised = merge_readings(revised, narration)
         if queue is not None:
             self.state["remaining_visits"] = queue
         metadata = [{key: h[key] for key in ("id", "name", "name_hi", "category")} for h in candidates]

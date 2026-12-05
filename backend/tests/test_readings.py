@@ -1,0 +1,45 @@
+import pytest
+
+from tests.test_api import client  # noqa: F401 (fixture)
+
+from app.nlu.intent import classify, is_filler
+from app.nlu.readings import merge_readings, reading_symptoms, readings_in
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Anjali ke bachche ko 103 bukhar hai", {"temp_f": 103.0}),
+    ("9 mahine ka bachcha, 103 ka fever", {"temp_f": 103.0}),
+    ("तापमान 38.5 था", {"temp_f": 101.3}),
+    ("बुखार १०२ है", {"temp_f": 102.0}),
+    ("BP 140/90 tha", {"bp_sys": 140, "bp_dia": 90}),
+    ("बीपी 150 बाय 100", {"bp_sys": 150, "bp_dia": 100}),
+    ("बच्चे का वजन 3 किलो", {"weight_kg": 3.0}),
+    ("Hb 9 tha", {"hb": 9.0}),
+    ("Lalita 4 mahine BP check kiya", {}),
+    ("Rekha ke bachche ko bukhar hai, 7 din ka", {}),
+])
+def test_readings_in(text, expected):
+    assert readings_in(text) == expected
+
+
+def test_reading_implies_danger_and_correction_drops_stale_code():
+    assert reading_symptoms({"temp_f": 103}, "ANC") == ["high_fever"]
+    assert reading_symptoms({"temp_f": 100}, "HBNC") == ["fever"]
+    assert reading_symptoms({"bp_sys": 150, "bp_dia": 100}, "ANC") == ["high_bp"]
+    fields = {"visit_type": "ANC", "symptoms": ["high_fever", "swelling"], "readings": {"temp_f": 103.0}}
+    revised = merge_readings(fields, "nahi, bukhar 99 tha")
+    assert revised["readings"] == {"temp_f": 99.0} and revised["symptoms"] == ["swelling"]
+
+
+def test_spoken_temperature_reaches_the_draft(client):
+    draft = client.post("/api/visits/draft", json={"transcript": "Rekha ke bachche ko 103 bukhar hai"}).json()
+    assert draft["fields"]["readings"] == {"temp_f": 103.0}
+    assert "fever" in draft["fields"]["symptoms"]
+    assert "103 degree bukhar" in draft["readback"]["text"]
+
+
+@pytest.mark.parametrize("text, filler", [("अरे", True), ("हैं", True), ("arre didi", True),
+                                          ("hai ji", False), ("ji", False), ("haan hai", False)])
+def test_stray_exclamations_are_fillers(text, filler):
+    assert is_filler(text) is filler
+    assert (classify(text) == "unknown") or not filler

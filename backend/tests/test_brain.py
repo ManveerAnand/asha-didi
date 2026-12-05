@@ -583,7 +583,7 @@ def test_model_cannot_omit_anc_type_or_use_register_month_for_explicit_statement
 def test_name_only_uses_open_alerts_due_items_and_category(client, monkeypatch, configured):
     requests = mock_provider(monkeypatch, []) if configured else []
     cases = [
-        ("Mamta Devi", "ANC", "Aaj bhi khoon aa raha hai?"),
+        ("Mamta Devi", "ANC", "Kya aaj bhi yahi dikkat hai?"),
         ("Rekha Kumari", "HBNC", "teesra (3) din"),
         ("Anjali", "IMMUNISATION", "Aaj teeka laga"),
         ("Pooja Devi", "FP_REFERRAL", "follow-up baaki"),
@@ -622,7 +622,7 @@ def test_clarifications_escalate_and_filler_does_not_count(client, monkeypatch, 
     assert first["expect_reply"]
     assert first["reply"]["text"] == "Kiske ghar se aa rahi ho? Wahan kya hua?"
     filler = turn(client, "haan to... matlab", first)
-    assert filler["reply"]["text"] == "Haan didi, bolo."
+    assert filler["reply"]["text"] == "Haan, bolo."
     assert filler["expect_reply"] and not filler["actions"]
     second = turn(client, "xyzzy", filler)
     assert "Jaise" in second["reply"]["text"] and "Rekha Kumari" in second["reply"]["text"]
@@ -639,15 +639,15 @@ def test_clarifications_escalate_and_filler_does_not_count(client, monkeypatch, 
 
 def test_keyless_clear_reply_recovers_after_touch_fallback(client, monkeypatch):
     first = turn(client, "Mamta Devi")
-    assert "Aaj bhi khoon aa raha hai?" in first["reply"]["text"]
+    assert "Kya aaj bhi yahi dikkat hai?" in first["reply"]["text"]
     second = turn(client, "aaj mausam accha hai", first, "draft")
     assert "Jaise" in second["reply"]["text"] and second["expect_reply"]
     third = turn(client, "aaj mausam accha hai", second, "draft")
     assert third["reply"]["text"] == "Neeche likh bhi sakti hain."
     assert not third["expect_reply"]
     fourth = turn(client, "matlab woh", third, "draft")
-    assert fourth["reply"]["text"] == "Haan didi, bolo." and fourth["expect_reply"]
-    fifth = turn(client, "khoon ab nahi aa raha, sab theek hai", fourth, "draft")
+    assert fourth["reply"]["text"] == "Haan, bolo." and fourth["expect_reply"]
+    fifth = turn(client, "aaj koi dikkat nahi, sab theek hai", fourth, "draft")
     draft = action(fifth, "show_draft")["draft"]
     assert draft["draft_id"] == action(first, "show_draft")["draft"]["draft_id"]
     assert draft["fields"]["symptoms"] == [] and draft["missing"] == []
@@ -884,7 +884,7 @@ def test_pause_split_narration_is_one_visit(client, monkeypatch, configured):
     opened = action(beginning, "show_draft")["draft"]
     assert "visit_details" in opened["missing"]
     pause = turn(client, "woh... matlab...", beginning, "draft")
-    assert pause["reply"]["text"] == "Haan didi, bolo." and pause["expect_reply"]
+    assert pause["reply"]["text"] == "Haan, bolo." and pause["expect_reply"]
     update = turn(client, "...chhatha mahina BP zyada", pause, "draft")
     draft = action(update, "show_draft")["draft"]
     assert draft["draft_id"] == opened["draft_id"]

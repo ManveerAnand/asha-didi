@@ -233,7 +233,7 @@ def test_gemini_enabled_only_for_unresolved_draft_and_preserves_rules(households
         )
 
     known = extract("Lalita chaar mahine", households)["fields"]
-    model_output = json.dumps({**known, "symptoms": ["swelling"]})
+    model_output = json.dumps({**{k: v for k, v in known.items() if k != "readings"}, "symptoms": ["swelling"]})
     monkeypatch.setattr(llm.httpx, "post", response)
     assert llm.extract_fields("unmatched chaar mahine", households) is None
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")

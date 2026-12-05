@@ -33,6 +33,9 @@ _FILLERS = lex.normalized_set(
     "मतलब वो वह तो अं ह्म्म हम्म अच्छा"
 )
 _FILLER_ASSENT = lex.normalized_set("haan han ha हाँ हां हँ हा")
+# Exclamations and stray copulas the streaming recogniser emits on their own; never a request.
+_EXCLAIM = lex.normalized_set("arre are arey oye oh o ae hey अरे अरी ओए ओह ओ ए हे")
+_COPULA = lex.normalized_set("hai hain है हैं")
 _NO_SYMPTOMS = {
     tuple(lex.normalize_token(word) for word in lex.tokenize(phrase))
     for phrase in (
@@ -75,7 +78,10 @@ _VISIT_CUES = "|".join((
 
 def is_filler(transcript: str) -> bool:
     tokens = {lex.normalize_token(word) for word in lex.tokenize(transcript) if word != "|"}
-    return not tokens or (bool(tokens & _FILLERS) and tokens <= _FILLERS | _FILLER_ASSENT | _COURTESY)
+    noise = _EXCLAIM | _COPULA
+    return (not tokens or tokens <= noise
+            or (bool(tokens & _FILLERS) and tokens <= _FILLERS | _FILLER_ASSENT | _COURTESY | noise)
+            or (bool(tokens & _EXCLAIM) and tokens <= noise | _COURTESY))
 
 
 def is_no_symptoms(transcript: str) -> bool:

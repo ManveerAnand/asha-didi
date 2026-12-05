@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { api, type ConfirmResult, type Draft, type Household, type QueuedVisit, type RuleData, type Service, type SpokenText, type Symptom, type VisitType } from "./api";
+import { api, type ConfirmResult, type Draft, type Household, type QueuedVisit, type Readings, type RuleData, type Service, type SpokenText, type Symptom, type VisitType } from "./api";
 import { localVisitTime, offlineAlerts, visitId } from "./offline";
 import { Icon, money, Notice, SampleRate, serviceLabels, symptomGroups, symptomLabels, visitTypeInfo } from "./ui";
 
@@ -85,12 +85,25 @@ export function Readback({ draft, review }: { draft: Draft; review: boolean }) {
       <h4>Lakshan</h4>
       <div className="tags">{fields.symptoms.map((item) => <span key={item} className="tag tag--symptom changed-field">{symptomLabels[item]}</span>)}</div>
     </div>}
+    {readingTags(fields.readings).length > 0 && <div className="detail-block">
+      <h4>Jaanch</h4>
+      <div className="tags">{readingTags(fields.readings).map((item) => <span key={item} className="tag changed-field">{item}</span>)}</div>
+    </div>}
     {fields.services_given.length > 0 && <div className="detail-block">
       <h4>Di gayi seva</h4>
       <div className="tags">{fields.services_given.map((item) => <span key={item} className="tag changed-field">{serviceLabels[item]}</span>)}</div>
     </div>}
     <p className="draft-unsaved">Abhi save nahi hui</p>
   </article>;
+}
+
+function readingTags(r: Readings = {}): string[] {
+  return [
+    r.temp_f !== undefined && `Taapmaan ${r.temp_f}°F`,
+    r.bp_sys !== undefined && `BP ${r.bp_sys}${r.bp_dia !== undefined ? `/${r.bp_dia}` : ""}`,
+    r.weight_kg !== undefined && `Wajan ${r.weight_kg} kg`,
+    r.hb !== undefined && `Hb ${r.hb}`,
+  ].filter((tag): tag is string => !!tag);
 }
 
 export function AlertCard({ alerts, action, title = "Khatre ka sanket" }: { alerts: SpokenText[]; action?: ReactNode; title?: string }) {

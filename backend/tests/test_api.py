@@ -441,8 +441,8 @@ def test_today_uses_dated_observations_and_recorded_fp_methods(client):
     items = {item["household_id"]: item for item in client.get("/api/today").json()["items"]}
     observed = max(now.date().replace(day=1), now.date() - timedelta(days=1))
     when = "Aaj" if observed == now.date() else "Kal"
-    assert items[10]["why_text"] == f"{when} ({observed.day} {observed:%b}) khoon aaya tha — aaj dobara dekhein."
-    assert "खून आया था" in items[10]["why_speech"]
+    assert items[10]["why_text"] == f"{when} ({observed.day} {observed:%b}) BP zyada tha — aaj dobara dekhein."
+    assert "बीपी ज़्यादा था" in items[10]["why_speech"]
     assert items[3]["why_text"] == "Aaj bachche ka teesra (3) din — HBNC visit."
     assert "आज बच्चे का तीसरा दिन" in items[3]["why_speech"]
     assert items[4]["why_text"] == "Copper-T ka follow-up poora hone par ₹300 ka SAMPLE claim."
@@ -481,9 +481,9 @@ def test_household_detail_exposes_alert_labels_latest_three_and_upcoming_hbnc(cl
     )
     alert, = detail["open_alerts"]
     assert alert["date"] == visits[0]["visit_date"]
-    assert alert["symptom_labels"] == [{"code": "bleeding", "text": "khoon aaya tha", "speech": "खून आया था"}]
-    assert "khoon aaya tha" in visits[0]["summary_text"]
-    assert "खून आया था" in visits[0]["summary_speech"]
+    assert alert["symptom_labels"] == [{"code": "high_bp", "text": "BP zyada tha", "speech": "बीपी ज़्यादा था"}]
+    assert "BP zyada tha" in visits[0]["summary_text"]
+    assert "बीपी ज़्यादा था" in visits[0]["summary_speech"]
     assert detail["next_due"]["urgency"] == "danger"
 
     draft = routes.create_draft({"beneficiary_id": 3, "visit_type": "HBNC"}, "Rekha ko dekha")

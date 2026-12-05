@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS visits (
     symptoms TEXT NOT NULL DEFAULT '[]',
     services_given TEXT NOT NULL DEFAULT '[]',
     referral_made INTEGER NOT NULL DEFAULT 0,
+    readings TEXT NOT NULL DEFAULT '{}',
     transcript TEXT NOT NULL DEFAULT '',
     visit_date TEXT NOT NULL,
     client_id TEXT UNIQUE,
@@ -115,3 +116,5 @@ def create_tables():
             if name not in columns:
                 column_type = "INTEGER" if name == "age" else "TEXT"
                 db.execute(f"ALTER TABLE households ADD COLUMN {name} {column_type}")
+        if "readings" not in {row["name"] for row in db.execute("PRAGMA table_info(visits)")}:
+            db.execute("ALTER TABLE visits ADD COLUMN readings TEXT NOT NULL DEFAULT '{}'")

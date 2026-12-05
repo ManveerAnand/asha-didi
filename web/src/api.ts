@@ -73,7 +73,10 @@ export interface DraftFields {
   symptoms: Symptom[];
   services_given: Service[];
   referral_made: boolean;
+  readings?: Readings;
 }
+
+export interface Readings { temp_f?: number; bp_sys?: number; bp_dia?: number; weight_kg?: number; hb?: number }
 
 export interface Draft {
   draft_id: string | number;

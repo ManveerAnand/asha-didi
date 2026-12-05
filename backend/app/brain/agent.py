@@ -201,7 +201,7 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
     if is_filler(transcript):
         turn = make_turn("rules")
         turn.filler = True
-        turn.say(pair("Haan didi, bolo.", "हाँ दीदी, बोलो।"), expect_reply=True)
+        turn.say(pair("Haan, bolo.", "हाँ, बोलो।"), expect_reply=True)
         return turn
 
     if draft and not state.get("new_household") and is_no_symptoms(transcript):

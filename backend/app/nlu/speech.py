@@ -1,4 +1,5 @@
 from .numbers import number_words_hi, number_words_roman
+from .readings import reading_labels, reading_symptoms
 
 
 _SYMPTOM_LABELS = {
@@ -73,6 +74,7 @@ def readback(fields: dict, household: dict | None) -> dict:
         parts.append((name, (household or {}).get("name_hi") or name))
     visit_type = fields.get("visit_type")
     month, days = fields.get("pregnancy_month"), fields.get("child_age_days")
+    readings = fields.get("readings") or {}
     if visit_type == "ANC" and month is not None:
         parts.append((f"{number_words_roman(month)} ({month}) mahine pregnant",
                       f"{number_words_hi(month)} महीने की गर्भवती"))
@@ -84,8 +86,13 @@ def readback(fields: dict, household: dict | None) -> dict:
     elif visit_type in _VISIT_LABELS:
         parts.append(_VISIT_LABELS[visit_type])
 
-    for label_map, key in ((_SYMPTOM_LABELS, "symptoms"), (_SERVICE_LABELS, "services_given")):
-        labels = [label_map[code] for code in fields.get(key, ()) if code in label_map]
+    for labels in (
+        # A measured value already says "bukhar"/"BP"; don't repeat the symptom it implies.
+        [_SYMPTOM_LABELS[code] for code in fields.get("symptoms", ())
+         if code in _SYMPTOM_LABELS and code not in reading_symptoms(readings, visit_type)],
+        reading_labels(readings),
+        [_SERVICE_LABELS[code] for code in fields.get("services_given", ()) if code in _SERVICE_LABELS],
+    ):
         if labels:
             parts.append((_join([label[0] for label in labels], "aur"),
                           _join([label[1] for label in labels], "और")))

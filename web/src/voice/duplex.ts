@@ -188,7 +188,7 @@ async function open(): Promise<WebSocket> {
       else if (message.type === "final") {
         mark("final", message.text.length);
         if (listener) listener.onFinal(message.text);
-        else if (message.text.trim()) heard.push(message.text);
+        else if (!NOISE.test(message.text)) heard.push(message.text);
       } else if (message.type === "turn") {
         mark("turn-result", message.status);
         const turn = turns.get(message.turn);
@@ -211,6 +211,9 @@ async function open(): Promise<WebSocket> {
   })().catch((error) => { fail(); throw error; }).finally(() => { opening = undefined; });
   return opening;
 }
+
+// Streaming STT emits lone exclamations ("अरे", "हैं") from breaths and room noise; they are never a turn.
+const NOISE = /^(?:\s|[.,!?।]|arre|are|arey|oh|o|hai|hain|hmm|hm|um|uh|अरे|ओह|ओ|है|हैं|हम्म|ह्म्म|अं)*$/i;
 
 export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
   if (broken) return classic.listenOnce(opts);
@@ -249,7 +252,7 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
       onFinal: (text) => {
         if (!socket) return finish();
         latest = "";
-        if (text.trim()) parts.push(text.trim());
+        if (!NOISE.test(text)) parts.push(text.trim());
         if (!speaking) settle();
       },
     };
