@@ -35,6 +35,8 @@ def turn(client, transcript, previous=None, screen="home"):
     data = response.json()
     assert set(data) == {"session_id", "reply", "actions", "expect_reply", "brain"}
     assert set(data["reply"]) == {"text", "speech"}
+    # Tone: "didi" at most once in any reply, across every conversation these tests drive.
+    assert data["reply"]["text"].lower().count("didi") <= 1 and data["reply"]["speech"].count("दीदी") <= 1, data["reply"]
     return data
 
 
@@ -340,7 +342,7 @@ def test_new_household_preserves_previous_draft_until_decision(client, monkeypat
     switch = turn(client, "सुनीता आई थी", first, "home")
     assert switch["actions"] == []
     assert switch["reply"]["text"].startswith("Lalita ki visit abhi save nahi hui.")
-    assert switch["reply"]["text"].endswith("Pehle use save karoon?")
+    assert switch["reply"]["text"].endswith("Pehle use likh doon?")
     assert "iron ki goli di" in switch["reply"]["text"]
     assert switch["expect_reply"]
     assert client.get("/api/hisaab").json()["earned"] == 3350
@@ -351,7 +353,7 @@ def test_new_household_preserves_previous_draft_until_decision(client, monkeypat
         assert (confirmed["household_id"], confirmed["pregnancy_month"]) == (6, 5)
         assert confirmed["services_given"] == ["ifa_tablets"]
         assert [a["type"] for a in decision_reply["actions"]] == ["confirmed", "disambiguate"]
-        assert decision_reply["reply"]["text"].startswith("Yeh ANC visit aapke claim mein jud gayi. Kaun si Sunita?")
+        assert decision_reply["reply"]["text"].startswith("Likh liya. ANC visit claim mein jud gayi. Kaun si Sunita?")
         assert client.get("/api/hisaab").json()["earned"] == 3450
     else:
         assert [a["type"] for a in decision_reply["actions"]] == ["cancelled", "disambiguate"]
@@ -618,9 +620,9 @@ def test_clarifications_escalate_and_filler_does_not_count(client, monkeypatch, 
         requests = mock_provider(monkeypatch, [agent.GENERIC] * 4)
     first = turn(client, "xyzzy")
     assert first["expect_reply"]
-    assert first["reply"]["text"] == "Didi, kis ghar ki visit thi? Wahan kya dekha?"
+    assert first["reply"]["text"] == "Kiske ghar se aa rahi ho? Wahan kya hua?"
     filler = turn(client, "haan to... matlab", first)
-    assert filler["reply"]["text"] == "Haan didi, boliye."
+    assert filler["reply"]["text"] == "Haan didi, bolo."
     assert filler["expect_reply"] and not filler["actions"]
     second = turn(client, "xyzzy", filler)
     assert "Jaise" in second["reply"]["text"] and "Rekha Kumari" in second["reply"]["text"]
@@ -644,7 +646,7 @@ def test_keyless_clear_reply_recovers_after_touch_fallback(client, monkeypatch):
     assert third["reply"]["text"] == "Neeche likh bhi sakti hain."
     assert not third["expect_reply"]
     fourth = turn(client, "matlab woh", third, "draft")
-    assert fourth["reply"]["text"] == "Haan didi, boliye." and fourth["expect_reply"]
+    assert fourth["reply"]["text"] == "Haan didi, bolo." and fourth["expect_reply"]
     fifth = turn(client, "khoon ab nahi aa raha, sab theek hai", fourth, "draft")
     draft = action(fifth, "show_draft")["draft"]
     assert draft["draft_id"] == action(first, "show_draft")["draft"]["draft_id"]
@@ -657,9 +659,9 @@ def test_keyless_clear_reply_recovers_after_touch_fallback(client, monkeypatch):
     saved = action(sixth, "confirmed")["result"]
     assert saved["visit"]["household_id"] == draft["fields"]["beneficiary_id"]
     assert saved["visit"]["symptoms"] == [] and saved["alerts"] == []
-    assert sixth["reply"]["text"].endswith("Agla ghar?") and sixth["expect_reply"]
+    assert sixth["reply"]["text"].endswith("Agla ghar kaunsa hai?") and sixth["expect_reply"]
     seventh = turn(client, "nahi bas", sixth, "result")
-    assert "yahin khatam" in seventh["reply"]["text"]
+    assert "yahin tak" in seventh["reply"]["text"]
     assert not seventh["expect_reply"] and seventh["actions"] == []
     assert all(turn["session_id"] == first["session_id"]
                for turn in (second, third, fourth, fifth, sixth, seventh))
@@ -734,7 +736,7 @@ def test_household_id_switch_keeps_other_draft_and_then_uses_exact_id(client, de
     response = client.post("/api/converse", json={"session_id": first["session_id"], "household_id": 17})
     assert response.status_code == 200
     switching = response.json()
-    assert switching["actions"] == [] and switching["reply"]["text"].endswith("Pehle use save karoon?")
+    assert switching["actions"] == [] and switching["reply"]["text"].endswith("Pehle use likh doon?")
     assert switching["expect_reply"]
     selected = turn(client, decision, switching)
     draft = action(selected, "show_draft")["draft"]
@@ -780,7 +782,7 @@ def test_qa_explicit_cancellation_returns_next_house(client, text):
     draft = turn(client, "नीलम देवी 5 महीने की गर्भवती है, iron की गोली दी।")
     cancelled = turn(client, text, draft, "draft")
     assert cancelled["actions"] == [{"type": "cancelled"}]
-    assert cancelled["reply"]["text"] == "Theek hai, Neelam ki visit hata di. Agla ghar?"
+    assert cancelled["reply"]["text"] == "Theek hai, Neelam ki visit hata di. Agla ghar kaunsa hai?"
     assert cancelled["expect_reply"]
     assert client.get("/api/hisaab").json()["earned"] == 3350
 
@@ -803,7 +805,7 @@ def test_qa_temporary_denial_preserves_draft(client, text):
     draft = action(first, "show_draft")["draft"]
     denied = turn(client, text, first, "draft")
     assert denied["actions"] == []
-    assert denied["reply"]["text"] == "Theek hai, abhi nahi likha. Kya badalna hai, ya visit hata doon?"
+    assert denied["reply"]["text"] == "Theek hai, abhi nahi likha. Kya badalna hai, ya hata doon?"
     assert denied["expect_reply"]
     corrected = turn(client, "पाँच महीने", denied, "draft")
     assert action(corrected, "show_draft")["draft"]["draft_id"] == draft["draft_id"]
@@ -823,7 +825,7 @@ def test_negation_in_another_clause_does_not_deny_writing(client):
 def test_qa_deny_save_switches_to_queued_pooja(client, narration, denial):
     first = turn(client, narration)
     asked = turn(client, "पूजा देवी को copper tea के लिए पर्ची दी।", first, "draft")
-    assert "Pehle use save karoon?" in asked["reply"]["text"]
+    assert "Pehle use likh doon?" in asked["reply"]["text"]
     switched = turn(client, denial, asked, "draft")
     assert [a["type"] for a in switched["actions"]] == ["cancelled", "show_draft"]
     fields = action(switched, "show_draft")["draft"]["fields"]
@@ -882,7 +884,7 @@ def test_pause_split_narration_is_one_visit(client, monkeypatch, configured):
     opened = action(beginning, "show_draft")["draft"]
     assert "visit_details" in opened["missing"]
     pause = turn(client, "woh... matlab...", beginning, "draft")
-    assert pause["reply"]["text"] == "Haan didi, boliye." and pause["expect_reply"]
+    assert pause["reply"]["text"] == "Haan didi, bolo." and pause["expect_reply"]
     update = turn(client, "...chhatha mahina BP zyada", pause, "draft")
     draft = action(update, "show_draft")["draft"]
     assert draft["draft_id"] == opened["draft_id"]
@@ -913,11 +915,11 @@ def test_all_clear_reads_back_and_requires_separate_save_then_offers_next_house(
     assert reread["actions"] == [] and reread["expect_reply"]
     assert reread["reply"]["text"].endswith("Sahi hai?")
     saved = turn(client, "हाँ सही है", reread, "draft")
-    assert saved["reply"]["text"].endswith("Agla ghar?") and saved["expect_reply"]
+    assert saved["reply"]["text"].endswith("Agla ghar kaunsa hai?") and saved["expect_reply"]
     assert action(saved, "confirmed")["result"]["visit"]["symptoms"] == []
     stop = turn(client, "bas", saved, "result")
     assert not stop["expect_reply"] and not stop["actions"]
-    assert "yahin khatam" in stop["reply"]["text"]
+    assert "yahin tak" in stop["reply"]["text"]
     if configured:
         assert len(requests) == 1
 

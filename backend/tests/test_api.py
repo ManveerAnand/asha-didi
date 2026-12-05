@@ -190,12 +190,12 @@ def test_confirmation_records_alerts_before_claim_speech(client, stub_nlu, name,
     alerts = result["alerts"]
     assert [alert["rule_id"] for alert in alerts] == rule_ids
     assert result["speech"].startswith(" ".join(alert["speech"] for alert in alerts))
-    assert result["speech"].endswith("विज़िट आपके क्लेम में जुड़ गई।")
+    assert result["speech"].endswith("विज़िट क्लेम में जुड़ गई।")
     assert result["claim_lines"][0]["amount"] == amount
     assert result["earned_total"] == 3350 + amount
     if name == "Sunita Devi":
         summary = client.get("/api/hisaab").json()
-        assert summary["text"] == "Didi, is mahine aapke ₹3,450 bante hain. Do family planning referral pending hain."
+        assert summary["text"] == "Is mahine aapke ₹3,450 bante hain. Do family planning referral pending hain."
         assert "तीन हज़ार चार सौ पचास रुपये" in summary["speech"]
 
     items = client.get("/api/today").json()["items"]

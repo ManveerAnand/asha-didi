@@ -111,8 +111,8 @@ def apply_write(db, turn, continuation):
         turn.readback_spoken = continuation.readback_spoken
         turn.brain = continuation.brain
         return
-    reply["text"] += " Agla ghar?"
-    reply["speech"] += " अगला घर?"
+    reply["text"] += " Agla ghar kaunsa hai?"
+    reply["speech"] += " अगला घर कौन सा है?"
     turn.state["awaiting_next_house"] = True
     turn.say(reply, action, expect_reply=True)
 
@@ -123,8 +123,7 @@ def save_household(turn, session_id, transcript, revision, budget):
     if age_days is not None:
         fields["child_dob"] = date.today() - timedelta(days=age_days)
     household = visits.add_household(fields)
-    turn.say(pair(f"Didi, {household['name']} ka ghar jod diya.",
-                  f"दीदी, {household['name_hi']} का घर जोड़ दिया।"),
+    turn.say(pair(f"{household['name']} ka ghar jod diya.", f"{household['name_hi']} का घर जोड़ दिया।"),
              {"type": "household_added", "household": household})
     turn.finish_reply()
     turn.state["last_reply"] = turn.reply

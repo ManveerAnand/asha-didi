@@ -37,10 +37,10 @@ _VISIT_LABELS = {
     "OTHER": ("aam mulaqat", "सामान्य मुलाकात"),
 }
 _QUESTIONS = {
-    "beneficiary": ("Didi, aap kis se milin?", "दीदी, आप किससे मिलीं?"),
-    "visit_type": ("Didi, yeh kis tarah ki visit thi?", "दीदी, यह किस तरह की मुलाकात थी?"),
-    "pregnancy_month": ("Didi, pregnancy ka kaunsa mahina hai?", "दीदी, गर्भावस्था का कौन सा महीना है?"),
-    "child_age_days": ("Didi, bachcha kitne din ka hai?", "दीदी, बच्चा कितने दिन का है?"),
+    "beneficiary": ("Kiske ghar se aa rahi ho?", "किसके घर से आ रही हो?"),
+    "visit_type": ("Kaunsi visit thi? Jaanch, teeka ya kuch aur?", "कौन सी मुलाकात थी? जाँच, टीका या कुछ और?"),
+    "pregnancy_month": ("Kaunsa mahina chal raha hai?", "कौन सा महीना चल रहा है?"),
+    "child_age_days": ("Bachcha kitne din ka hai?", "बच्चा कितने दिन का है?"),
 }
 
 
@@ -92,7 +92,7 @@ def readback(fields: dict, household: dict | None) -> dict:
     if fields.get("referral_made") and "referral_slip" not in fields.get("services_given", ()):
         parts.append(("refer kiya", "रेफ़र किया"))
     if not parts:
-        return _pair("Didi, visit ke baare mein bataiye.", "दीदी, मुलाकात के बारे में बताइए।")
+        return _pair("Wahan kya hua?", "वहाँ क्या हुआ?")
     text, speech = (", ".join(part[i] for part in parts) for i in (0, 1))
     return _pair(f"{text}. Sahi hai?", f"{speech}। सही है?")
 

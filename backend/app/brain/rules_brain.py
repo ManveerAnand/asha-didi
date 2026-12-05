@@ -19,10 +19,8 @@ from .tools import (
 )
 
 
-ASK = pair("Didi, kis ghar ki visit thi? Wahan kya dekha?",
-           "दीदी, किस घर में गई थीं? वहाँ क्या देखा?")
-ASK_SAVE = pair("Didi, save kar doon? Haan boliye, ya batayein kya badalna hai.",
-                "दीदी, दर्ज कर दूँ? हाँ बोलिए, या बताइए क्या बदलना है।")
+ASK = pair("Kiske ghar se aa rahi ho? Wahan kya hua?", "किसके घर से आ रही हो? वहाँ क्या हुआ?")
+ASK_SAVE = pair("Likh doon? Haan bolo, ya batao kya badalna hai.", "लिख दूँ? हाँ बोलो, या बताओ क्या बदलना है।")
 ADD = (
     r"^\s*(?:didi[ ,]+|दीदी[ ,]+)?"
     r"(?:naya ghar jodo|naya ghar add karo|ghar jodo|add household|नया घर जोड़(?:ो| दीजिए)|घर जोड़ो)\s*[:,-]?\s*(.*)"
@@ -230,8 +228,7 @@ def rules_turn(turn, intent=None, *, skip_pending=False):
             validate(fields, object_schema(HOUSE_SCHEMA, "name", "name_hi", "category"), "fields")
             turn.add_household(fields)
         except ValueError:
-            turn.say(pair("Didi, naye ghar ka naam aur pehchaan bataiye.",
-                          "दीदी, नए घर का नाम और पहचान बताइए।"), expect_reply=True)
+            turn.say(pair("Naya ghar kiska hai? Naam aur pehchaan bolo.", "नया घर किसका है? नाम और पहचान बोलो।"), expect_reply=True)
         return
     if intent == "hisaab":
         month = re.search(r"\b[0-9]{4}-(?:0[1-9]|1[0-2])\b", turn.transcript)
@@ -259,8 +256,8 @@ def rules_turn(turn, intent=None, *, skip_pending=False):
             turn.confirm_draft()
             return
         if intent == "no" and not turn.draft["missing"]:
-            turn.say(pair("Theek hai, abhi nahi likha. Kya badalna hai, ya visit hata doon?",
-                          "ठीक है, अभी नहीं लिखा। क्या बदलना है, या मुलाकात हटा दूँ?"))
+            turn.say(pair("Theek hai, abhi nahi likha. Kya badalna hai, ya hata doon?",
+                          "ठीक है, अभी नहीं लिखा। क्या बदलना है, या हटा दूँ?"))
             return
         result = correct_spoken_draft(turn.draft["fields"], turn.transcript, turn.households)
         ids = {h["id"] for h in result["candidates"]} or {result["fields"]["beneficiary_id"]}
@@ -273,7 +270,7 @@ def rules_turn(turn, intent=None, *, skip_pending=False):
             if [h["id"] for h in matches] == [turn.draft["fields"]["beneficiary_id"]]:
                 turn.review_draft()
                 return
-            reply = turn.draft["question"] or (pair("Didi, kya badalna hai?", "दीदी, क्या बदलना है?")
+            reply = turn.draft["question"] or (pair("Kya badalna hai?", "क्या बदलना है?")
                                                 if intent == "no" else ASK_SAVE)
             turn.say(reply, expect_reply=True, unclear=intent not in {"yes", "no"})
             turn.awaiting_confirmation = not turn.draft["missing"] and intent != "no"

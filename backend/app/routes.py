@@ -780,11 +780,11 @@ def confirm_visit(db, fields, recorded_at, transcript="", client_id=None, force=
         db, visit_id, household_id, visit_type, services, recorded_at.isoformat(timespec="seconds")
     )
     line = claims.get_line(db, line_id) if line_id else None
-    text = "Yeh visit save ho gayi."
-    speech = "यह विज़िट दर्ज हो गई।"
+    text = "Theek hai, likh liya."
+    speech = "ठीक है, लिख लिया।"
     if line:
-        text = f"Yeh {visit_type} visit aapke claim mein jud gayi."
-        speech = f"यह {VISIT_TYPE_HI[visit_type]} विज़िट आपके क्लेम में जुड़ गई।"
+        text = f"Likh liya. {visit_type} visit claim mein jud gayi."
+        speech = f"लिख लिया। {VISIT_TYPE_HI[visit_type]} विज़िट क्लेम में जुड़ गई।"
     return {
         "visit": visit,
         "alerts": alerts,

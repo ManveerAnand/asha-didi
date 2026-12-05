@@ -86,8 +86,8 @@ def month_summary(db, month):
     awaiting = sum(line["amount"] for line in lines if line["status"] == "awaiting_anm")
     pending = [line for line in lines if line["status"] == "pending_followup"]
     earned = approved + awaiting
-    text = f"Didi, is mahine aapke ₹{earned:,} bante hain."
-    speech = f"दीदी, इस महीने आपके {number_words_hi(earned)} रुपये बनते हैं।"
+    text = f"Is mahine aapke ₹{earned:,} bante hain."
+    speech = f"इस महीने आपके {number_words_hi(earned)} रुपये बनते हैं।"
     count = len(pending)
     if count == 1:
         text += " Ek family planning referral pending hai."

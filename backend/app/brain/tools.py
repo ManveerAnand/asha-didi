@@ -397,8 +397,7 @@ class Turn:
         if introduction:
             reply = pair(f"{introduction['text']} {reply['text']}", f"{introduction['speech']} {reply['speech']}")
         if not unclear and reply in (self.state.get("last_reply"), self.state.get("last_base_reply")):
-            reply = pair(f"Didi, ek baar phir suniye. {reply['text']}",
-                         f"दीदी, एक बार फिर सुनिए। {reply['speech']}")
+            reply = pair(f"Ek baar phir suno. {reply['text']}", f"एक बार फिर सुनो। {reply['speech']}")
         self.say(reply, expect_reply=True, unclear=unclear)
         self.awaiting_confirmation = self.readback_spoken = not self.draft["missing"]
 
@@ -451,15 +450,14 @@ class Turn:
         previous = self.state.get("last_reply")
         if self.filler:
             if self.reply == previous:
-                self.reply = pair("Ji didi, boliye.", "जी दीदी, बोलिए।")
+                self.reply = pair("Ji, bolo.", "जी, बोलो।")
             return
         original = self.reply
         repeats = 0
         if self.unclear and (self.state.get("last_reply_unclear") or original == self.state.get("last_base_reply")):
             repeats = (self.state.get("reply_repeats", 0) + 1) % 3
             if repeats == 0:
-                self.reply = pair(f"Didi, phir se batayein. {original['text']}",
-                                  f"दीदी, फिर से बताइए। {original['speech']}")
+                self.reply = pair(f"Phir se batao. {original['text']}", f"फिर से बताओ। {original['speech']}")
             elif repeats == 1:
                 self.reply = self.examples()
             elif isinstance(self.state.get("duplicate"), dict):
@@ -469,12 +467,12 @@ class Turn:
             else:
                 self.reply = pair("Neeche likh bhi sakti hain.", "नीचे लिख भी सकती हैं।")
                 if self.reply == previous:
-                    self.reply = pair("Didi, neeche likhkar bhejiye.", "दीदी, नीचे लिखकर भेजिए।")
+                    self.reply = pair("Neeche likhkar bhej do.", "नीचे लिखकर भेज दो।")
                 self.expect_reply = False
             if repeats:
                 self.readback_spoken = False
         elif original == previous:
-            self.reply = pair(f"Ji, didi. {original['text']}", f"जी, दीदी। {original['speech']}")
+            self.reply = pair(f"Ji. {original['text']}", f"जी। {original['speech']}")
         self.state["reply_repeats"] = repeats
         self.state["last_base_reply"] = original
         self.state["last_reply_unclear"] = self.unclear
@@ -506,7 +504,7 @@ class Turn:
         household = next(h for h in self.households if h["id"] == self.draft["fields"]["beneficiary_id"])
         name, name_hi = household["name"].split()[0], household["name_hi"].split()[0]
         introduction = pair(f"{name} ki visit abhi save nahi hui.", f"{name_hi} की मुलाकात अभी दर्ज नहीं हुई।")
-        question = pair("Pehle use save karoon?", "पहले उसे दर्ज करूँ?")
+        question = pair("Pehle use likh doon?", "पहले उसे लिख दूँ?")
         self.review_draft(introduction=introduction, question=question, unclear=unclear)
 
     def ask_duplicate(self, *, unclear=False):
@@ -613,7 +611,7 @@ class Turn:
         self.state.pop("awaiting_next_house", None)
         action = {"type": "show_household", **detail}
         name, name_hi = household["name"], household["name_hi"]
-        reply = pair(f"Didi, {name} ka ghar khol diya.", f"दीदी, {name_hi} का घर खोल दिया।")
+        reply = pair(f"{name} ka ghar khol diya.", f"{name_hi} का घर खोल दिया।")
         if purpose == "month":
             month = household["pregnancy_month"]
             if month is None:
@@ -739,7 +737,7 @@ class Turn:
             self.review_draft(introduction=intro)
             return
         else:
-            question = self.draft["question"] or pair("Is visit mein kya dekha?", "इस मुलाकात में क्या देखा?")
+            question = self.draft["question"] or pair("Wahan kya hua?", "वहाँ क्या हुआ?")
             self.say(question, expect_reply=True)
         self.reply = pair(f"{intro['text']} {self.reply['text']}", f"{intro['speech']} {self.reply['speech']}")
 
@@ -777,8 +775,7 @@ class Turn:
                 count = pair(*child_age(fields[key])) if key == "child_age_days" else number(fields[key])
                 text.append(f"{count['text']} {text_unit}")
                 speech.append(f"{count['speech']} {speech_unit}")
-        self.say(pair(f"Didi, {', '.join(text)}. Naya ghar jod doon?",
-                      f"दीदी, {', '.join(speech)}। नया घर जोड़ दूँ?"), expect_reply=True)
+        self.say(pair(f"{', '.join(text)}. Naya ghar jod doon?", f"{', '.join(speech)}। नया घर जोड़ दूँ?"), expect_reply=True)
         return {"pending_confirmation": True}
 
     def cancel_draft(self):
@@ -786,14 +783,14 @@ class Turn:
                           h["id"] == self.draft["fields"]["beneficiary_id"]), None)
         for key in (*DRAFT_STATE_KEYS, "remaining_visits", "new_household", "awaiting_next_house"):
             self.state.pop(key, None)
-        reply = pair("Theek hai didi, draft hata diya.", "ठीक है दीदी, मसौदा हटा दिया।")
+        reply = pair("Theek hai, hata diya.", "ठीक है, हटा दिया।")
         if self.draft:
             self.state["awaiting_next_house"] = True
-            reply = pair("Theek hai didi, draft hata diya. Agla ghar?", "ठीक है दीदी, मसौदा हटा दिया। अगला घर?")
+            reply = pair("Theek hai, hata diya. Agla ghar kaunsa hai?", "ठीक है, हटा दिया। अगला घर कौन सा है?")
             if household:
                 name, name_hi = household["name"].split()[0], household["name_hi"].split()[0]
-                reply = pair(f"Theek hai, {name} ki visit hata di. Agla ghar?",
-                             f"ठीक है, {name_hi} की मुलाकात हटा दी। अगला घर?")
+                reply = pair(f"Theek hai, {name} ki visit hata di. Agla ghar kaunsa hai?",
+                             f"ठीक है, {name_hi} की मुलाकात हटा दी। अगला घर कौन सा है?")
         self.draft = None
         self.draft_dirty = False
         self.say(reply, {"type": "cancelled"})
@@ -844,8 +841,8 @@ def schedule_reply(transcript, period):
         end = (date.today() + timedelta(days=7)).isoformat()
         count = number(sum(item["kind"] == "IMMUNISATION" and item["due_by"] <= end
                            for item in schedule["items"]))
-        return schedule, pair(f"Didi, is hafte {count['text']} teeke baaki hain.",
-                              f"दीदी, इस हफ़्ते {count['speech']} टीके बाकी हैं।")
+        return schedule, pair(f"Is hafte {count['text']} teeke baaki hain.",
+                              f"इस हफ़्ते {count['speech']} टीके बाकी हैं।")
     if period != "tomorrow" and not lex.contains(tokens, "kal|tomorrow|कल"):
         remaining = schedule["items"][3:]
         if not remaining:
@@ -861,5 +858,5 @@ def schedule_reply(transcript, period):
              or (item["due_by"] <= tomorrow.isoformat() and not item["done_today"])]
     text = ", ".join(item["name"] for item in items[:3]) or "koi visit due nahi hai"
     speech = ", ".join(item["name_hi"] for item in items[:3]) or "कोई मुलाकात बाकी नहीं है"
-    reply = pair(f"Didi, kal ki list mein {text}.", f"दीदी, कल की सूची में {speech}।")
+    reply = pair(f"Kal ki list mein {text}.", f"कल की सूची में {speech}।")
     return {"date": tomorrow.isoformat(), "items": items, "progress": {"done": 0, "total": len(items)}, **reply}, reply

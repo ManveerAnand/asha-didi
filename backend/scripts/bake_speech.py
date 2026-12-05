@@ -128,17 +128,17 @@ def bundled_speech():
     for field in ("beneficiary", "visit_type", "pregnancy_month", "child_age_days"):
         yield question_for([field], [])["speech"]
     for kind in VISIT_TYPE_HI.values():
-        yield f"यह {kind} विज़िट आपके क्लेम में जुड़ गई।"
-        yield f"यह {kind} विज़िट आपके क्लेम में जुड़ गई। अगला घर?"
-    yield "यह विज़िट दर्ज हो गई। अगला घर?"
-    yield "अगला घर?"
+        yield f"लिख लिया। {kind} विज़िट क्लेम में जुड़ गई।"
+        yield f"लिख लिया। {kind} विज़िट क्लेम में जुड़ गई। अगला घर कौन सा है?"
+    yield "ठीक है, लिख लिया। अगला घर कौन सा है?"
+    yield "अगला घर कौन सा है?"
     yield from demo_speech()
 
 
 async def bake(key, ffmpeg, entries, reference_dir, changed):
     limiter = asyncio.Semaphore(4)
-    references = {"greet-day.mp3", f"{cache.cache_key('हाँ दीदी, बोलिए।', LANG)}.mp3",
-                  f"{cache.cache_key('दीदी, किस घर में गई थीं? वहाँ क्या देखा?', LANG)}.mp3"}
+    references = {"greet-day.mp3", f"{cache.cache_key('हाँ दीदी, बोलो।', LANG)}.mp3",
+                  f"{cache.cache_key('किसके घर से आ रही हो? वहाँ क्या हुआ?', LANG)}.mp3"}
 
     async def render(path, text):
         reference = reference_dir and path.name in references
@@ -185,6 +185,10 @@ def main():
             entries[cache.BUNDLED_DIR / f"{cache.cache_key(normalized, LANG)}.mp3"] = normalized
     print(f"Baking {len(tour)} tour files and {len(entries) - len(tour)} bundled replies.", flush=True)
     asyncio.run(bake(key, ffmpeg, entries, args.reference_dir, changed))
+    orphans = [path for path in cache.BUNDLED_DIR.glob("*.mp3") if path not in entries]
+    for path in orphans:
+        path.unlink()
+    print(f"Removed {len(orphans)} orphaned replies.", flush=True)
     total = sum(path.stat().st_size for folder in (TOUR_DIR, cache.BUNDLED_DIR) for path in folder.glob("*.mp3"))
     if total >= MAX_BUNDLE_BYTES:
         raise SystemExit(f"Audio bundle exceeds the 8 MB limit ({total:,} bytes)")
