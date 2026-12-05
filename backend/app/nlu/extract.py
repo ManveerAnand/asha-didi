@@ -254,6 +254,14 @@ def _result(fields: dict, matches: list[dict], fuzzy: bool, source: str = "rules
     }
 
 
+def spoken_child_days(words: tuple[str, ...], days: int | None, days_mentioned: bool) -> int | None:
+    """A child's age as spoken: "10 din ka" or "6 mahine ka" (months counted as 30 days)."""
+    if days_mentioned:
+        return days
+    months, _ = _quantity(words, MONTH_UNITS, 1, 24)
+    return months * 30 if months is not None else None
+
+
 def extract(transcript: str, households: list[dict]) -> dict:
     words = lex.tokenize(transcript)
     month, month_mentioned = _quantity(words, MONTH_UNITS, 1, 9)
@@ -289,7 +297,8 @@ def extract(transcript: str, households: list[dict]) -> dict:
         "visit_type": visit_type,
         "pregnancy_month": (household.get("pregnancy_month") if household and not month_mentioned else month)
         if visit_type == "ANC" else None,
-        "child_age_days": (_household_age(household) if household and not days_mentioned else days)
+        "child_age_days": (spoken_child_days(words, days, days_mentioned)
+                           if days_mentioned or month_mentioned or not household else _household_age(household))
         if visit_type in {"HBNC", "IMMUNISATION"} else None,
         "symptoms": symptoms,
         "services_given": services,
@@ -334,6 +343,9 @@ def apply_correction(fields: dict, utterance: str, households: list[dict]) -> di
         revised["pregnancy_month"] = month
     if days is not None or days_mentioned:
         revised["child_age_days"] = days
+    elif month_mentioned and revised.get("visit_type") in {"HBNC", "IMMUNISATION"}:
+        revised["child_age_days"] = spoken_child_days(correction, None, False)
+        revised["pregnancy_month"] = None
     if symptom_mentioned:
         revised["symptoms"] = _symptoms_for_visit(symptom_codes, revised.get("visit_type"))
     services, mentioned, referred = _services(words, revised.get("visit_type"))

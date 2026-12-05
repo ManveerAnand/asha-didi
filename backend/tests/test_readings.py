@@ -76,3 +76,17 @@ def test_new_entry_phrases(text, details):
     from app.brain.rules_brain import ADD
     match = re.match(ADD, text, re.I)
     assert (match[1] or match[2] or "" if match else None) == details
+
+
+@pytest.mark.parametrize("text, days", [
+    ("Anjali ka bachcha 6 mahine ka hai, teeka lagaya", 180),
+    ("Rekha ke bachche ko 10 din ho gaye, doodh pi raha hai", 10),
+])
+def test_spoken_child_age_beats_the_register(client, text, days):
+    draft = client.post("/api/visits/draft", json={"transcript": text}).json()
+    assert draft["fields"]["child_age_days"] == days and draft["fields"]["pregnancy_month"] is None
+
+
+@pytest.mark.parametrize("text, intent", [("ना रे", "no"), ("na re", "no"), ("haan re", "yes"), ("re", "unknown")])
+def test_bhojpuri_re_particle(text, intent):
+    assert classify(text, draft_open=True) == intent

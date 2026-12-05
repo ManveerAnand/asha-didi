@@ -8,8 +8,9 @@ from fastapi import HTTPException
 
 from app import routes
 from app.nlu import lexicon as lex
-from app.nlu.extract import VISIT_TYPES, _CATEGORY_VISIT, _beneficiary, _household_age, _name_token, _quantity, apply_correction
-from app.nlu.numbers import MONTH_UNITS, number_words_hi, number_words_roman, parse_number
+from app.nlu.extract import (VISIT_TYPES, _CATEGORY_VISIT, _beneficiary, _household_age, _name_token, _quantity,
+                             apply_correction, spoken_child_days)
+from app.nlu.numbers import DAY_UNITS, MONTH_UNITS, number_words_hi, number_words_roman, parse_number
 from app.nlu.readings import merge_readings
 from app.nlu.speech import _SYMPTOM_LABELS, child_age
 
@@ -676,6 +677,12 @@ class Turn:
                 spoken_month, _ = _quantity(lex.tokenize(narration), MONTH_UNITS, 1, 9)
                 if spoken_month is not None:
                     revised.update(visit_type="ANC", pregnancy_month=spoken_month)
+            if revised["visit_type"] in ("HBNC", "IMMUNISATION"):
+                tokens = lex.tokenize(narration)
+                days, days_said = _quantity(tokens, DAY_UNITS, 0, 366)
+                spoken = spoken_child_days(tokens, days, days_said)
+                if spoken is not None:
+                    revised["child_age_days"] = spoken
             fill_register_ages(revised, household)
         for key in ("symptoms", "services_given"):
             revised[key] = list(dict.fromkeys(revised[key]))

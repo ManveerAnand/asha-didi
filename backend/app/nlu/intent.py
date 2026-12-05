@@ -11,8 +11,8 @@ _NEGATION = lex.normalized_set(" ".join(lex.NEGATIONS) + " mat मत")
 _DENIAL = _NEGATION | lex.normalized_set("galat wrong गलत")
 _COURTESY = lex.normalized_set("ji didi जी दीदी")
 _ACK_SUPPORT = lex.normalized_set(
-    "hai hain ba bate hau ho gaya gayi gail sab baat bilkul ekdam exactly yahi ye yeh vo woh likha likhi likhe "
-    "है हैं बा बाटे हउ हो गया गई गइल सब बात बिल्कुल बिलकुल एकदम यही ये यह वो लिखा लिखी लिखे"
+    "re hai hain ba bate hau ho gaya gayi gail sab baat bilkul ekdam exactly yahi ye yeh vo woh likha likhi likhe "
+    "रे है हैं बा बाटे हउ हो गया गई गइल सब बात बिल्कुल बिलकुल एकदम यही ये यह वो लिखा लिखी लिखे"
 )
 _WRITE = lex.normalized_set(
     "save sev darj darz jod jodo jodna jode joden likh likho likhe likhen likhin likhi likha likhna likhiye "
