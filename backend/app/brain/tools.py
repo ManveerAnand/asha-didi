@@ -10,7 +10,7 @@ from app import routes
 from app.nlu import lexicon as lex
 from app.nlu.extract import VISIT_TYPES, _CATEGORY_VISIT, _beneficiary, _household_age, _name_token, _quantity, apply_correction
 from app.nlu.numbers import MONTH_UNITS, number_words_hi, number_words_roman, parse_number
-from app.nlu.speech import _SYMPTOM_LABELS
+from app.nlu.speech import _SYMPTOM_LABELS, child_age
 
 
 CATEGORIES = {
@@ -771,10 +771,10 @@ class Turn:
                 text.append(place)
                 speech.append(hi_name(place))
         for key, text_unit, speech_unit in (("pregnancy_month", "mahine pregnant", "महीने की गर्भवती"),
-                                           ("child_age_days", "din ka bachcha", "दिन का बच्चा"),
+                                           ("child_age_days", "ka bachcha", "का बच्चा"),
                                            ("age", "saal", "साल")):
             if key in fields:
-                count = number(fields[key])
+                count = pair(*child_age(fields[key])) if key == "child_age_days" else number(fields[key])
                 text.append(f"{count['text']} {text_unit}")
                 speech.append(f"{count['speech']} {speech_unit}")
         self.say(pair(f"Didi, {', '.join(text)}. Naya ghar jod doon?",

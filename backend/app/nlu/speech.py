@@ -48,6 +48,18 @@ def _pair(text: str, speech: str) -> dict:
     return {"text": text, "speech": speech}
 
 
+def child_age(days: int) -> tuple[str, str]:
+    """Age for "... ka bachcha": newborns (< 60 days) in days, older children in months/years."""
+    if days < 60:
+        return f"{number_words_roman(days)} ({days}) din", f"{number_words_hi(days)} दिन"
+    years, months = divmod(round(days * 12 / 365), 12)
+    if not years:
+        return f"{number_words_roman(months)} ({months}) mahine", f"{number_words_hi(months)} महीने"
+    text = [f"{number_words_roman(years)} saal"] + ([f"{number_words_roman(months)} mahine"] if months else [])
+    speech = [f"{number_words_hi(years)} साल"] + ([f"{number_words_hi(months)} महीने"] if months else [])
+    return " ".join(text), " ".join(speech)
+
+
 def _join(items: list[str], conjunction: str) -> str:
     if len(items) < 2:
         return "".join(items)
@@ -65,8 +77,8 @@ def readback(fields: dict, household: dict | None) -> dict:
         parts.append((f"{number_words_roman(month)} ({month}) mahine pregnant",
                       f"{number_words_hi(month)} महीने की गर्भवती"))
     elif visit_type in {"HBNC", "IMMUNISATION"} and days is not None:
-        parts.append((f"{number_words_roman(days)} ({days}) din ka bachcha",
-                      f"{number_words_hi(days)} दिन का बच्चा"))
+        age, age_hi = child_age(days)
+        parts.append((f"{age} ka bachcha", f"{age_hi} का बच्चा"))
         if visit_type == "IMMUNISATION" and "vaccine_given" not in fields.get("services_given", ()):
             parts.append(_VISIT_LABELS[visit_type])
     elif visit_type in _VISIT_LABELS:

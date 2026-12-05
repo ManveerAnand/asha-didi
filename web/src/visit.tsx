@@ -69,7 +69,7 @@ export function Readback({ draft, review }: { draft: Draft; review: boolean }) {
   const visitType = fields.visit_type ? visitTypeInfo[fields.visit_type] : null;
   const age = fields.visit_type === "ANC" ? fields.pregnancy_month : fields.child_age_days;
   const unit = fields.visit_type === "ANC" ? "mahine" : "din";
-  const agePhrase = draft.readback.text.match(/(?:^|, )([^,]+?\s+\(\d+\)\s+(?:mahine|din))\b/)?.[1];
+  const agePhrase = draft.readback.text.match(/(?:^|, )([^,]+?)(?= ka bachcha| pregnant)/)?.[1];
 
   return <article className="readback card">
     {review && <p className="draft-question">Visit ki jankari sahi hai?</p>}

@@ -548,3 +548,15 @@ def test_joined_and_misheard_save_commands_are_yes():
     for said in ["haan kardo darj", "हाँ करदो दर्ज", "हाँ, कर दूँ दर्ज?", "करदो", "haan kardo"]:
         assert classify(said) == "yes", said
     assert classify("haan kardo, lekin aath mahine") == "log_visit"
+
+
+def test_child_age_uses_days_only_for_newborns():
+    from app.nlu.speech import child_age
+    assert child_age(7) == ("saat (7) din", "सात दिन")
+    assert child_age(59)[0].endswith("din")
+    assert child_age(60) == ("do (2) mahine", "दो महीने")
+    assert child_age(405) == ("ek saal ek mahine", "एक साल एक महीने")
+    assert child_age(365) == ("ek saal", "एक साल")
+    back = readback({"beneficiary_name": "Khushi", "visit_type": "IMMUNISATION", "child_age_days": 405,
+                     "services_given": ["vaccine_given"]}, None)
+    assert "405" not in back["text"] and "ek saal ek mahine ka bachcha" in back["text"]

@@ -135,10 +135,10 @@ def household_card(row):
     if household["pregnancy_month"] is not None:
         parts.append(f"{household['pregnancy_month']} mahine pregnant")
     elif household["child_dob"]:
-        dob = date.fromisoformat(household["child_dob"])
-        today = date.today()
-        months = (today.year - dob.year) * 12 + today.month - dob.month - (today.day < dob.day)
-        age = f"{months} mahine" if months > 0 else f"{max((today - dob).days, 0)} din"
+        days = max((date.today() - date.fromisoformat(household["child_dob"])).days, 0)
+        years, months = divmod(round(days * 12 / 365), 12)  # same rounding as nlu.speech.child_age
+        age = (f"{days} din" if days < 60 else f"{months} mahine" if not years
+               else f"{years} saal" + (f" {months} mahine" if months else ""))
         parts.append(f"{age} ka bachcha")
     if household["landmark"]:
         parts.append(household["landmark"])
@@ -689,7 +689,7 @@ def visit_from(db, visit_id):
 
 
 def summarize_visit(visit):
-    from app.nlu.speech import _SERVICE_LABELS
+    from app.nlu.speech import _SERVICE_LABELS, child_age
 
     visit_type = visit["visit_type"]
     pieces = [(visit_type if visit_type != "OTHER" else "Aam mulaqat", VISIT_TYPE_HI[visit_type])]
@@ -697,7 +697,8 @@ def summarize_visit(visit):
     if visit_type == "ANC" and month is not None:
         pieces.append((f"{month} mahine pregnant", f"{claims.number_words_hi(month)} महीने की गर्भवती"))
     if visit_type in ("HBNC", "IMMUNISATION") and age is not None:
-        pieces.append((f"{age} din ka bachcha", f"{claims.number_words_hi(age)} दिन का बच्चा"))
+        text, speech = child_age(age)
+        pieces.append((f"{text} ka bachcha", f"{speech} का बच्चा"))
     pieces.extend(danger.OBSERVATIONS[code] for code in visit["symptoms"] if code in danger.OBSERVATIONS)
     pieces.extend(_SERVICE_LABELS[code] for code in visit["services_given"] if code in _SERVICE_LABELS)
     if visit["referral_made"] and "referral_slip" not in visit["services_given"]:
