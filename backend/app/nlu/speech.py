@@ -74,6 +74,11 @@ def _join(items: list[str], conjunction: str) -> str:
     return f"{', '.join(items[:-1])} {conjunction} {items[-1]}"
 
 
+# Lead with what Didi heard, end by asking the ASHA, so it never sounds like Didi vouching for the report.
+READBACK_LEAD = ("Maine likha:", "मैंने लिखा:")
+READBACK_ASK = ("Theek hai, likh doon?", "ठीक है, लिख दूँ?")
+
+
 def readback(fields: dict, household: dict | None) -> dict:
     parts = []
     name = fields.get("beneficiary_name") or (household or {}).get("name")
@@ -109,7 +114,7 @@ def readback(fields: dict, household: dict | None) -> dict:
     if not parts:
         return _pair("Wahan kya hua?", "वहाँ क्या हुआ?")
     text, speech = (", ".join(part[i] for part in parts) for i in (0, 1))
-    return _pair(f"{text}. Sahi hai?", f"{speech}। सही है?")
+    return _pair(f"{READBACK_LEAD[0]} {text}. {READBACK_ASK[0]}", f"{READBACK_LEAD[1]} {speech}। {READBACK_ASK[1]}")
 
 
 def question_for(missing: list[str], candidates: list[dict]) -> dict | None:

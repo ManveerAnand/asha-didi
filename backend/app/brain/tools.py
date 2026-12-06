@@ -13,7 +13,7 @@ from app.nlu.extract import (VISIT_TYPES, _CATEGORY_VISIT, _beneficiary, _househ
 from app.nlu.numbers import DAY_UNITS, MONTH_UNITS, number_words_hi, number_words_roman, parse_number
 from app.nlu.intent import asks_stuck_money
 from app.nlu.readings import merge_readings
-from app.nlu.speech import _SYMPTOM_LABELS, child_age
+from app.nlu.speech import _SYMPTOM_LABELS, READBACK_ASK, child_age
 
 
 CATEGORIES = {
@@ -396,8 +396,8 @@ class Turn:
     def review_draft(self, *, introduction=None, question=None, unclear=False):
         reply = self.draft["readback"]
         if question:
-            reply = pair(f"{reply['text'].removesuffix(' Sahi hai?')} {question['text']}",
-                         f"{reply['speech'].removesuffix(' सही है?')} {question['speech']}")
+            reply = pair(f"{reply['text'].removesuffix(' ' + READBACK_ASK[0])} {question['text']}",
+                         f"{reply['speech'].removesuffix(' ' + READBACK_ASK[1])} {question['speech']}")
         if introduction:
             reply = pair(f"{introduction['text']} {reply['text']}", f"{introduction['speech']} {reply['speech']}")
         if not unclear and reply in (self.state.get("last_reply"), self.state.get("last_base_reply")):

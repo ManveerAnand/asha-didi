@@ -666,7 +666,7 @@ def test_keyless_clear_reply_recovers_after_touch_fallback(client, monkeypatch):
     assert draft["draft_id"] == action(first, "show_draft")["draft"]["draft_id"]
     assert draft["fields"]["symptoms"] == [] and draft["missing"] == []
     assert "Koi dikkat nahi." in fifth["reply"]["text"]
-    assert fifth["reply"]["text"].endswith("Sahi hai?") and fifth["expect_reply"]
+    assert fifth["reply"]["text"].endswith("Theek hai, likh doon?") and fifth["expect_reply"]
     # Simulate assent spoken after the read-back, outside the rapid one-word guard.
     monkeypatch.setattr(brain_tools, "time", SimpleNamespace(time=lambda: time.time() + 2))
     sixth = turn(client, "haan", fifth, "draft")
@@ -921,13 +921,13 @@ def test_all_clear_reads_back_and_requires_separate_save_then_offers_next_house(
     clear = turn(client, all_clear, draft, "draft")
     fields = action(clear, "show_draft")["draft"]["fields"]
     assert fields["symptoms"] == [] and fields["services_given"] == ["bp_check"]
-    assert clear["expect_reply"] and clear["reply"]["text"].endswith("Sahi hai?")
+    assert clear["expect_reply"] and clear["reply"]["text"].endswith("Theek hai, likh doon?")
     assert client.get("/api/hisaab").json()["earned"] == 1675
     pause = turn(client, "haan to...", clear, "draft")
     assert pause["expect_reply"] and pause["actions"] == []
     reread = turn(client, "हाँ सही है", pause, "draft")
     assert reread["actions"] == [] and reread["expect_reply"]
-    assert reread["reply"]["text"].endswith("Sahi hai?")
+    assert reread["reply"]["text"].endswith("Theek hai, likh doon?")
     saved = turn(client, "हाँ सही है", reread, "draft")
     assert saved["reply"]["text"].endswith("jud gayi.") and saved["expect_reply"]
     assert action(saved, "confirmed")["result"]["visit"]["symptoms"] == []

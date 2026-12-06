@@ -9,7 +9,7 @@ from app.nlu import lexicon as lex
 from app.nlu.extract import _CATEGORY_VISIT, _result, apply_correction, extract
 from app.nlu.intent import classify, is_no_symptoms
 from app.nlu.numbers import DAY_UNITS, MONTH_UNITS, parse_number
-from app.nlu.speech import question_for
+from app.nlu.speech import READBACK_ASK, question_for
 from app.nlu.symptoms import symptoms_in
 
 from .tools import (
@@ -220,8 +220,8 @@ def rules_turn(turn, intent=None, *, skip_pending=False):
         updated = turn.stage_draft(_result(result["fields"], result["candidates"] or draft["candidates"],
                                           bool(result["low_confidence"]), draft["source"]))
         if not updated["missing"]:
-            for script, question, all_clear in (("text", "Sahi hai?", "Koi dikkat nahi."),
-                                                 ("speech", "सही है?", "कोई दिक्कत नहीं।")):
+            for script, question, all_clear in (("text", READBACK_ASK[0], "Koi dikkat nahi."),
+                                                 ("speech", READBACK_ASK[1], "कोई दिक्कत नहीं।")):
                 for reply in (updated["readback"], turn.reply):
                     reply[script] = f"{reply[script].removesuffix(question)}{all_clear} {question}"
         return

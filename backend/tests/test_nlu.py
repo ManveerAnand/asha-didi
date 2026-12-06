@@ -218,8 +218,8 @@ def test_intents(transcript, intent):
 def test_bilingual_readback(households):
     fields = extract("Sunita saat mahine sujan aur sir dard", households)["fields"]
     assert readback(fields, households[0]) == {
-        "text": "Sunita Devi, saat (7) mahine pregnant, sujan aur sir dard. Sahi hai?",
-        "speech": "सुनीता देवी, सात महीने की गर्भवती, सूजन और सिर दर्द। सही है?",
+        "text": "Maine likha: Sunita Devi, saat (7) mahine pregnant, sujan aur sir dard. Theek hai, likh doon?",
+        "speech": "मैंने लिखा: सुनीता देवी, सात महीने की गर्भवती, सूजन और सिर दर्द। ठीक है, लिख दूँ?",
     }
 
 
