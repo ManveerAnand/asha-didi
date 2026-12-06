@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -419,7 +420,8 @@ function App() {
     window.addEventListener("offline", disconnect);
     if (navigator.onLine) reconnect();
     else {
-      if (routeFromHash() === "hisaab") setHisaabFailed(true);
+      // The service worker answers these from the last online copy.
+      refreshHome();
       void syncQueue();
     }
     return () => {
@@ -816,6 +818,12 @@ function App() {
       sampleMissing={tourSample === null} onSample={runTourSample} saved={tourSaved} phase={phase}
       message={failure?.text || voiceMessage} busy={busy} />}
   </div>;
+}
+
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/sw.js").catch(() => {});
+  // Keep the cached app, lists and queued visits from being evicted on a full phone.
+  void navigator.storage?.persist?.().catch(() => false);
 }
 
 createRoot(document.getElementById("root")!).render(<App />);
