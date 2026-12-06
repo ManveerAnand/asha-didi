@@ -200,7 +200,10 @@ def test_number_words_hi(value, expected):
     [
         ("aaj kahan jaana hai", "today_list"), ("आज कहाँ जाना है?", "today_list"),
         ("list batao", "today_list"), ("mera hisaab", "hisaab"), ("kitna paisa", "hisaab"),
-        ("हिसाब बताओ", "hisaab"), ("haan", "yes"), ("ha", "yes"), ("sahi", "yes"),
+        ("हिसाब बताओ", "hisaab"), ("paisa kahan atka hai", "hisaab"), ("kitna atka hai", "hisaab"),
+        ("pending kyun hai", "hisaab"), ("पैसा कहाँ अटका है", "hisaab"), ("kitna paisa baaki hai", "hisaab"),
+        ("paisa kyun nahi aaya", "hisaab"), ("hamar paisa kahe atkal ba", "hisaab"),
+        ("Sunita ka BP check baaki hai", "log_visit"), ("haan", "yes"), ("ha", "yes"), ("sahi", "yes"),
         ("theek hai", "yes"), ("हाँ", "yes"), ("सही", "yes"), ("जी", "yes"),
         ("nahi", "no"), ("galat", "no"), ("नहीं", "no"),
         ("nahi, आठ महीने", "log_visit"), ("Rekha ke bachche ko bukhar nahi", "log_visit"),

@@ -60,6 +60,10 @@ _CONTRAST = lex.normalized_set("lekin magar par but lakini लेकिन म�
 _WHERE = lex.normalized_set("kahan kahaan kaha kidhar kis kiske kiska kin kaun where कहाँ कहां किधर किस किसके किसका किनके कौन")
 _DESTINATION = lex.normalized_set("jana jaana jaai jaaye jaye jaun jaaun go janae visit जाना जाए जाऊं जाएँ जाएब विजिट")
 _EARNINGS = lex.normalized_set("rupaye rupye rupiya rupee rupees paisa paise kamai rakam earned payment incentive रुपये रुपया रुपए पैसा पैसे कमाई रकम पेमेंट")
+# "Paisa kahan atka hai", "pending kyun hai": money held back by an unmet claim condition.
+_STUCK = lex.normalized_set("atka atki atke atak atkal atkel अटका अटकी अटके अटक अटकल")
+_PENDING = lex.normalized_set("pending पेंडिंग baaki baki bacha बाकी बचा")
+_WHY_WHERE = lex.normalized_set("kyun kyon kyu kahan kahaan kaha kitna kitne kitni क्यों क्यूँ कहाँ कहां कितना कितने कितनी")
 _AMOUNT = lex.normalized_set("kitna kitne kitni kata ketna how much many total kul कितना कितने कितनी कुल टोटल")
 _TODAY_LIST = (
     "aaj kahan jaana|aaj kahan jana|aaj kahaan jana|aaj kidhar jana|aaj kidhar jaana|aaj kaha jana|"
@@ -127,6 +131,15 @@ def _denies_write(words: tuple[str, ...]) -> bool:
     return False
 
 
+def asks_stuck_money(transcript: str) -> bool:
+    """'paisa kahan atka hai', 'kitna atka hai', 'pending kyun hai', 'kitna paisa baaki hai'."""
+    words = lex.tokenize(transcript)
+    tokens = {lex.normalize_token(word) for word in words}
+    return bool(tokens & _STUCK and (tokens & (_EARNINGS | _WHY_WHERE) or len(tokens) <= 3)
+                or tokens & _PENDING and tokens & _WHY_WHERE and (tokens & _EARNINGS or "pending" in tokens or "पेंडिंग" in tokens)
+                or tokens & _EARNINGS and lex.contains(words, "nahi aaya|nahi mila|nahin aaya|nahin mila|नहीं आया|नहीं मिला|ना आइल|नहीं आइल"))
+
+
 def classify(transcript: str, *, draft_open: bool = False) -> str:
     words = lex.tokenize(transcript)
     if is_filler(transcript):
@@ -156,7 +169,7 @@ def classify(transcript: str, *, draft_open: bool = False) -> str:
             return "yes"
     if core and core[0] in _ASSENT and _CONTRAST.intersection(core[1:-1]):
         return "log_visit"
-    if (tokens & _EARNINGS and tokens & _AMOUNT) or lex.contains(
+    if asks_stuck_money(transcript) or (tokens & _EARNINGS and tokens & _AMOUNT) or lex.contains(
         words, "hisaab|hisab|kitna kamaya|earnings|हिसाब|कितना कमाया",
     ):
         return "hisaab"

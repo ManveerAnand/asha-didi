@@ -11,6 +11,7 @@ from app.nlu import lexicon as lex
 from app.nlu.extract import (VISIT_TYPES, _CATEGORY_VISIT, _beneficiary, _household_age, _name_token, _quantity,
                              apply_correction, spoken_child_days)
 from app.nlu.numbers import DAY_UNITS, MONTH_UNITS, number_words_hi, number_words_roman, parse_number
+from app.nlu.intent import asks_stuck_money
 from app.nlu.readings import merge_readings
 from app.nlu.speech import _SYMPTOM_LABELS, child_age
 
@@ -92,7 +93,8 @@ TOOLS = [
          "after Didi asks about a duplicate.", {"force": {"type": "boolean"}}),
     tool("get_today", "Read the deterministic schedule or outstanding vaccinations.",
          {"period": {"type": "string", "enum": ["today", "tomorrow", "vaccines_this_week"]}}),
-    tool("get_hisaab", "Read exact sample earnings and pending claims. Optional month is YYYY-MM.",
+    tool("get_hisaab", "Read exact earnings (NHM 2025-26 rates) and money still stuck, with the reason for each pending claim. "
+         "Optional month is YYYY-MM.",
          {"month": {"type": "string"}}),
     tool("add_household", "Prepare a new household for verbal confirmation. Include both scripts for the name.",
          {"fields": object_schema(HOUSE_SCHEMA, "name", "name_hi", "category")}, "fields"),
@@ -724,7 +726,8 @@ class Turn:
     def get_hisaab(self, month=None):
         summary = routes.hisaab(month)
         self.state.pop("awaiting_next_house", None)
-        self.say(summary, {"type": "show_hisaab", "hisaab": summary})
+        reply = pair(summary["stuck_text"], summary["stuck_speech"]) if asks_stuck_money(self.transcript) else summary
+        self.say(reply, {"type": "show_hisaab", "hisaab": summary})
         return {key: value for key, value in summary.items() if key not in ("lines", "pending_followup")}
 
     def resume_draft_after_query(self):

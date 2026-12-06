@@ -545,6 +545,20 @@ def test_no_cancel_today_and_hisaab_run_without_provider(client, monkeypatch):
     assert requests == []
 
 
+@pytest.mark.parametrize("question", ["paisa kahan atka hai", "pending kyun hai", "पैसा कहाँ अटका है"])
+def test_stuck_money_question_explains_each_pending_amount(client, monkeypatch, question):
+    requests = mock_provider(monkeypatch, [])
+    reply = turn(client, question)
+    assert action(reply, "show_hisaab")["hisaab"]["pending_followup_total"] == 1500
+    assert reply["reply"]["text"].startswith(
+        "₹1,500 atka hai. Ritu Kumari ke bachche ka day-28 visit baaki hai, ₹250 atka hai."
+    )
+    assert reply["reply"]["text"].endswith("Aur 4 claim baaki, list screen par hai.")
+    assert "ऋतु कुमारी के बच्चे की अट्ठाईसवें दिन की विज़िट बाकी है" in reply["reply"]["speech"]
+    assert not any(char.isdecimal() for char in reply["reply"]["speech"])
+    assert requests == []
+
+
 def test_clear_answer_to_generic_question_does_not_call_provider(client, monkeypatch):
     requests = mock_provider(monkeypatch, [agent.GENERIC])
     first = turn(client, "Aaj mausam accha hai")

@@ -52,7 +52,7 @@ Say the shared first name once, then use only the husband or father's name for e
 If two options share that relative's name, use a distinct tola for those options. Keep the cards detailed.
 Accept a stated relative, tola, landmark, or life stage when resolving the answer. Keep a person unresolved if still ambiguous.
 Questions about pregnancy month, family planning follow-up, or a household need get_household.
-Questions about visits due, tomorrow, or outstanding vaccines need get_today. Earnings need get_hisaab.
+Questions about visits due, tomorrow, or outstanding vaccines need get_today. Earnings and stuck or pending money need get_hisaab.
 Never compute money, infer a danger rule, diagnose, recommend drugs, or invent household facts.
 The software reads back draft facts and supplies any safety and money decisions after tools run.
 Do not repeat a tool after it succeeded. Correct rejected tool arguments or ask for clarification.
