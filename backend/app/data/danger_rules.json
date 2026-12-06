@@ -165,5 +165,118 @@
     "max_child_age_days": null,
     "text": "Bachche ki naabhi mein infection ke sanket danger sign hai. {name} ko aaj PHC refer kijiye.",
     "speech": "बच्चे की नाभि में इन्फेक्शन के संकेत खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+  },
+  {
+    "id": "PNC-01",
+    "applies_to": "postpartum",
+    "all_of": [
+      "excess_pads"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Prasav ke baad din mein 5 se zyada pad bheegna danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "प्रसव के बाद दिन में पाँच से ज़्यादा पैड भीगना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।",
+    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
+  },
+  {
+    "id": "PNC-02",
+    "applies_to": "postpartum",
+    "all_of": [
+      "high_fever"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Prasav ke baad 102 degree se zyada bukhar danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "प्रसव के बाद एक सौ दो डिग्री से ज़्यादा बुखार खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।",
+    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
+  },
+  {
+    "id": "PNC-03",
+    "applies_to": "postpartum",
+    "all_of": [
+      "foul_discharge"
+    ],
+    "any_of": [
+      "maternal_fever",
+      "high_fever",
+      "fever"
+    ],
+    "max_child_age_days": null,
+    "text": "Badboodar srav ke saath bukhar infection ka sanket hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "बदबूदार स्राव के साथ बुखार इन्फेक्शन का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।",
+    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
+  },
+  {
+    "id": "PNC-04",
+    "applies_to": "postpartum",
+    "all_of": [
+      "fits"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Prasav ke baad daure padna danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "प्रसव के बाद दौरे पड़ना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।",
+    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
+  },
+  {
+    "id": "HBNC-08",
+    "applies_to": "newborn",
+    "all_of": [
+      "low_feeding"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Din mein 7 se kam baar doodh peena sepsis ka sanket hai. {name} ke bachche ko aaj SNCU refer kijiye.",
+    "speech": "दिन में सात से कम बार दूध पीना सेप्सिस का संकेत है। {name} के बच्चे को आज ही एसएनसीयू रेफर कीजिए।",
+    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
+  },
+  {
+    "id": "HBNC-09",
+    "applies_to": "newborn",
+    "all_of": [
+      "low_urine"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Bachcha din mein 6 se kam baar peshab kar raha hai. {name} ko har 2 ghante doodh pilane ki salah dijiye.",
+    "speech": "बच्चा दिन में छह से कम बार पेशाब कर रहा है। {name} को हर दो घंटे दूध पिलाने की सलाह दीजिए।",
+    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
+  },
+  {
+    "id": "HBNC-10",
+    "applies_to": "newborn",
+    "all_of": [
+      "jaundice"
+    ],
+    "any_of": [],
+    "max_child_age_days": 42,
+    "min_child_age_days": 14,
+    "text": "14 din ke baad bhi peelapan danger sign hai. {name} ko aaj PHC refer kijiye.",
+    "speech": "चौदह दिन के बाद भी पीलापन खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।",
+    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
+  },
+  {
+    "id": "HBNC-11",
+    "applies_to": "newborn",
+    "all_of": [
+      "very_low_weight"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Bachche ka wajan 1.8 kilo se kam hai. {name} ke bachche ko aaj SNCU refer kijiye.",
+    "speech": "बच्चे का वज़न एक पॉइंट आठ किलो से कम है। {name} के बच्चे को आज ही एसएनसीयू रेफर कीजिए।",
+    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
+  },
+  {
+    "id": "HBNC-12",
+    "applies_to": "newborn",
+    "all_of": [
+      "chest_indrawing"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Bachche ki pasli chalna danger sign hai. {name} ke bachche ko aaj SNCU refer kijiye.",
+    "speech": "बच्चे की पसली चलना खतरे का संकेत है। {name} के बच्चे को आज ही एसएनसीयू रेफर कीजिए।",
+    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
   }
 ]

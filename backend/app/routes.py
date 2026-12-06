@@ -57,6 +57,7 @@ Symptoms = list[Literal[
     "swelling", "headache", "blurred_vision", "bleeding", "fits", "high_fever",
     "severe_abdominal_pain", "reduced_fetal_movement", "high_bp", "fever", "not_feeding",
     "fast_breathing", "cold_body", "jaundice", "lethargy", "umbilical_infection",
+    "excess_pads", "foul_discharge", "maternal_fever", "low_feeding", "low_urine", "very_low_weight", "chest_indrawing",
 ]]
 class Readings(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -66,6 +67,11 @@ class Readings(BaseModel):
     bp_dia: int | None = Field(default=None, ge=30, le=180)
     weight_kg: float | None = Field(default=None, gt=0, le=200)
     hb: float | None = Field(default=None, ge=2, le=22)
+    mother_temp_f: float | None = Field(default=None, ge=90, le=110)
+    pads_per_day: int | None = Field(default=None, ge=0, le=30)
+    feeds_per_day: int | None = Field(default=None, ge=0, le=30)
+    urine_per_day: int | None = Field(default=None, ge=0, le=30)
+    rr: int | None = Field(default=None, ge=10, le=150)
 
 
 Services = list[Literal[

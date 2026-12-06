@@ -77,11 +77,19 @@ export const symptomLabels: Record<Symptom, string> = {
   jaundice: "Peelapan",
   lethargy: "Bahut sust",
   umbilical_infection: "Naal mein infection",
+  excess_pads: "Din mein 5 se zyada pad",
+  foul_discharge: "Badboodar srav",
+  maternal_fever: "Maa ko bukhar (100 se zyada)",
+  low_feeding: "7 se kam baar doodh",
+  low_urine: "6 se kam baar peshab",
+  very_low_weight: "Wajan 1.8 kg se kam",
+  chest_indrawing: "Pasli chalna",
 };
 
 export const symptomGroups: Partial<Record<VisitType, Symptom[]>> = {
   ANC: ["swelling", "headache", "blurred_vision", "bleeding", "fits", "high_fever", "severe_abdominal_pain", "reduced_fetal_movement", "high_bp"],
-  HBNC: ["fever", "not_feeding", "fast_breathing", "cold_body", "jaundice", "lethargy", "umbilical_infection"],
+  HBNC: ["fever", "not_feeding", "low_feeding", "low_urine", "fast_breathing", "chest_indrawing", "cold_body", "jaundice",
+    "lethargy", "umbilical_infection", "very_low_weight", "excess_pads", "foul_discharge", "maternal_fever"],
 };
 symptomGroups.IMMUNISATION = symptomGroups.HBNC;
 

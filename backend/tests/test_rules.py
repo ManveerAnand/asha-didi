@@ -33,8 +33,8 @@ def test_danger_requires_type_symptoms_and_age(kind, symptoms, age, expected):
         assert "खतरे का संकेत" in alert["speech"] and "सुनीता देवी" in alert["speech"]
 
 
-def test_rule_metadata_has_fourteen_distinct_rules():
-    assert len(RULES) == len({rule["id"] for rule in RULES}) == 15
+def test_rule_metadata_has_distinct_rules():
+    assert len(RULES) == len({rule["id"] for rule in RULES}) == 24
     assert all("{name}" in rule["text"] and "{name}" in rule["speech"] for rule in RULES)
 
 

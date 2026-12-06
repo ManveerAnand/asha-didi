@@ -3,7 +3,8 @@ export type Category = "pregnant" | "newborn" | "child" | "eligible_couple";
 export type Symptom =
   | "swelling" | "headache" | "blurred_vision" | "bleeding" | "fits" | "high_fever"
   | "severe_abdominal_pain" | "reduced_fetal_movement" | "high_bp" | "fever" | "not_feeding"
-  | "fast_breathing" | "cold_body" | "jaundice" | "lethargy" | "umbilical_infection";
+  | "fast_breathing" | "cold_body" | "jaundice" | "lethargy" | "umbilical_infection"
+  | "excess_pads" | "foul_discharge" | "maternal_fever" | "low_feeding" | "low_urine" | "very_low_weight" | "chest_indrawing";
 export type Service = "ifa_tablets" | "tt_injection" | "bp_check" | "weight_check"
   | "vaccine_given" | "fp_counselling" | "fp_service_done" | "referral_slip";
 export type ClaimCode = "JSY_ANC" | "JSY_DELIVERY" | "HRP_VISIT" | "HRP_OUTCOME" | "HBNC" | "HBYC"
@@ -78,7 +79,10 @@ export interface DraftFields {
   other?: string[];
 }
 
-export interface Readings { temp_f?: number; bp_sys?: number; bp_dia?: number; weight_kg?: number; hb?: number }
+export interface Readings {
+  temp_f?: number; bp_sys?: number; bp_dia?: number; weight_kg?: number; hb?: number;
+  mother_temp_f?: number; pads_per_day?: number; feeds_per_day?: number; urine_per_day?: number; rr?: number;
+}
 
 export interface Draft {
   draft_id: string | number;
@@ -187,10 +191,11 @@ export interface ClaimWithVisit extends Line {
 
 export interface DangerRule extends SpokenText {
   id: string;
-  applies_to: "pregnancy" | "newborn";
+  applies_to: "pregnancy" | "newborn" | "postpartum";
   all_of: Symptom[];
   any_of: Symptom[];
   max_child_age_days: number | null;
+  min_child_age_days?: number;
 }
 
 export interface RuleData {

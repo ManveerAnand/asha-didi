@@ -104,7 +104,7 @@ export function Readback({ draft, review }: { draft: Draft; review: boolean }) {
 const otherLabels: Record<string, string> = {
   dizziness: "Chakkar", vomiting: "Ulti", diarrhoea: "Dast", cough: "Khansi", cold: "Sardi-zukaam",
   weakness: "Kamzori", anaemia: "Khoon ki kami", rash: "Daane", ors_given: "ORS diya", zinc_given: "Zinc di",
-  delivered: "Delivery ho gayi",
+  delivered: "Delivery ho gayi", home_delivery: "Ghar par delivery", csection: "Operation se delivery",
 };
 
 function readingTags(r: Readings = {}): string[] {
@@ -113,6 +113,11 @@ function readingTags(r: Readings = {}): string[] {
     r.bp_sys !== undefined && `BP ${r.bp_sys}${r.bp_dia !== undefined ? `/${r.bp_dia}` : ""}`,
     r.weight_kg !== undefined && `Wajan ${r.weight_kg} kg`,
     r.hb !== undefined && `Hb ${r.hb}`,
+    r.mother_temp_f !== undefined && `Maa ka taapmaan ${r.mother_temp_f}°F`,
+    r.pads_per_day !== undefined && `Din mein ${r.pads_per_day} pad`,
+    r.feeds_per_day !== undefined && `${r.feeds_per_day} baar doodh`,
+    r.urine_per_day !== undefined && `${r.urine_per_day} baar peshab`,
+    r.rr !== undefined && `Saans ${r.rr}/min`,
   ].filter((tag): tag is string => !!tag);
 }
 

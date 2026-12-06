@@ -1,5 +1,7 @@
-"""Measured values an ASHA says aloud: temperature, BP, weight and Hb."""
+"""Measured values an ASHA says aloud: temperature, BP, weight, Hb, and HBNC counts (pads, feeds, urine, breaths)."""
 import re
+
+from .numbers import parse_number
 
 _DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 _NUM = r"(\d{1,3}(?:\s*(?:\.|point|पॉइंट|दशमलव)\s*\d)?)"
@@ -13,6 +15,24 @@ TEMPERATURE = re.compile(rf"(?:(?:{_TEMP_WORDS}){_SEP}{_NUM}|{_NUM}\s*(?:(?:ka|k
 BP = re.compile(rf"(?:{_BP_WORDS}){_SEP}(\d{{2,3}})(?:\s*(?:/|by|bai|बाय|पर|over|से|-)\s*(\d{{2,3}}))?", re.I)
 WEIGHT = re.compile(rf"{_NUM}\s*(?:{_WEIGHT_UNITS})(?![a-z])", re.I)
 HB = re.compile(rf"(?:{_HB_WORDS}){_SEP}{_NUM}", re.I)
+
+# HBNC home-visit form counts (asha-research.md 3.1-3.2). A count is digits or one number word ("chaar").
+_COUNT = r"(\d{1,3}|[^\s\d,.।?!]+)"
+_TIMES = r"(?:baar|bar|times|dafa|daffa|ber|बार|दफा|दफ़ा|बेर|बेरी)"
+_FEED_WORDS = r"(?:doodh|dudh|feed\w*|stanpan|breastfeed\w*|दूध|दुध|स्तनपान)"
+_URINE_WORDS = r"(?:peshab|pesab|pishab|peshaab|susu|sussu|urine|पेशाब|पेसाब|सुसु|सू सू|मूत)"
+_PAD_WORDS = r"(?:pads?|kapd[ae]|kapr[ae]|पैड|कपड़ा|कपड़े|कपडा|कपडे)"
+_BREATH_WORDS = r"(?:saans|sans|saas|saanse|breath\w*|rr|respiratory rate|साँस|सांस|सास|श्वास)"
+_GAP = r"\s+(?:\S+\s+){0,3}?"
+COUNTS = {
+    "feeds_per_day": re.compile(rf"(?:{_COUNT}\s*{_TIMES}\s+(?:\S+\s+)?{_FEED_WORDS}|{_FEED_WORDS}{_GAP}{_COUNT}\s*{_TIMES})", re.I),
+    "urine_per_day": re.compile(rf"(?:{_COUNT}\s*{_TIMES}\s+(?:\S+\s+)?{_URINE_WORDS}|{_URINE_WORDS}{_GAP}{_COUNT}\s*{_TIMES})", re.I),
+    "pads_per_day": re.compile(rf"(?:{_COUNT}\s*{_PAD_WORDS}(?![a-z])|{_PAD_WORDS}{_GAP}{_COUNT}(?!\s*(?:din|दिन|ghant|घंट)))", re.I),
+    "rr": re.compile(rf"{_BREATH_WORDS}{_GAP}{_COUNT}", re.I),
+}
+COUNT_RANGES = {"feeds_per_day": (0, 30), "urine_per_day": (0, 30), "pads_per_day": (0, 30), "rr": (20, 120)}
+# The mother's temperature at an HBNC visit: said with "maa ko" in the same clause.
+MOTHER = re.compile(r"(?<![\w\u0900-\u097f])(?:maa|mummy|mataji|mahtari|prasuta|prasoota|mother|माँ|मां|माई|मम्मी|महतारी|प्रसूता)(?![\w\u0900-\u097f])", re.I)
 
 
 def _number(text: str) -> float:
@@ -46,22 +66,49 @@ def readings_in(transcript: str) -> dict:
         value = _number(match.group(1))
         if 3 <= value <= 20:
             found["hb"] = value
+    for key, pattern in COUNTS.items():
+        low, high = COUNT_RANGES[key]
+        for match in pattern.finditer(text):
+            value = parse_number(next(group for group in match.groups() if group))
+            if value is not None and low <= value <= high:
+                found[key] = value
+    if "temp_f" in found and any(MOTHER.search(clause) and TEMPERATURE.search(clause)
+                                 for clause in re.split(r"[,.।?!|]| aur | और | lekin | लेकिन ", text)):
+        found["mother_temp_f"] = found.pop("temp_f")
     return found
 
 
 def reading_symptoms(readings: dict, visit_type: str | None) -> list[str]:
     """Danger codes implied by a measured value, so a spoken number triggers the same rules as the word."""
     temp, sys, dia = readings.get("temp_f"), readings.get("bp_sys"), readings.get("bp_dia")
+    newborn = visit_type in {"HBNC", "IMMUNISATION"}
     codes = []
-    if visit_type in {"HBNC", "IMMUNISATION"} and temp is not None:
-        if temp >= 99.5:
+    # HBNC form: newborn above 99 F or below 95.9 F is a sepsis/hypothermia sign; mother above 102 F is referred.
+    if newborn and temp is not None:
+        if temp > 99:
             codes.append("fever")
         elif temp < 95.9:
             codes.append("cold_body")
-    elif temp is not None and temp >= 102:
+    elif temp is not None and temp > 102:
         codes.append("high_fever")
+    mother_temp = readings.get("mother_temp_f")
+    if mother_temp is not None and mother_temp > 102:
+        codes.append("high_fever")
+    elif mother_temp is not None and mother_temp > 100:
+        codes.append("maternal_fever")
     if visit_type == "ANC" and ((sys or 0) >= 140 or (dia or 0) >= 90):
         codes.append("high_bp")
+    if visit_type == "HBNC" and readings.get("pads_per_day", 0) > 5:
+        codes.append("excess_pads")
+    if newborn:
+        if readings.get("feeds_per_day", 99) < 7:
+            codes.append("low_feeding")
+        if readings.get("urine_per_day", 99) < 6:
+            codes.append("low_urine")
+        if readings.get("weight_kg", 99) < 1.8:
+            codes.append("very_low_weight")
+        if readings.get("rr", 0) >= 60:  # the form says "more than 60"; training says 60 or more, the safer cut
+            codes.append("fast_breathing")
     return codes
 
 
@@ -72,8 +119,11 @@ def reading_labels(readings: dict) -> list[tuple[str, str]]:
     labels = []
     if "temp_f" in readings:
         temp = num(readings["temp_f"])
-        labels.append((f"{temp} degree bukhar", f"{temp} डिग्री बुखार") if readings["temp_f"] >= 99.5
+        labels.append((f"{temp} degree bukhar", f"{temp} डिग्री बुखार") if readings["temp_f"] > 99
                       else (f"taapmaan {temp} degree", f"तापमान {temp} डिग्री"))
+    if "mother_temp_f" in readings:
+        temp = num(readings["mother_temp_f"])
+        labels.append((f"maa ka taapmaan {temp} degree", f"माँ का तापमान {temp} डिग्री"))
     if "bp_sys" in readings:
         bp = f"{readings['bp_sys']}/{readings['bp_dia']}" if "bp_dia" in readings else str(readings["bp_sys"])
         labels.append((f"BP {bp}", f"बीपी {bp.replace('/', ' बाय ')}"))
@@ -81,6 +131,14 @@ def reading_labels(readings: dict) -> list[tuple[str, str]]:
         labels.append((f"wajan {num(readings['weight_kg'])} kilo", f"वज़न {num(readings['weight_kg'])} किलो"))
     if "hb" in readings:
         labels.append((f"Hb {num(readings['hb'])}", f"एचबी {num(readings['hb'])}"))
+    for key, text, speech in (
+        ("pads_per_day", "din mein {} pad", "दिन में {} पैड"),
+        ("feeds_per_day", "{} baar doodh piya", "{} बार दूध पिया"),
+        ("urine_per_day", "{} baar peshab", "{} बार पेशाब"),
+        ("rr", "saans {} prati minute", "साँस {} प्रति मिनट"),
+    ):
+        if key in readings:
+            labels.append((text.format(readings[key]), speech.format(readings[key])))
     return labels
 
 

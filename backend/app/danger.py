@@ -6,7 +6,8 @@ from pathlib import Path
 RULES = json.loads(
     (Path(__file__).parent / "data" / "danger_rules.json").read_text(encoding="utf-8")
 )
-APPLIES_TO = {"ANC": "pregnancy", "HBNC": "newborn", "IMMUNISATION": "newborn"}
+# An HBNC visit checks the mother too (post-partum signs on the HBNC home-visit form).
+APPLIES_TO = {"ANC": {"pregnancy"}, "HBNC": {"newborn", "postpartum"}, "IMMUNISATION": {"newborn"}}
 RULES_BY_ID = {rule["id"]: rule for rule in RULES}
 
 OBSERVATIONS = {
@@ -26,6 +27,13 @@ OBSERVATIONS = {
     "jaundice": ("bachcha peela pad gaya tha", "बच्चा पीला पड़ गया था"),
     "lethargy": ("bachcha bahut sust tha", "बच्चा बहुत सुस्त था"),
     "umbilical_infection": ("naabhi mein infection ke sanket the", "नाभि में इन्फेक्शन के संकेत थे"),
+    "excess_pads": ("din mein 5 se zyada pad bheeg rahe the", "दिन में पाँच से ज़्यादा पैड भीग रहे थे"),
+    "foul_discharge": ("badboodar srav tha", "बदबूदार स्राव था"),
+    "maternal_fever": ("maa ko 100 se zyada bukhar tha", "माँ को सौ से ज़्यादा बुखार था"),
+    "low_feeding": ("bachcha din mein 7 se kam baar doodh pee raha tha", "बच्चा दिन में सात से कम बार दूध पी रहा था"),
+    "low_urine": ("bachcha 6 se kam baar peshab kar raha tha", "बच्चा छह से कम बार पेशाब कर रहा था"),
+    "very_low_weight": ("bachche ka wajan 1.8 kilo se kam tha", "बच्चे का वज़न एक पॉइंट आठ किलो से कम था"),
+    "chest_indrawing": ("bachche ki pasli chal rahi thi", "बच्चे की पसली चल रही थी"),
 }
 
 
@@ -37,13 +45,13 @@ def alert_symptoms(rule_id, recorded_symptoms):
 
 
 def evaluate(visit, household):
-    applies_to = APPLIES_TO.get(visit["visit_type"])
+    applies_to = APPLIES_TO.get(visit["visit_type"], set())
     symptoms = set(visit["symptoms"])
     age = visit.get("child_age_days")
     created_at = datetime.now().isoformat(timespec="seconds")
     alerts = []
     for rule in RULES:
-        if rule["applies_to"] != applies_to:
+        if rule["applies_to"] not in applies_to:
             continue
         if not symptoms.issuperset(rule["all_of"]):
             continue
@@ -51,6 +59,9 @@ def evaluate(visit, household):
             continue
         max_age = rule["max_child_age_days"]
         if max_age is not None and (age is None or not 0 <= age <= max_age):
+            continue
+        min_age = rule.get("min_child_age_days")
+        if min_age is not None and (age is None or age < min_age):
             continue
         alerts.append({
             "rule_id": rule["id"],

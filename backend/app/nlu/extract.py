@@ -4,7 +4,7 @@ from difflib import SequenceMatcher
 
 from . import lexicon as lex
 from .numbers import DAY_UNITS, MONTH_UNITS, parse_number
-from .readings import merge_readings, other_in, readings_in
+from .readings import MOTHER, merge_readings, other_in, readings_in
 from .symptoms import symptoms_in
 
 
@@ -164,8 +164,9 @@ def _find_codes(words: tuple[str, ...], forms: dict[str, str]) -> tuple[list[str
     return sorted(positive, key=positive.get), [code for code in spans if spans[code]]
 
 
-def _symptoms_for_visit(codes: list[str], visit_type: str | None) -> list[str]:
-    if "high_fever" in codes and visit_type in {"HBNC", "IMMUNISATION"}:
+def _symptoms_for_visit(codes: list[str], visit_type: str | None, mother: bool = False) -> list[str]:
+    # At a newborn visit "tez bukhar" is the baby's unless the mother is named ("maa ko tez bukhar").
+    if "high_fever" in codes and visit_type in {"HBNC", "IMMUNISATION"} and not mother:
         codes = list(dict.fromkeys("fever" if code == "high_fever" else code for code in codes))
     return [code for code in codes if code != "reduced_fetal_movement" or visit_type == "ANC"]
 
@@ -289,7 +290,7 @@ def extract(transcript: str, households: list[dict]) -> dict:
                 if household:
                     fuzzy, source = True, "llm"
 
-    symptoms = _symptoms_for_visit(symptom_codes, visit_type)
+    symptoms = _symptoms_for_visit(symptom_codes, visit_type, bool(MOTHER.search(transcript)))
     services, _, referred = _services(words, visit_type)
     fields = {
         "beneficiary_id": household["id"] if household else None,
@@ -347,7 +348,7 @@ def apply_correction(fields: dict, utterance: str, households: list[dict]) -> di
         revised["child_age_days"] = spoken_child_days(correction, None, False)
         revised["pregnancy_month"] = None
     if symptom_mentioned:
-        revised["symptoms"] = _symptoms_for_visit(symptom_codes, revised.get("visit_type"))
+        revised["symptoms"] = _symptoms_for_visit(symptom_codes, revised.get("visit_type"), bool(MOTHER.search(utterance)))
     services, mentioned, referred = _services(words, revised.get("visit_type"))
     if mentioned:
         revised["services_given"] = list(dict.fromkeys(
