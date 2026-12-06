@@ -2,7 +2,7 @@ import json
 from calendar import monthrange
 from datetime import date, timedelta
 
-from app.claims import create_claim
+from app.claims import hbnc_days, on_visit
 from app.danger import evaluate
 from app.db import connect
 
@@ -72,19 +72,67 @@ def seed_if_empty():
                 """
                 INSERT INTO households (id, name, name_hi, aliases, category, pregnancy_month, child_dob,
                                         phone_last4, vaccine_due, husband_name, father_name, tola, landmark, age,
-                                        vaccine_due_date)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                        vaccine_due_date, delivery_type)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     household_id, name, name_hi, json.dumps(aliases, ensure_ascii=False),
                     category, month, dob.isoformat() if dob else None,
                     str(4100 + household_id), vaccine_due, *card, vaccine_date.isoformat() if vaccine_date else None,
+                    "institutional" if category == "newborn" else None,
                 ),
             )
 
+        def add_visit(visit_type, household_id, recorded_date, services, symptoms=(), transcript="", approve=False):
+            _, _, _, _, month, age, _ = households[household_id - 1]
+            child_age = max(0, age - (today - recorded_date).days) if age is not None else None
+            recorded_at = f"{recorded_date.isoformat()}T00:00:00"
+            visit_id = db.execute(
+                """
+                INSERT INTO visits (household_id, visit_type, pregnancy_month, child_age_days,
+                                    services_given, referral_made, visit_date, symptoms, transcript)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    household_id, visit_type, month, child_age, json.dumps(services),
+                    "referral_slip" in services, recorded_date.isoformat(), json.dumps(list(symptoms)), transcript,
+                ),
+            ).lastrowid
+            visit = {
+                "id": visit_id, "household_id": household_id, "visit_type": visit_type,
+                "visit_date": recorded_date.isoformat(), "child_age_days": child_age, "other": [],
+                "services_given": list(services), "referral_made": "referral_slip" in services, "transcript": transcript,
+            }
+            household_row = db.execute("SELECT * FROM households WHERE id = ?", (household_id,)).fetchone()
+            line_ids = on_visit(db, visit, household_row, recorded_at)
+            if symptoms:
+                name, name_hi = households[household_id - 1][:2]
+                alerts = evaluate(
+                    {"visit_type": visit_type, "symptoms": list(symptoms)},
+                    {"id": household_id, "name": name, "name_hi": name_hi},
+                )
+                db.executemany(
+                    """
+                    INSERT INTO alerts (visit_id, household_id, rule_id, text, speech, created_at)
+                    VALUES (:visit_id, :household_id, :rule_id, :text, :speech, :created_at)
+                    """,
+                    [{**alert, "visit_id": visit_id, "created_at": recorded_at} for alert in alerts],
+                )
+            if approve:
+                db.executemany(
+                    "UPDATE claim_lines SET status = 'approved' WHERE id = ? AND status = 'awaiting_anm'",
+                    [(line_id,) for line_id in line_ids],
+                )
+
+        # Newborns get their HBNC visits on the scheduled days; Ritu's day-28 visit was missed.
+        for household_id in (11, 12, 13, 14):
+            life_day = households[household_id - 1][5] + 1
+            for scheduled in hbnc_days("institutional"):
+                if scheduled < life_day and not (household_id == 14 and scheduled == 28):
+                    add_visit("HBNC", household_id, today - timedelta(days=life_day - scheduled), ("weight_check",))
+
         groups = [
             ("ANC", (7, 8, 9, 10), 20, ("bp_check", "ifa_tablets")),
-            ("HBNC", (11, 12, 13, 14), 15, ("weight_check",)),
             ("IMMUNISATION", (15, 16, 17), 6, ("vaccine_given",)),
             ("FP_REFERRAL", (18,), 1, ("fp_service_done",)),
             ("FP_REFERRAL", (4, 19), 2, ("fp_counselling", "referral_slip")),
@@ -93,48 +141,14 @@ def seed_if_empty():
             for index in range(count):
                 danger_seed = visit_type == "ANC" and index == count - 1
                 days_ago = 1 if danger_seed else index + 1
-                recorded_date = max(today.replace(day=1), today - timedelta(days=days_ago))
                 household_id = household_ids[index % len(household_ids)]
-                _, _, _, _, month, age, _ = households[household_id - 1]
-                child_age = max(0, age - (today - recorded_date).days) if age is not None else None
-                symptoms = ["high_bp", "swelling"] if danger_seed else []
-                recorded_at = f"{recorded_date.isoformat()}T00:00:00"
                 transcript = ""
                 if visit_type == "FP_REFERRAL" and "referral_slip" in services:
                     transcript = {
                         4: "Pooja Devi ko Copper-T ke liye referral diya",
                         19: "Manju Devi ko Antara injection ke liye referral diya",
                     }[household_id]
-                visit_id = db.execute(
-                    """
-                    INSERT INTO visits (household_id, visit_type, pregnancy_month, child_age_days,
-                                        services_given, referral_made, visit_date, symptoms, transcript)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        household_id, visit_type, month, child_age, json.dumps(services),
-                        "referral_slip" in services, recorded_date.isoformat(), json.dumps(symptoms), transcript,
-                    ),
-                ).lastrowid
-                line_id = create_claim(
-                    db, visit_id, household_id, visit_type, services,
-                    recorded_at,
+                add_visit(
+                    visit_type, household_id, max(today.replace(day=1), today - timedelta(days=days_ago)), services,
+                    ["high_bp", "swelling"] if danger_seed else (), transcript, approve=index % 2 == 0,
                 )
-                if symptoms:
-                    name, name_hi = households[household_id - 1][:2]
-                    alerts = evaluate(
-                        {"visit_type": visit_type, "symptoms": symptoms},
-                        {"id": household_id, "name": name, "name_hi": name_hi},
-                    )
-                    db.executemany(
-                        """
-                        INSERT INTO alerts (visit_id, household_id, rule_id, text, speech, created_at)
-                        VALUES (:visit_id, :household_id, :rule_id, :text, :speech, :created_at)
-                        """,
-                        [{**alert, "visit_id": visit_id, "created_at": recorded_at} for alert in alerts],
-                    )
-                if index % 2 == 0:
-                    db.execute(
-                        "UPDATE claim_lines SET status = 'approved' WHERE id = ? AND status = 'awaiting_anm'",
-                        (line_id,),
-                    )

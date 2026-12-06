@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, type ConfirmResult, type Draft, type Household, type QueuedVisit, type Readings, type RuleData, type Service, type SpokenText, type Symptom, type VisitType } from "./api";
 import { localVisitTime, offlineAlerts, visitId } from "./offline";
-import { Icon, money, Notice, SampleRate, serviceLabels, symptomGroups, symptomLabels, visitTypeInfo } from "./ui";
+import { Icon, money, Notice, RateSource, serviceLabels, symptomGroups, symptomLabels, visitTypeInfo } from "./ui";
 
 export function Sheet({ title, subtitle, onClose, locked, short, children }: {
   title: string; subtitle?: string; onClose: () => void; locked?: boolean; short?: boolean; children: ReactNode;
@@ -142,7 +142,7 @@ export function Result({ result, onDone, showDone = true }: { result: ConfirmRes
     }
   }
   const earned = result.claim_lines.filter((line) => line.status === "awaiting_anm" || line.status === "approved");
-  const pending = result.claim_lines.filter((line) => line.status === "pending_followup");
+  const pending = result.claim_lines.filter((line) => line.status === "condition_pending" || line.status === "ready");
   const total = [...earned, ...pending].reduce((sum, line) => sum + line.amount, 0);
   return <div className="stack">
     {result.alerts.length > 0 && <AlertCard title="Referral darj karein" alerts={result.alerts} action={
@@ -155,12 +155,12 @@ export function Result({ result, onDone, showDone = true }: { result: ConfirmRes
     } />}
     <article className="result-card card" data-tour="claim">
       <div className="tile-icon tile-icon--ok"><Icon name="check" size={30} /></div>
-      <h3>{earned.length ? "Claim jud gaya" : pending.length ? "Follow-up baaki" : "Visit jud gayi"}</h3>
+      <h3>{earned.length ? "Claim jud gaya" : pending.length ? "Shart baaki" : "Visit jud gayi"}</h3>
       {total > 0 && <strong className="result-amount">{money(total)}</strong>}
-      <SampleRate />
+      <RateSource />
       {earned.some((line) => line.status === "awaiting_anm") && <p>ANM ki manzoori baaki</p>}
-      {earned.length > 0 && <p>Is mahine ke claims <strong>{money(result.earned_total)}</strong> <SampleRate /></p>}
-      {pending.length > 0 && <p>Seva hone par yeh rakam judegi.</p>}
+      {earned.length > 0 && <p>Is mahine ke claims <strong>{money(result.earned_total)}</strong> <RateSource /></p>}
+      {pending.length > 0 && <p>Shart poori hone par yeh rakam judegi.</p>}
     </article>
     {showDone && <button className="button button--ink" onClick={onDone}><Icon name="home" /> Aaj par lautein</button>}
   </div>;

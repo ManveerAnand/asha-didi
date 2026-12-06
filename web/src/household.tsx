@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, type Category, type HouseholdCard, type HouseholdDetail } from "./api";
-import { claimVisitType, Icon, money, Notice, SampleRate, shortDate, Status, visitTypeInfo } from "./ui";
+import { claimLabel, Icon, money, Notice, RateSource, shortDate, Status, visitTypeInfo } from "./ui";
 
 const stages: Record<Category, string> = {
   pregnant: "Garbhvati", newborn: "Navjaat", child: "Bachcha", eligible_couple: "Parivar niyojan",
@@ -86,10 +86,10 @@ export function HouseholdScreen({ id, added, offline, busy, onStart }: {
       <section className="card household-history">
         <h2>Baaki claims</h2>
         {detail.open_claims.length ? <>
-          <SampleRate />
+          <RateSource />
           <ul className="household-items">
             {detail.open_claims.map((line) => <li key={line.id}>
-              <div><strong>{visitTypeInfo[claimVisitType[line.code]].label}</strong><p><Status status={line.status} /></p></div>
+              <div><strong>{claimLabel(line.code)}</strong><p><Status status={line.status} /></p></div>
               <strong className="line-amount">{money(line.amount)}</strong>
             </li>)}
           </ul>

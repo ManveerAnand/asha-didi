@@ -1,7 +1,7 @@
 import { useEffect, useState, type MouseEventHandler, type ReactNode } from "react";
 import { api, type HisaabData, type Today } from "./api";
 import { ProgressRing, TodayTriage, todayProgress } from "./today";
-import { claimVisitType, Icon, money, Notice, SampleRate, shortDate, Status, visitTypeInfo } from "./ui";
+import { claimLabel, Icon, money, Notice, RATE_VERSION, RateSource, shortDate, Status, visitTypeInfo } from "./ui";
 import { VoiceOrb, type VoicePhase } from "./voice-orb";
 
 export function Header({ anm, desktop, onHome, onTour, tourAvailable, today, earned }: {
@@ -23,8 +23,8 @@ export function Header({ anm, desktop, onHome, onTour, tourAvailable, today, ear
         {brand}
         <p className="desktop-greeting"><strong>{salutation}, Meena didi</strong> · {date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · Bakraur</p>
         <div className="desktop-totals" data-tour="header-totals">
-          <a className="desktop-earnings" data-tour="earnings" href="#/hisaab" aria-label={earned === null ? "Hisaab dekhein" : `Is mahine ki kamai ${money(earned)}, SAMPLE rate`}>
-            <Icon name="purse" size={20} /><strong>{earned === null ? "Hisaab" : money(earned)}</strong>{earned !== null && <SampleRate />}
+          <a className="desktop-earnings" data-tour="earnings" href="#/hisaab" aria-label={earned === null ? "Hisaab dekhein" : `Is mahine ki kamai ${money(earned)}, ${RATE_VERSION}`}>
+            <Icon name="purse" size={20} /><strong>{earned === null ? "Hisaab" : money(earned)}</strong>{earned !== null && <RateSource />}
           </a>
           {today && <ProgressRing {...todayProgress(today)} />}
         </div>
@@ -91,7 +91,7 @@ export function Home({ today, updatedAt, earned, highlighted, offline, failed, o
         <div className="earned-main">
           <span>Is mahine ki kamai</span>
           <strong>{earned === null ? "Hisaab dekhein" : money(earned)}</strong>
-          {earned !== null && <SampleRate />}
+          {earned !== null && <RateSource />}
         </div>
         <Icon name="arrow" size={23} />
       </a>
@@ -166,7 +166,7 @@ export function Hisaab({ data, failed, onRetry, onSpeak, busy }: {
     {failed ? <Notice onRetry={onRetry}>Hisaab abhi nahi aa raha.</Notice> : <p role="status">Hisaab aa raha hai…</p>}
   </main>;
   const month = new Date(`${data.month}-01T00:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
-  const summary = `Meena Devi · ${month}\nKul kamai: ${money(data.earned)}\nManzoor: ${money(data.approved)}\nANM ke paas: ${money(data.awaiting_anm)}\nFollow-up baaki: ${money(data.pending_followup_total)}\nSAMPLE rates`;
+  const summary = `Meena Devi · ${month}\nKul kamai: ${money(data.earned)}\nManzoor: ${money(data.approved)}\nANM ke paas: ${money(data.awaiting_anm)}\nAtka hua: ${money(data.pending_followup_total)}\nRoutine (alag): ${money(data.routine_monthly)}\n${data.rate_version}`;
   async function copy() {
     try {
       await navigator.clipboard.writeText(summary);
@@ -184,18 +184,19 @@ export function Hisaab({ data, failed, onRetry, onSpeak, busy }: {
     <section className="hisaab-hero" data-tour="hisaab">
       <p>{month} · Is mahine ke claims</p>
       <h2>{money(data.earned)}</h2>
-      <SampleRate />
+      <RateSource />
+      <p>Routine ke {money(data.routine_monthly)} alag</p>
     </section>
     <div className="money-split">
-      <div className="card stat stat--ok"><span>ANM ne manzoor kiya</span><strong>{money(data.approved)}</strong><SampleRate /></div>
-      <div className="card stat"><span>ANM ki manzoori baaki</span><strong>{money(data.awaiting_anm)}</strong><SampleRate /></div>
+      <div className="card stat stat--ok"><span>ANM ne manzoor kiya</span><strong>{money(data.approved)}</strong><RateSource /></div>
+      <div className="card stat"><span>ANM ki manzoori baaki</span><strong>{money(data.awaiting_anm)}</strong><RateSource /></div>
     </div>
     {data.pending_followup.length > 0 && <section className="follow-up card">
       <div className="tile-icon"><Icon name="family" size={28} /></div>
-      <h2>Follow-up baaki</h2>
+      <h2>Paisa kahan atka hai</h2>
       <strong>{money(data.pending_followup_total)}</strong>
-      <SampleRate />
-      <ul>{data.pending_followup.map((line) => <li key={line.id}>{line.name}</li>)}</ul>
+      <RateSource />
+      <ul>{data.pending_followup.map((line) => <li key={line.id}>{line.reason_text ?? line.name}</li>)}</ul>
     </section>}
     <a className="button button--gold" href={api.claimForm(data.month)} target="_blank" rel="noreferrer">
       <Icon name="paper" /> Claim form kholein
@@ -208,11 +209,11 @@ export function Hisaab({ data, failed, onRetry, onSpeak, busy }: {
     <section className="card">
       <header className="claim-list-heading">
         <h2>Visit ka hisaab</h2>
-        <SampleRate />
+        <RateSource />
       </header>
       <ul className="claim-list">
         {data.lines.map((line) => <li key={line.id}>
-          <div><strong>{line.name}</strong><p>{visitTypeInfo[claimVisitType[line.code]].label}</p><Status status={line.status} /></div>
+          <div><strong>{line.name}</strong><p>{claimLabel(line.code)}</p><Status status={line.status} /></div>
           <strong className="line-amount">{money(line.amount)}</strong>
         </li>)}
         {!data.lines.length && <li>Is mahine ki koi visit abhi tak nahi judi.</li>}

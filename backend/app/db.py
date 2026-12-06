@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS households (
     tola TEXT,
     landmark TEXT,
     age INTEGER,
-    vaccine_due_date TEXT
+    vaccine_due_date TEXT,
+    delivery_type TEXT
 );
 CREATE TABLE IF NOT EXISTS visits (
     id INTEGER PRIMARY KEY,
@@ -68,6 +69,10 @@ CREATE TABLE IF NOT EXISTS claim_lines (
     amount INTEGER NOT NULL,
     status TEXT NOT NULL,
     note TEXT,
+    condition TEXT,
+    condition_hi TEXT,
+    due_date TEXT,
+    payable_on TEXT,
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS claims_by_month ON claim_lines (created_at);
@@ -113,7 +118,7 @@ def create_tables():
         db.executescript(SCHEMA)
         db.execute("BEGIN IMMEDIATE")
         columns = {row["name"] for row in db.execute("PRAGMA table_info(households)")}
-        for name in ("husband_name", "father_name", "tola", "landmark", "age", "vaccine_due_date"):
+        for name in ("husband_name", "father_name", "tola", "landmark", "age", "vaccine_due_date", "delivery_type"):
             if name not in columns:
                 column_type = "INTEGER" if name == "age" else "TEXT"
                 db.execute(f"ALTER TABLE households ADD COLUMN {name} {column_type}")
@@ -121,3 +126,11 @@ def create_tables():
         for name, default in (("readings", "{}"), ("other", "[]")):
             if name not in visit_columns:
                 db.execute(f"ALTER TABLE visits ADD COLUMN {name} TEXT NOT NULL DEFAULT '{default}'")
+        claim_columns = {row["name"] for row in db.execute("PRAGMA table_info(claim_lines)")}
+        for name in ("condition", "condition_hi", "due_date", "payable_on"):
+            if name not in claim_columns:
+                db.execute(f"ALTER TABLE claim_lines ADD COLUMN {name} TEXT")
+        db.execute(
+            "UPDATE claim_lines SET status = 'condition_pending', condition = 'ka Family planning referral follow-up baaki hai', "
+            "condition_hi = 'का परिवार नियोजन रेफ़रल फ़ॉलो-अप बाकी है' WHERE status = 'pending_followup'"
+        )

@@ -121,7 +121,7 @@ def test_gemini_narration_correction_and_save(client, monkeypatch):
     assert result["visit"]["pregnancy_month"] == 8
     assert [alert["rule_id"] for alert in result["alerts"]] == ["ANC-02"]
     assert third["reply"]["speech"].startswith(result["alerts"][0]["speech"])
-    assert result["claim_lines"][0]["amount"] == 100
+    assert result["claim_lines"][0]["amount"] == 300
 
 
 def test_three_sunitas_and_husband_disambiguation(client, monkeypatch):
@@ -205,7 +205,7 @@ def test_model_cannot_save_without_confirmation(client, monkeypatch):
     error = requests[2][1]["contents"][-1]["parts"][0]["functionResponse"]["response"]["error"]
     assert "explicit assent" in error
     assert "confirmed" not in [item["type"] for item in result["actions"]]
-    assert client.get("/api/hisaab").json()["earned"] == 3350
+    assert client.get("/api/hisaab").json()["earned"] == 1675
 
 
 def test_provider_rate_limit_goes_directly_to_rules_with_one_provider(client, monkeypatch):
@@ -228,7 +228,7 @@ def test_keyless_correction_save_and_work_questions(client):
     month = turn(client, "Sunita ka kaun sa mahina chal raha hai?")
     assert "saat (7)" in month["reply"]["text"]
     assert action(month, "show_household")
-    assert action(turn(client, "mera hisaab"), "show_hisaab")["hisaab"]["earned"] == 3450
+    assert action(turn(client, "mera hisaab"), "show_hisaab")["hisaab"]["earned"] == 1975
     assert action(turn(client, "kal kahan jaana hai"), "show_today")
     assert "teeke" in turn(client, "is hafte kitne teeke baaki hain?")["reply"]["text"]
 
@@ -250,7 +250,7 @@ def test_hisaab_reply_does_not_authorize_saving_a_draft(client):
     reread = turn(client, "haan", summary, "hisaab")
     assert reread["reply"] == action(draft, "show_draft")["draft"]["readback"]
     assert not reread["actions"]
-    assert client.get("/api/hisaab").json()["earned"] == 3350
+    assert client.get("/api/hisaab").json()["earned"] == 1675
 
 
 def test_keyless_phone_replay_in_one_session(client):
@@ -275,7 +275,7 @@ def test_keyless_phone_replay_in_one_session(client):
     result = action(saved, "confirmed")["result"]
     assert result["visit"]["pregnancy_month"] == 8
     assert [alert["rule_id"] for alert in result["alerts"]] == ["ANC-02"]
-    assert result["claim_lines"][0]["code"] == "ANC_VISIT"
+    assert result["claim_lines"][0]["code"] == "JSY_ANC"
 
     due = turn(client, "आज कहाँ जाना है", saved, "result")
     schedule = client.get("/api/today").json()
@@ -345,7 +345,7 @@ def test_new_household_preserves_previous_draft_until_decision(client, monkeypat
     assert switch["reply"]["text"].endswith("Pehle use likh doon?")
     assert "iron ki goli di" in switch["reply"]["text"]
     assert switch["expect_reply"]
-    assert client.get("/api/hisaab").json()["earned"] == 3350
+    assert client.get("/api/hisaab").json()["earned"] == 1675
 
     decision_reply = turn(client, decision, switch)
     if decision == "हाँ सही है":
@@ -354,10 +354,10 @@ def test_new_household_preserves_previous_draft_until_decision(client, monkeypat
         assert confirmed["services_given"] == ["ifa_tablets"]
         assert [a["type"] for a in decision_reply["actions"]] == ["confirmed", "disambiguate"]
         assert decision_reply["reply"]["text"].startswith("Likh liya. ANC visit claim mein jud gayi. Kaun si Sunita?")
-        assert client.get("/api/hisaab").json()["earned"] == 3450
+        assert client.get("/api/hisaab").json()["earned"] == 1975
     else:
         assert [a["type"] for a in decision_reply["actions"]] == ["cancelled", "disambiguate"]
-        assert client.get("/api/hisaab").json()["earned"] == 3350
+        assert client.get("/api/hisaab").json()["earned"] == 1675
     assert decision_reply["expect_reply"]
     assert len(action(decision_reply, "disambiguate")["candidates"]) == 3
     resolved = turn(client, "रमेश जी वाली", decision_reply, "draft")
@@ -659,7 +659,7 @@ def test_keyless_clear_reply_recovers_after_touch_fallback(client, monkeypatch):
     saved = action(sixth, "confirmed")["result"]
     assert saved["visit"]["household_id"] == draft["fields"]["beneficiary_id"]
     assert saved["visit"]["symptoms"] == [] and saved["alerts"] == []
-    assert sixth["reply"]["text"].endswith("jud gayi.") and sixth["expect_reply"]
+    assert sixth["reply"]["text"].endswith("likh liya.") and sixth["expect_reply"]
     seventh = turn(client, "nahi bas", sixth, "result")
     assert "yahin tak" in seventh["reply"]["text"]
     assert not seventh["expect_reply"] and seventh["actions"] == []
@@ -761,7 +761,7 @@ def test_qa_danger_pauses_sarvam_confirmation(client):
     assert result["visit"]["household_id"] == 1
     assert result["visit"]["symptoms"] == ["swelling", "headache"]
     assert [a["rule_id"] for a in result["alerts"]] == ["ANC-02"]
-    assert result["claim_lines"][0]["amount"] == 100
+    assert result["claim_lines"][0]["amount"] == 300
 
 
 @pytest.mark.parametrize("text", ["Entry पक्की कर दो।", "pakka kar do", "entry kar do", "likh lo"])
@@ -784,7 +784,7 @@ def test_qa_explicit_cancellation_returns_next_house(client, text):
     assert cancelled["actions"] == [{"type": "cancelled"}]
     assert cancelled["reply"]["text"] == "Theek hai, Neelam ki visit hata di. Agla ghar kaunsa hai?"
     assert cancelled["expect_reply"]
-    assert client.get("/api/hisaab").json()["earned"] == 3350
+    assert client.get("/api/hisaab").json()["earned"] == 1675
 
 
 @pytest.mark.parametrize("text", [
@@ -809,7 +809,7 @@ def test_qa_temporary_denial_preserves_draft(client, text):
     assert denied["expect_reply"]
     corrected = turn(client, "पाँच महीने", denied, "draft")
     assert action(corrected, "show_draft")["draft"]["draft_id"] == draft["draft_id"]
-    assert client.get("/api/hisaab").json()["earned"] == 3350
+    assert client.get("/api/hisaab").json()["earned"] == 1675
 
 
 def test_negation_in_another_clause_does_not_deny_writing(client):
@@ -831,7 +831,7 @@ def test_qa_deny_save_switches_to_queued_pooja(client, narration, denial):
     fields = action(switched, "show_draft")["draft"]["fields"]
     assert (fields["beneficiary_id"], fields["visit_type"], fields["services_given"]) == (4, "FP_REFERRAL", ["referral_slip"])
     assert switched["expect_reply"]
-    assert client.get("/api/hisaab").json()["earned"] == 3350
+    assert client.get("/api/hisaab").json()["earned"] == 1675
 
 
 def test_qa_work_queries_answer_then_resume_rekhas_open_draft(client):
@@ -849,7 +849,7 @@ def test_qa_work_queries_answer_then_resume_rekhas_open_draft(client):
         assert action(previous, "show_draft")["draft"]["fields"] == original["fields"]
         assert "Ab Rekha Devi ki visit." in previous["reply"]["text"]
         assert previous["reply"]["text"].endswith(original["readback"]["text"]) and previous["expect_reply"]
-    assert client.get("/api/hisaab").json()["earned"] == 3350
+    assert client.get("/api/hisaab").json()["earned"] == 1675
 
 
 def test_work_query_returns_to_open_visit_question_without_offering_save(client):
@@ -871,7 +871,7 @@ def test_unclear_readback_assent_never_saves_fields_or_names(client, text):
     draft = turn(client, "ललिता देवी 4 महीने से गर्भवती है, BP check किया?")
     reply = turn(client, text, draft, "draft")
     assert not any(action["type"] == "confirmed" for action in reply["actions"])
-    assert client.get("/api/hisaab").json()["earned"] == 3350
+    assert client.get("/api/hisaab").json()["earned"] == 1675
 
 
 @pytest.mark.parametrize("configured", [False, True])
@@ -908,7 +908,7 @@ def test_all_clear_reads_back_and_requires_separate_save_then_offers_next_house(
     fields = action(clear, "show_draft")["draft"]["fields"]
     assert fields["symptoms"] == [] and fields["services_given"] == ["bp_check"]
     assert clear["expect_reply"] and clear["reply"]["text"].endswith("Sahi hai?")
-    assert client.get("/api/hisaab").json()["earned"] == 3350
+    assert client.get("/api/hisaab").json()["earned"] == 1675
     pause = turn(client, "haan to...", clear, "draft")
     assert pause["expect_reply"] and pause["actions"] == []
     reread = turn(client, "हाँ सही है", pause, "draft")
@@ -975,7 +975,7 @@ def test_fast_bare_yes_rereads_and_delayed_yes_then_saves(client, monkeypatch):
     rapid = turn(client, "हाँ", first, "draft")
     assert rapid["actions"] == [] and rapid["expect_reply"]
     assert "BP check kiya" in rapid["reply"]["text"] and rapid["reply"] != first["reply"]
-    assert client.get("/api/hisaab").json()["earned"] == 3350
+    assert client.get("/api/hisaab").json()["earned"] == 1675
     monkeypatch.setattr(brain_tools, "time", SimpleNamespace(time=lambda: time.time() + 2))
     saved = turn(client, "हाँ", rapid, "draft")
     assert action(saved, "confirmed")["result"]["visit"]["household_id"] == 6
@@ -1000,10 +1000,10 @@ def test_duplicate_choice_is_bound_and_bare_yes_never_forces(client, decision, e
     ambiguous = turn(client, "haan", duplicate, "draft")
     assert ambiguous["expect_reply"] and ambiguous["reply"] != duplicate["reply"]
     assert action(ambiguous, "duplicate")["existing_visit"]["id"] == original["id"]
-    assert client.get("/api/hisaab").json()["earned"] == 3450
+    assert client.get("/api/hisaab").json()["earned"] == 1975
     selected = turn(client, decision, ambiguous, "draft")
     assert [item["type"] for item in selected["actions"]] == [expected]
-    assert client.get("/api/hisaab").json()["earned"] == (3550 if expected == "confirmed" else 3450)
+    assert client.get("/api/hisaab").json()["earned"] == 1975  # a second ANC visit adds no new JSY line
 
 
 def test_backup_gemini_key_is_tried_after_the_first(monkeypatch):

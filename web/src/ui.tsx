@@ -44,12 +44,20 @@ export const visitTypeInfo: Record<VisitType, { label: string; icon: IconName }>
   OTHER: { label: "Ghar ki visit", icon: "home" },
 };
 
-export const claimVisitType: Record<ClaimCode, VisitType> = {
-  ANC_VISIT: "ANC", HBNC_VISIT: "HBNC", IMMUNISATION: "IMMUNISATION", FP_REFERRAL: "FP_REFERRAL",
+const claimLabels: Record<ClaimCode, string> = {
+  JSY_ANC: "JSY garbh ki jaanch", JSY_DELIVERY: "JSY aspataal mein prasav", HRP_VISIT: "HRP doctor visit",
+  HRP_OUTCOME: "HRP swasth parinaam", HBNC: "Naye bachche ki dekhbhaal (HBNC)", HBYC: "Chhote bachche ki visit (HBYC)",
+  FULL_IMMUNISATION: "Poora teekakaran", COMPLETE_IMMUNISATION: "Sampoorn teekakaran (2 saal)",
+  FP_REFERRAL: "Parivar niyojan", FP_ANTARA: "Antara injection", FP_NSV: "Purush nasbandi",
 };
+// Older workspaces may still hold retired codes; show them as-is.
+export const claimLabel = (code: string) => claimLabels[code as ClaimCode] ?? code;
+// Mirrors "label" in backend/app/data/incentives.json.
+export const RATE_VERSION = "NHM 2025-26 dar";
 
 export const statusLabels: Record<ClaimStatus, string> = {
-  pending_followup: "Follow-up baaki", awaiting_anm: "ANM ke paas", approved: "Manzoor", queried: "Sawaal hai",
+  condition_pending: "Shart baaki", ready: "Din ka intezaar", awaiting_anm: "ANM ke paas", approved: "Manzoor",
+  queried: "Sawaal hai", paid: "Mil gaya",
 };
 
 export const symptomLabels: Record<Symptom, string> = {
@@ -87,8 +95,8 @@ export const money = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
 export const shortDate = (date: string) => new Date(`${date.slice(0, 10)}T00:00:00`)
   .toLocaleDateString("en-IN", { day: "numeric", month: "long" });
 
-export function SampleRate() {
-  return <small className="sample-rate">SAMPLE rate</small>;
+export function RateSource() {
+  return <small className="sample-rate">{RATE_VERSION}</small>;
 }
 
 export function Notice({ children, onRetry }: { children: ReactNode; onRetry?: () => void }) {

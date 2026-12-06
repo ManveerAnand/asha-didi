@@ -6,8 +6,9 @@ export type Symptom =
   | "fast_breathing" | "cold_body" | "jaundice" | "lethargy" | "umbilical_infection";
 export type Service = "ifa_tablets" | "tt_injection" | "bp_check" | "weight_check"
   | "vaccine_given" | "fp_counselling" | "fp_service_done" | "referral_slip";
-export type ClaimCode = "ANC_VISIT" | "HBNC_VISIT" | "IMMUNISATION" | "FP_REFERRAL";
-export type ClaimStatus = "pending_followup" | "awaiting_anm" | "approved" | "queried";
+export type ClaimCode = "JSY_ANC" | "JSY_DELIVERY" | "HRP_VISIT" | "HRP_OUTCOME" | "HBNC" | "HBYC"
+  | "FULL_IMMUNISATION" | "COMPLETE_IMMUNISATION" | "FP_REFERRAL" | "FP_ANTARA" | "FP_NSV";
+export type ClaimStatus = "condition_pending" | "ready" | "awaiting_anm" | "approved" | "queried" | "paid";
 
 export interface SpokenText {
   text: string;
@@ -128,6 +129,11 @@ export interface Line {
   amount: number;
   status: ClaimStatus;
   note: string | null;
+  condition?: string | null;
+  due_date?: string | null;
+  payable_on?: string | null;
+  reason_text?: string;
+  reason_speech?: string;
   created_at: string;
 }
 
@@ -146,6 +152,10 @@ export interface HisaabData extends SpokenText {
   pending_followup_total: number;
   pending_followup: Line[];
   lines: Line[];
+  routine_monthly: number;
+  rate_version: string;
+  stuck_text: string;
+  stuck_speech: string;
 }
 
 export type ConversationScreen = "home" | "draft" | "result" | "hisaab" | "household";
@@ -186,7 +196,8 @@ export interface DangerRule extends SpokenText {
 export interface RuleData {
   danger_rules: DangerRule[];
   rates: Record<ClaimCode, number>;
-  sample: true;
+  rate_version: string;
+  routine_monthly: number;
 }
 
 export interface QueuedVisit {

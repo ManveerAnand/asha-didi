@@ -1,12 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, type ClaimWithVisit, type Household, type Line } from "./api";
-import { Icon, money, Notice, SampleRate, shortDate, Status, symptomLabels, visitTypeInfo } from "./ui";
+import { Icon, money, Notice, RateSource, shortDate, Status, symptomLabels, visitTypeInfo } from "./ui";
 
 const filters = [["all", "Sab"], ["danger", "Khatra"], ["pending", "Manzoori baaki"], ["approved", "Manzoor"]] as const;
 type Filter = (typeof filters)[number][0] | "routine";
 const empty: Record<Filter, string> = { all: "Is mahine koi claim nahi hai.", danger: "Koi khatre wali visit nahi hai.", pending: "Koi manzoori baaki nahi hai.", approved: "Abhi koi claim manzoor nahi hua.", routine: "Koi routine claim baaki nahi hai." };
 const quickNotes = ["Date galat", "Visit dobara check karein", "Document chahiye"];
-const totals = [["Manzoor", "approved"], ["Baaki", "awaiting_anm"], ["Follow-up", "pending_followup"]] as const;
+const totals = [["Manzoor", "approved"], ["Baaki", "awaiting_anm"], ["Shart baaki", "condition_pending"]] as const;
 
 function ClaimCard({ line, summary, updated, children }: { line: ClaimWithVisit; summary?: string; updated: boolean; children?: ReactNode }) {
   const visit = visitTypeInfo[line.visit.visit_type];
@@ -32,7 +32,7 @@ function ClaimCard({ line, summary, updated, children }: { line: ClaimWithVisit;
       <div className="tags">
         <Status status={line.status} />
       </div>
-      <div className="anm-card-money"><strong>{money(line.amount)}</strong><SampleRate /></div>
+      <div className="anm-card-money"><strong>{money(line.amount)}</strong><RateSource /></div>
     </div>
     {line.note && <p className="claim-note"><strong>ANM ka sawaal</strong><br />{line.note}</p>}
     {updated && <p role="status">Sawaal bhej diya.</p>}
@@ -100,7 +100,7 @@ export function Anm({ households }: { households: Household[] }) {
     { title: "Danger wale visits", items: visible.filter((line) => line.alerts.length), danger: true },
     { title: `Routine baaki (${routine.length})`, items: unflagged.filter((line) => line.status === "awaiting_anm"), batch: true },
     { title: "Query bheji", items: unflagged.filter((line) => line.status === "queried") },
-    { title: "Follow-up baaki", items: unflagged.filter((line) => line.status === "pending_followup") },
+    { title: "Shart baaki", items: unflagged.filter((line) => line.status === "condition_pending" || line.status === "ready") },
     { title: "Manzoor", items: unflagged.filter((line) => line.status === "approved"), collapsed: true },
   ];
 
@@ -126,7 +126,7 @@ export function Anm({ households }: { households: Household[] }) {
   const bulkVisible = editing === null && filter !== "danger" && filter !== "approved";
   const batchControls = bulkVisible && <>
     {routine.length > 0 && (bulkConfirm ? <div className="anm-confirm card">
-      <p>{routine.length} routine claims · {money(routine.reduce((sum, line) => sum + line.amount, 0))} <SampleRate /></p>
+      <p>{routine.length} routine claims · {money(routine.reduce((sum, line) => sum + line.amount, 0))} <RateSource /></p>
       <p>{new Date(`${routine[0].created_at.slice(0, 7)}-01T00:00:00`).toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</p>
       <details><summary>Chune hue naam dekhein</summary><ul>{routine.map((line) => <li key={line.id}>{line.name}</li>)}</ul></details>
       <div className="anm-actions">
@@ -159,7 +159,7 @@ export function Anm({ households }: { households: Household[] }) {
             <span>{label}</span><strong>{money(lines.filter((line) => line.status === status).reduce((sum, line) => sum + line.amount, 0))}</strong>
           </div>)}
         </div>
-        <SampleRate />
+        <RateSource />
       </div>
       <div className="anm-filters" role="group" aria-label="Claims chunein">
         {filters.map(([value, label]) => <button key={value} className="button button--outline" aria-pressed={filter === value}

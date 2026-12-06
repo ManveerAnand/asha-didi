@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Today, TodayItem, Urgency } from "./api";
-import { Icon, money, Notice, SampleRate, visitTypeInfo } from "./ui";
+import { Icon, money, Notice, RateSource, visitTypeInfo } from "./ui";
 
 const groups = [
   ["danger", "Abhi zaroori"], ["today", "Aaj ka kaam"], ["overdue", "Der ho gayi"], ["this_week", "Is hafte"],
@@ -80,7 +80,7 @@ export function TodayTriage({ today, offline, failed, busy, highlighted, confirm
     <div className="section-heading" data-tour="today">
       <div>
         <h2 id="today-title">Aaj ki visits</h2>
-        {items.some((item) => (item.rupees_at_stake ?? 0) > 0) && <SampleRate />}
+        {items.some((item) => (item.rupees_at_stake ?? 0) > 0) && <RateSource />}
       </div>
       {today && <div className="today-tools">
         {!desktop && <ProgressRing {...progress} />}

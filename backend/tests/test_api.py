@@ -120,8 +120,8 @@ def test_seed_today_and_month_totals(client):
         "Rekha Kumari": "HBNC", "Anjali": "IMMUNISATION",
         "Sunita Devi": "ANC", "Pooja Devi": "FP_REFERRAL",
     }
-    due = {item["name"]: item["kind"] for item in today["items"] if item["priority"] == "due"}
-    assert expected.items() <= due.items()
+    due = {(item["name"], item["kind"]) for item in today["items"] if item["priority"] == "due"}
+    assert expected.items() <= due
     assert next(item["household_id"] for item in today["items"] if item["name"] == "Sunita Devi") == sunitas["Ramesh"]["id"]
     assert "तीसरा दिन" in today["speech"]
     assert all(name in today["text"] for name in expected)
@@ -140,14 +140,18 @@ def test_seed_today_and_month_totals(client):
     assert date.fromisoformat(pooja["due_by"]) == date.today() + timedelta(days=7)
 
     summary = client.get("/api/hisaab").json()
-    assert summary["earned"] == 3350 == sum(
+    assert summary["earned"] == 1675 == sum(
         line["amount"] for line in summary["lines"] if line["status"] in ("awaiting_anm", "approved")
     )
-    assert len(summary["lines"]) == 44
+    assert len(summary["lines"]) == 14
     assert summary["approved"] > 0 and summary["awaiting_anm"] > 0
-    assert summary["pending_followup_total"] == 600
-    assert len(summary["pending_followup"]) == 2
-    assert "तीन हज़ार तीन सौ पचास रुपये" in summary["speech"]
+    # Four HBNC (₹250, day 45), Sunita's child's MR dose (₹100), two FP follow-ups (₹300 Copper-T, ₹100 Antara).
+    assert summary["pending_followup_total"] == 1500
+    assert len(summary["pending_followup"]) == 7
+    assert summary["rate_version"] == "NHM 2025-26 dar" and summary["routine_monthly"] == 2000
+    assert summary["pending_followup"][0]["reason_text"] == "Ritu Kumari ke bachche ka day-28 visit baaki hai, ₹250 atka hai."
+    assert "एक हज़ार छह सौ पचहत्तर रुपये" in summary["speech"]
+    assert "एक हज़ार पाँच सौ रुपये अटके हैं" in summary["speech"]
     assert not any(char.isdecimal() for char in summary["speech"])
 
 
@@ -169,20 +173,21 @@ def test_seed_stays_in_current_month_on_first_three_days(monkeypatch, tmp_path, 
     monkeypatch.setenv("DB_PATH", str(tmp_path / "asha.db"))
     with TestClient(app) as client:
         summary = client.get("/api/hisaab", params={"month": "2026-11"}).json()
-        assert summary["earned"] == 3350
+        assert summary["earned"] == 1675
         lines = client.get("/api/anm/claims", params={"month": "2026-11"}).json()["lines"]
         assert all(line["visit"]["visit_date"][:7] == "2026-11" for line in lines)
         assert {item["urgency"] for item in routes.today()["items"]} == {"danger", "today", "overdue", "this_week"}
 
 
 @pytest.mark.parametrize(
-    ("name", "rule_ids", "amount"),
+    ("name", "rule_ids", "amount", "claim_speech"),
     [
-        ("Sunita Devi", ["ANC-02"], 100),
-        ("Rekha Kumari", ["HBNC-01", "HBNC-02"], 50),
+        ("Sunita Devi", ["ANC-02"], 300, "विज़िट क्लेम में जुड़ गई।"),
+        # HBNC pays once on day 45, so a day-3 visit only moves the claim forward.
+        ("Rekha Kumari", ["HBNC-01", "HBNC-02"], 250, "रेखा कुमारी के बच्चे की सातवें दिन की विज़िट बाकी है।"),
     ],
 )
-def test_confirmation_records_alerts_before_claim_speech(client, stub_nlu, name, rule_ids, amount):
+def test_confirmation_records_alerts_before_claim_speech(client, stub_nlu, name, rule_ids, amount, claim_speech):
     draft = make_draft(client, name)
     response = client.post(f"/api/visits/draft/{draft['draft_id']}/confirm")
     assert response.status_code == 200, response.text
@@ -190,13 +195,15 @@ def test_confirmation_records_alerts_before_claim_speech(client, stub_nlu, name,
     alerts = result["alerts"]
     assert [alert["rule_id"] for alert in alerts] == rule_ids
     assert result["speech"].startswith(" ".join(alert["speech"] for alert in alerts))
-    assert result["speech"].endswith("विज़िट क्लेम में जुड़ गई।")
+    assert result["speech"].endswith(claim_speech)
     assert result["claim_lines"][0]["amount"] == amount
-    assert result["earned_total"] == 3350 + amount
+    assert result["earned_total"] == 1675 + (amount if name == "Sunita Devi" else 0)
     if name == "Sunita Devi":
         summary = client.get("/api/hisaab").json()
-        assert summary["text"] == "Is mahine aapke ₹3,450 bante hain. Do family planning referral pending hain."
-        assert "तीन हज़ार चार सौ पचास रुपये" in summary["speech"]
+        assert summary["text"] == (
+            "Is mahine aapke ₹1,975 bante hain. ₹1,500 atka hai. Sabse pehle: Ritu Kumari ke bachche ka day-28 visit baaki hai."
+        )
+        assert "एक हज़ार नौ सौ पचहत्तर रुपये" in summary["speech"]
 
     items = client.get("/api/today").json()["items"]
     item = next(item for item in items if item["household_id"] == result["visit"]["household_id"])
@@ -278,7 +285,8 @@ def test_fp_followup_flips_original_line(client, stub_nlu):
     another = make_draft(client, "Pooja Devi:pending")
     queued = client.post(f"/api/visits/draft/{another['draft_id']}/confirm", json={"force": True}).json()
     second_line = queued["claim_lines"][0]
-    assert second_line["status"] == "pending_followup"
+    assert second_line["status"] == "condition_pending"
+    keys = ("id", "visit_id", "household_id", "code", "amount")
 
     # The explicit duplicate override permits two FP visits on the same day.
     draft = make_draft(client, "Pooja Devi")
@@ -286,21 +294,23 @@ def test_fp_followup_flips_original_line(client, stub_nlu):
     response = client.post(url, json={"force": True})
     assert response.status_code == 200, response.text
     result = response.json()
-    assert result["claim_lines"] == [{**original, "status": "awaiting_anm"}]
+    [line] = result["claim_lines"]
+    assert line["status"] == "awaiting_anm" and {k: line[k] for k in keys} == {k: original[k] for k in keys}
     assert original["visit_id"] != result["visit"]["id"]
     summary = client.get("/api/hisaab").json()
-    assert summary["earned"] == 3650
-    assert summary["pending_followup_total"] == 600
-    assert len(summary["lines"]) == 45
+    assert summary["earned"] == 1975
+    assert summary["pending_followup_total"] == 1500
+    assert len(summary["lines"]) == 15
     assert any(item["name"] == "Pooja Devi" for item in client.get("/api/today").json()["items"])
 
     final = make_draft(client, "Pooja Devi")
     result = client.post(f"/api/visits/draft/{final['draft_id']}/confirm", json={"force": True}).json()
-    assert result["claim_lines"] == [{**second_line, "status": "awaiting_anm"}]
+    [line] = result["claim_lines"]
+    assert line["status"] == "awaiting_anm" and {k: line[k] for k in keys} == {k: second_line[k] for k in keys}
     summary = client.get("/api/hisaab").json()
-    assert summary["earned"] == 3950
-    assert summary["pending_followup_total"] == 300
-    assert len(summary["lines"]) == 45
+    assert summary["earned"] == 2275
+    assert summary["pending_followup_total"] == 1200
+    assert len(summary["lines"]) == 15
     assert not any(item["name"] == "Pooja Devi" for item in client.get("/api/today").json()["items"])
 
 
@@ -397,8 +407,8 @@ def test_triage_uses_scheduled_dates_and_keeps_completed_vaccine_visible(client)
 
     before = client.get("/api/today").json()
     assert next(item for item in before["items"] if item["household_id"] == 1)["urgency"] == "today"
-    overdue = [item for item in before["items"] if item["urgency"] == "overdue"]
-    assert [item["household_id"] for item in overdue][:2] == [6, 3]
+    overdue = [item for item in before["items"] if item["urgency"] == "overdue" and item["household_id"] in (3, 6)]
+    assert [item["household_id"] for item in overdue] == [6, 3]
     assert overdue[0]["due_by"] == (today - timedelta(days=5)).isoformat()
     assert overdue[0]["last_visit_date"] == (today - timedelta(days=35)).isoformat()
     assert "5 din" in overdue[0]["why_text"] and "पाँच दिन" in overdue[0]["why_speech"]
@@ -445,7 +455,7 @@ def test_today_uses_dated_observations_and_recorded_fp_methods(client):
     assert "बीपी ज़्यादा था" in items[10]["why_speech"]
     assert items[3]["why_text"] == "Aaj bachche ka teesra (3) din — HBNC visit."
     assert "आज बच्चे का तीसरा दिन" in items[3]["why_speech"]
-    assert items[4]["why_text"] == "Copper-T ka follow-up poora hone par ₹300 ka SAMPLE claim."
+    assert items[4]["why_text"] == "Copper-T ka follow-up poora hone par ₹300 ka claim."
     assert "कॉपर-टी" in items[4]["why_speech"] and "तीन सौ रुपये" in items[4]["why_speech"]
     assert "Antara injection" in items[19]["why_text"]
 
@@ -469,7 +479,7 @@ def test_today_uses_dated_observations_and_recorded_fp_methods(client):
     with connect(write=True) as db:
         db.execute("UPDATE visits SET transcript = 'Copper-T nahi, Antara' WHERE household_id = 4")
     item = next(item for item in client.get("/api/today").json()["items"] if item["household_id"] == 4)
-    assert item["why_text"] == "Family planning referral ka follow-up poora hone par ₹300 ka SAMPLE claim."
+    assert item["why_text"] == "Family planning referral ka follow-up poora hone par ₹300 ka claim."
 
 
 def test_household_detail_exposes_alert_labels_latest_three_and_upcoming_hbnc(client):
@@ -506,7 +516,7 @@ def test_review_query_and_print_form(client):
     response = client.get("/api/claim-form")
     assert response.headers["content-type"].startswith("text/html")
     assert all(label in response.text for label in (
-        "Meena Devi", "Bakraur", summary["month"], "SAMPLE rates", "ANM signature", "&lt;b&gt;Please check&lt;/b&gt;",
+        "Meena Devi", "Bakraur", summary["month"], "NHM 2025-26 dar", "ANM signature", "&lt;b&gt;Please check&lt;/b&gt;",
     ))
     assert note not in response.text
     assert response.text.count("<tbody>") == 1

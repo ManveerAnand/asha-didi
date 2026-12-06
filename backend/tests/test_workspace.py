@@ -46,7 +46,7 @@ def test_workspaces_are_isolated(make_client, tmp_path):
     assert visits(a) == base + 1
     assert visits(b) == base
     assert b.get("/api/hisaab").json()["earned"] == before
-    assert a.get("/api/hisaab").json()["earned"] == before + 100
+    assert a.get("/api/hisaab").json()["earned"] == before + 300
     assert {p.name for p in tmp_path.glob("*.db")} == {"village-a.db", "village-b.db"}
 
 

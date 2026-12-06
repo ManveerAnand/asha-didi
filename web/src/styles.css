@@ -476,7 +476,7 @@ textarea { resize: vertical; }
 .line-amount { font: 800 1.3rem/1 var(--display); white-space: nowrap; }
 .status { display: inline-flex; gap: 4px; align-items: center; border-radius: 999px; padding: 3px 8px; background: var(--paper); font: 700 .78rem/1.3 var(--body); white-space: nowrap; }
 .status--approved { background: var(--ok-soft); color: var(--ok); }
-.status--pending_followup { background: var(--gold-soft); }
+.status--condition_pending, .status--ready { background: var(--gold-soft); }
 .status--queried, .status--flag { background: var(--danger-soft); color: #9e2525; }
 .anm-heading { display: grid; gap: 5px; }
 .anm-heading-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

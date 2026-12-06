@@ -117,6 +117,13 @@ OTHER = {
     "delivered": ("delivery ho gayi", "डिलीवरी हो गई",
                   r"delivery ho gayi|delivery hui|delivery ho gai|prasav ho gaya|bachcha hua|bachchi hui|"
                   r"डिलीवरी हो गई|डिलीवरी हुई|प्रसव हो गया|बच्चा हुआ|बच्ची हुई"),
+    # Delivery type sets the HBNC schedule: home adds day 1, C-section starts at day 7.
+    "home_delivery": ("ghar par delivery", "घर पर डिलीवरी",
+                      r"(?:ghar|ghare|gher) (?:par|pe|mein|me|main) (?:delivery|prasav|janm)|home delivery|"
+                      r"घर (?:पर|पे|में|मे) (?:डिलीवरी|प्रसव|जन्म)|घरे (?:डिलीवरी|प्रसव)"),
+    "csection": ("operation se delivery", "ऑपरेशन से डिलीवरी",
+                 r"operation se|operation (?:hua|hui|bhail)|c[ -]?section|cesarean|caesarean|sizerian|"
+                 r"ऑपरेशन से|ऑपरेशन (?:हुआ|हुई|भइल)|सिजेरियन|सीजेरियन"),
 }
 _NOT = r"(?:\s+(?:nahi|nahin|nhi|na|no|नहीं|नही|ना)\b|\s+(?:\S+\s+){0,2}(?:nahi|nahin|नहीं)\s+(?:hai|hain|है|हैं|tha|थी|था|ho|हो|aa|आ|aaya|आया|di|दी|diya|दिया)\b)"
 _OTHER_RE = {code: re.compile(rf"(?<![\w\u0900-\u097f])(?:{pattern})(?![\w\u0900-\u097f])({_NOT})?", re.I)
