@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException
 
 from app import workspace
 from app.db import create_tables, workspace as current_workspace
+from app.offline import router as offline_router
 from app.routes import router
 from app.seed import seed_if_empty
 
@@ -38,6 +39,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(router)
+app.include_router(offline_router)
 
 
 @app.middleware("http")

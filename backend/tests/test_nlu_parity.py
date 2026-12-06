@@ -8,11 +8,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.nlu.extract import extract
+from app.nlu.extract import apply_correction, extract
 from app.routes import draft_details, prepare_draft
 
 ROOT = Path(__file__).resolve().parents[2]
-UTTERANCES = json.loads((Path(__file__).parent / "fixtures" / "offline_utterances.json").read_text(encoding="utf-8"))
+FIXTURES = Path(__file__).parent / "fixtures"
+UTTERANCES = json.loads((FIXTURES / "offline_utterances.json").read_text(encoding="utf-8"))
+CORRECTIONS = json.loads((FIXTURES / "offline_corrections.json").read_text(encoding="utf-8"))
 KEYS = ("fields", "candidates", "missing", "low_confidence", "readback", "question")
 
 
@@ -30,17 +32,20 @@ def village(tmp_path, monkeypatch):
 def test_typescript_extractor_matches_python(village):
     run = subprocess.run(
         ["node", "--experimental-strip-types", "--no-warnings", str(ROOT / "web" / "qa" / "nlu_parity.ts")],
-        input=json.dumps({"utterances": UTTERANCES, "households": village}), capture_output=True,
+        input=json.dumps({"utterances": UTTERANCES, "corrections": CORRECTIONS, "households": village}), capture_output=True,
         text=True, encoding="utf-8", check=True, timeout=60,
     )
-    drafts = json.loads(run.stdout)
+    output = json.loads(run.stdout)
+
+    def online(result):
+        fields = result.pop("fields")
+        return draft_details(prepare_draft(fields, village, **result), village)
+
     mismatches = []
-    for transcript, offline in zip(UTTERANCES, drafts, strict=True):
-        result = extract(transcript, village)
-        expected = draft_details(prepare_draft(result["fields"], village, candidates=result["candidates"],
-                                               missing=result["missing"], low_confidence=result["low_confidence"]), village)
-        expected = {key: expected[key] for key in KEYS}
-        offline = {key: offline[key] for key in KEYS}
-        if offline != expected:
-            mismatches.append((transcript, expected, offline))
+    for transcript, offline in zip(UTTERANCES, output["drafts"], strict=True):
+        mismatches.append((transcript, online(extract(transcript, village)), offline))
+    for (first, then), offline in zip(CORRECTIONS, output["corrections"], strict=True):
+        mismatches.append((f"{first} -> {then}", online(apply_correction(online(extract(first, village))["fields"], then, village)), offline))
+    mismatches = [(text, {k: want[k] for k in KEYS}, {k: got[k] for k in KEYS}) for text, want, got in mismatches
+                  if {k: want[k] for k in KEYS} != {k: got[k] for k in KEYS}]
     assert not mismatches, json.dumps(mismatches, ensure_ascii=False, indent=1)

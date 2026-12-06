@@ -1,5 +1,5 @@
 // Port of backend/app/nlu/speech.py plus the draft shaping in routes.prepare_draft/draft_details.
-import { extract, type Extraction, type Fields, type NluHousehold } from "./extract.ts";
+import { applyCorrection, extract, type Extraction, type Fields, type NluHousehold } from "./extract.ts";
 import { numberWordsHi, numberWordsRoman } from "./numbers.ts";
 import { otherLabels, readingLabels, readingSymptoms } from "./readings.ts";
 
@@ -93,7 +93,8 @@ export function readbackParts(fields: Fields, household: NluHousehold | null): [
 export function readback(fields: Fields, household: NluHousehold | null): Spoken {
   const parts = readbackParts(fields, household);
   if (!parts.length) return pair("Wahan kya hua?", "वहाँ क्या हुआ?");
-  return pair(`${parts.map(([text]) => text).join(", ")}. Sahi hai?`, `${parts.map(([, speech]) => speech).join(", ")}। सही है?`);
+  return pair(`Maine likha: ${parts.map(([text]) => text).join(", ")}. Theek hai, likh doon?`,
+    `मैंने लिखा: ${parts.map(([, speech]) => speech).join(", ")}। ठीक है, लिख दूँ?`);
 }
 
 export function questionFor(missing: string[], candidates: Extraction["candidates"]): Spoken | null {
@@ -106,8 +107,10 @@ export function questionFor(missing: string[], candidates: Extraction["candidate
 
 export interface OfflineDraft extends Extraction { readback: Spoken; question: Spoken | null }
 
-export function draftFrom(transcript: string, households: NluHousehold[], today = new Date()): OfflineDraft {
-  const { fields, candidates, missing, low_confidence } = extract(transcript, households, today);
+/** A draft like POST /visits/draft, or like a correction turn when `previous` fields are given. */
+export function draftFrom(transcript: string, households: NluHousehold[], today = new Date(), previous?: Fields): OfflineDraft {
+  const { fields, candidates, missing, low_confidence } = previous
+    ? applyCorrection(previous, transcript, households) : extract(transcript, households, today);
   if (fields.visit_type !== null && fields.visit_type !== "ANC") fields.pregnancy_month = null;
   fields.symptoms = [...new Set([...fields.symptoms, ...readingSymptoms(fields.readings, fields.visit_type)])];
   const household = households.find((h) => h.id === fields.beneficiary_id) ?? null;

@@ -3,20 +3,24 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   api, ApiError, type Brain, type ConversationReply, type ConversationScreen,
-  type HisaabData, type Household, type QueuedVisit, type RuleData, type SpokenText, type Today,
+  type HisaabData, type Household, type QueuedVisit, type RuleData, type Service, type SpokenText, type Symptom,
+  type Today, type VisitType,
 } from "./api";
 import { ConversationCards, type ConversationPanel } from "./conversation";
 import { Anm } from "./anm";
 import { DesktopHome, DesktopVoice } from "./desktop";
 import { HouseholdScreen } from "./household";
-import { offlineAlerts, readCache, visitQueue, writeCache } from "./offline";
+import { draftFrom, type OfflineDraft } from "./nlu/speech.ts";
+import { numberWordsHi } from "./nlu/numbers.ts";
+import { localVisitTime, offlineAlerts, readCache, visitId, visitQueue, writeCache } from "./offline";
 import { SAMPLE_UTTERANCES } from "./samples";
 import { Header, Hisaab, Home, VoiceDock } from "./screens";
 import { urgencyOf } from "./today";
 import { GuidedTour, hasSeenTour, rememberTour } from "./tour";
 import { Icon, Notice } from "./ui";
-import { OfflineChecklist, Sheet, TranscriptForm } from "./visit";
-import { voiceStatus, type VoiceMode } from "./voice";
+import { OfflineChecklist, OfflineReview, Sheet, TranscriptForm } from "./visit";
+import { listenOffline, offlineRecognitionWorks, speakOffline, voiceStatus, type VoiceMode } from "./voice";
+import offlineLines from "./voice/offline-lines.json";
 // `?duplex=1` streams voice over one WebSocket; without the flag these are the classic ./voice functions.
 import { bargedIn, cancelSpeech, converse, listenOnce, speak, stopListening } from "./voice/duplex";
 import type { VoicePhase } from "./voice-orb";
@@ -64,6 +68,21 @@ function nextPrompt({ actions, expect_reply, reply }: ConversationReply) {
   return reply.text.trim().split(/(?<=[.!?])\s+/).reverse().find((sentence) => sentence.endsWith("?")) ?? reply.text;
 }
 
+type OfflineTurn = { draft: OfflineDraft; transcript: string };
+type OfflineForm = { initial?: QueuedVisit; audio?: Blob; transcript?: string };
+const offlineYes = /^(haan|han|haa|yes|हाँ|हां|हा|sahi hai|सही है|likh do|लिख दो|theek hai|ठीक है)/i;
+const offlineChange = /^(?:badlo|बदलो|galat|गलत|(?:nahi|nahin|no|नहीं|नही)[.!।]*$)/i;
+
+function visitFrom(turn: OfflineTurn): QueuedVisit {
+  const fields = turn.draft.fields;
+  return {
+    client_id: visitId(), household_id: fields.beneficiary_id!, visit_type: fields.visit_type as VisitType,
+    symptoms: fields.symptoms as Symptom[], services_given: fields.services_given as Service[],
+    recorded_at: localVisitTime(new Date()), pregnancy_month: fields.pregnancy_month, child_age_days: fields.child_age_days,
+    readings: fields.readings, other: fields.other, referral_made: fields.referral_made, transcript: turn.transcript, confirmed: true,
+  };
+}
+
 function pendingDraft(panels: ConversationPanel[]) {
   return panels.find((panel) => panel.type === "show_draft" || panel.type === "duplicate")?.draft;
 }
@@ -92,6 +111,10 @@ function App() {
   const [queueCount, setQueueCount] = useState(0);
   const [syncFailed, setSyncFailed] = useState(false);
   const [queueConflict, setQueueConflict] = useState(false);
+  const [syncNote, setSyncNote] = useState("");
+  const [offlineTurn, setOfflineTurnState] = useState<OfflineTurn | null>(null);
+  const [offlineForm, setOfflineForm] = useState<OfflineForm | null>(null);
+  const offlineTurnRef = useRef<OfflineTurn | null>(null);
   const [mode, setMode] = useState<VoiceMode>("none");
   const [brain, setBrain] = useState<Brain | null>(null);
   // Show which brain will answer before the first turn (same provider order as the server).
@@ -169,6 +192,9 @@ function App() {
     if (actionLocked.current) return;
     setFailure(null);
     setSheet(null);
+    // Closing drops an unconfirmed offline turn so the next utterance starts a new visit.
+    setOfflineTurn(null);
+    setOfflineForm(null);
   }
 
   function setScreen(next: Page, nextHousehold: number | null = null) {
@@ -349,7 +375,7 @@ function App() {
     if (syncRunning.current) return;
     syncRunning.current = true;
     setSyncFailed(false);
-    let sent = false;
+    let sent = 0;
     try {
       const queued = await visitQueue.list();
       setQueueCount(queued.length);
@@ -362,7 +388,7 @@ function App() {
           setQueueCount((count) => Math.max(0, count - 1));
           setEarned(result.earned_total);
           setConfirmedHousehold(result.visit.household_id);
-          sent = true;
+          sent += 1;
         } catch (error) {
           if (!(error instanceof ApiError) || error.status !== 409 || error.message !== "duplicate") throw error;
           setQueueConflict(true);
@@ -372,8 +398,104 @@ function App() {
       setSyncFailed(true);
     } finally {
       syncRunning.current = false;
-      if (sent) refreshHome();
+      if (sent) {
+        refreshHome();
+        const note = { text: `${sent} ${offlineLines.sent.text}`, speech: `${numberWordsHi(sent)} ${offlineLines.sent.speech}` };
+        setSyncNote(note.text);
+        window.setTimeout(() => setSyncNote(""), 8000);
+        if (!listening.current && !actionLocked.current) void sayOffline(note, false);
+      }
     }
+  }
+
+  function setOfflineTurn(turn: OfflineTurn | null) {
+    offlineTurnRef.current = turn;
+    setOfflineTurnState(turn);
+  }
+
+  async function sayOffline(reply: SpokenText, listenAfter: boolean) {
+    const epoch = stopVoice();
+    setSpokenCaption(reply.text);
+    setLastReply(reply.text);
+    setPhase("speaking");
+    await speakOffline(reply.speech);
+    if (epoch !== voiceEpoch.current) return;
+    setSpokenCaption("");
+    setPhase("idle");
+    if (listenAfter && !navigator.onLine && offlineRecognitionWorks()) void captureOffline();
+  }
+
+  function openOfflineForm(form: OfflineForm | null) {
+    setOfflineTurn(null);
+    setOfflineForm(form);
+    setChecklistName(households.find((item) => item.id === form?.initial?.household_id)?.name ?? "");
+    setFailure(null);
+    setSheet("offline");
+  }
+
+  // Offline voice: the phone's recogniser if it works without network, else a recording kept for the server.
+  async function captureOffline() {
+    if (actionLocked.current) return;
+    const epoch = stopVoice();
+    const controller = new AbortController();
+    const active = { controller, stopped: false };
+    listening.current = active;
+    try {
+      const heard = await listenOffline({
+        signal: controller.signal,
+        onState: (state) => { if (!controller.signal.aborted && !active.stopped) setPhase(state); },
+        onPartial: (text) => { if (!controller.signal.aborted) setPartial(text); },
+        // Shown as the listening caption: no recogniser offline, so we keep the recording instead.
+        onRecording: () => setPartial("Net nahi hai. Boliye, awaaz phone mein rakh rahi hoon."),
+      });
+      if (epoch !== voiceEpoch.current) return;
+      if (heard.transcript.trim()) offlineHeard(heard.transcript.trim());
+      else if (heard.audio) {
+        openOfflineForm({ audio: heard.audio });
+        void sayOffline(offlineLines.recorded, false);
+      }
+    } catch (error) {
+      if (controller.signal.aborted || active.stopped) return;
+      const code = error instanceof Error ? error.message : "no-speech";
+      if (code === "unsupported" || code === "not-allowed") openOfflineForm(null);
+      setVoiceMessage(code === "no-speech" ? offlineLines["not-heard"].text : voiceMessages[code] ?? voiceMessages["no-speech"]);
+    } finally {
+      if (listening.current?.controller === controller) {
+        listening.current = undefined;
+        setPhase("idle");
+        setPartial("");
+      }
+    }
+  }
+
+  function offlineHeard(transcript: string) {
+    const pending = offlineTurnRef.current;
+    setLastHeard(transcript);
+    if (pending && offlineChange.test(transcript)) return changeOffline();
+    if (pending && !pending.draft.missing.length && offlineYes.test(transcript)) return confirmOffline();
+    // Like an online correction turn: a later utterance revises the pending draft.
+    const draft = draftFrom(transcript, households, undefined, pending?.draft.fields);
+    setOfflineTurn({ draft, transcript: pending ? `${pending.transcript}. ${transcript}` : transcript });
+    setOfflineForm(null);
+    setChecklistName(draft.fields.beneficiary_name ?? "");
+    setSheet("offline");
+    void sayOffline(draft.question ?? draft.readback, true);
+  }
+
+  function confirmOffline() {
+    const turn = offlineTurnRef.current;
+    if (!turn || turn.draft.missing.length) return;
+    setOfflineTurn(null);
+    saveOffline(visitFrom(turn));
+  }
+
+  function changeOffline() {
+    const turn = offlineTurnRef.current;
+    if (!turn) return;
+    const fields = turn.draft.fields;
+    openOfflineForm(fields.beneficiary_id !== null && fields.visit_type ? { initial: visitFrom(turn), transcript: turn.transcript }
+      : { transcript: turn.transcript });
+    void sayOffline(offlineLines.change, false);
   }
 
   useEffect(() => {
@@ -415,6 +537,8 @@ function App() {
         } else window.scrollTo(0, 0);
       });
     };
+    const workerSync = (event: MessageEvent) => { if (event.data?.type === "sync") void syncQueue(); };
+    navigator.serviceWorker?.addEventListener("message", workerSync);
     window.addEventListener("hashchange", navigate);
     window.addEventListener("online", reconnect);
     window.addEventListener("offline", disconnect);
@@ -425,6 +549,7 @@ function App() {
       void syncQueue();
     }
     return () => {
+      navigator.serviceWorker?.removeEventListener("message", workerSync);
       window.removeEventListener("hashchange", navigate);
       window.removeEventListener("online", reconnect);
       window.removeEventListener("offline", disconnect);
@@ -640,11 +765,8 @@ function App() {
       stopListening();
       return;
     }
-    if (!online) {
-      openSheet("offline");
-      return;
-    }
-    if (!actionLocked.current) void capture(false);
+    if (!online) void captureOffline();
+    else if (!actionLocked.current) void capture(false);
   }
 
   function saveOffline(visit: QueuedVisit) {
@@ -652,19 +774,38 @@ function App() {
       await visitQueue.add(visit);
       setQueueCount((count) => count + 1);
       setSheet(null);
+      setOfflineForm(null);
       const household = households.find((item) => item.id === visit.household_id);
-      if (household && rules) {
-        const alerts = offlineAlerts(rules.danger_rules, household, visit.visit_type, visit.symptoms, new Date(visit.recorded_at));
-        if (alerts.length) {
-          navigator.vibrate?.([160, 80, 160]);
-          void say({
-            text: alerts.map((alert) => alert.text).join(" "),
-            speech: alerts.map((alert) => alert.speech).join(" "),
-          }, false, stopVoice(), false);
-        }
-      }
+      const alerts = household && rules && visit.confirmed !== false
+        ? offlineAlerts(rules.danger_rules, household, visit.visit_type, visit.symptoms, new Date(visit.recorded_at)) : [];
+      if (alerts.length) navigator.vibrate?.([160, 80, 160]);
+      const lines = navigator.onLine ? alerts : [...alerts, offlineLines.saved];
+      if (lines.length) void sayOffline({ text: lines.map((line) => line.text).join(" "), speech: lines.map((line) => line.speech).join(" ") }, false);
+      void navigator.serviceWorker?.ready
+        .then((registration) => (registration as ServiceWorkerRegistration & { sync?: { register(tag: string): Promise<void> } }).sync?.register("visits"))
+        .catch(() => {});
       if (navigator.onLine) void syncQueue();
     }, "Visit phone mein save nahi hui. Phir koshish karein.");
+  }
+
+  // The tap form keeps what a voice turn already heard (readings, notes, transcript, recording).
+  function saveChecklist(visit: QueuedVisit) {
+    const form = offlineForm;
+    const initial = form?.initial;
+    const same = initial && initial.household_id === visit.household_id && initial.visit_type === visit.visit_type;
+    saveOffline({
+      ...(same ? { pregnancy_month: initial.pregnancy_month, child_age_days: initial.child_age_days, readings: initial.readings,
+        other: initial.other, referral_made: initial.referral_made } : {}),
+      ...visit, transcript: form?.transcript, audio: form?.audio,
+    });
+  }
+
+  function saveAudioOnly(household: Household) {
+    const types: Record<Household["category"], VisitType> = { pregnant: "ANC", newborn: "HBNC", child: "OTHER", eligible_couple: "FP_REFERRAL" };
+    saveOffline({
+      client_id: visitId(), household_id: household.id, visit_type: types[household.category], symptoms: [], services_given: [],
+      recorded_at: localVisitTime(new Date()), audio: offlineForm?.audio, confirmed: false,
+    });
   }
 
   useEffect(() => {
@@ -714,13 +855,13 @@ function App() {
   const openingMic = phase === "opening";
   const viewingInfo = page === "home" || page === "hisaab" || page === "household";
   const suspendedDraft = viewingInfo ? pendingDraft(panels) : undefined;
-  const voice = page === "anm" || desktop ? null : online ? <VoiceDock phase={openingMic ? "idle" : phase} waiting={!openingMic && busy}
-    partial={partial} spoken={spokenCaption} prompt={prompt} message={openingMic ? "Mic khul raha hai…" : voiceMessage}
+  const pendingLine = `Phone mein ${queueCount} visit · net aate hi bhejungi`;
+  // Offline the mic still works (see captureOffline); "Likhein" opens the tap checklist.
+  const voice = page === "anm" || desktop ? null : <VoiceDock phase={openingMic ? "idle" : phase} waiting={!openingMic && busy}
+    partial={partial} spoken={spokenCaption} prompt={online ? prompt : ""}
+    message={openingMic ? "Mic khul raha hai…" : voiceMessage || (online ? "" : "Net nahi hai · boliye, phone mein likh lungi")}
     offline={false} failure={!openingMic && !sheet ? failure : null}
-    onMic={tapMic} onSamples={() => openSheet("samples")} onType={openType} /> : <aside className="voice-dock offline-dock">
-    <button className="button button--gold" onClick={() => openSheet("offline")}><Icon name="paper" /> Bina internet visit darj karein</button>
-    {queueCount > 0 && <p role="status">Phone mein save · bhejna baaki ({queueCount})</p>}
-  </aside>;
+    onMic={tapMic} onSamples={() => openSheet("samples")} onType={online ? openType : () => openOfflineForm(null)} />;
   const resumeVisit = suspendedDraft && <button className="draft-resume" onClick={() => {
       setScreen("draft");
       window.scrollTo(0, 0);
@@ -728,7 +869,8 @@ function App() {
       <span>Visit jaari hai: <strong>{suspendedDraft.fields.beneficiary_name || "Naam baaki"}</strong></span>
       <span className="draft-resume-action">· Wapas jaayein <Icon name="arrow" size={17} /></span>
     </button>;
-  const offlineStatus = !online && page !== "anm" && <p className="offline-status" role="status"><Icon name="offline" size={19} /> Internet band hai</p>;
+  const offlineStatus = !online && page !== "anm" && <p className="offline-status" role="status"><Icon name="offline" size={19} />
+    {queueCount > 0 ? pendingLine : "Internet band hai"}</p>;
   const surface = <>
     {(page === "draft" || page === "result") && <ConversationCards panels={panels} expectReply={expectReply}
       reviewing={phase === "speaking"} prompt={prompt} busy={busy || !online}
@@ -750,6 +892,7 @@ function App() {
       <Icon name="offline" /> Phone mein save hai · {queueCount} {queueCount === 1 ? "visit" : "visits"}
       {queueConflict && <><br />Ek visit pehle se judi hai. Uski offline copy phone mein hai.</>}
     </Notice>;
+  const syncStatus = page !== "anm" && syncNote && <p className="offline-status" role="status"><Icon name="check" size={19} /> {syncNote}</p>;
   const heard = partial || lastHeard;
   const desktopScreen = desktop && page !== "anm";
   const practiceName = tourSample?.aliases.find((alias) => /^[a-z]+$/i.test(alias)) ?? tourSample?.name.split(" ")[0];
@@ -775,6 +918,7 @@ function App() {
         {quickActions}
         {lastReply && <div className="desktop-context desktop-context--reply"><Icon name="speaker" size={21} /><div><strong>Didi ka jawab</strong><p>{lastReply}</p></div></div>}
         {queueNotice}
+        {syncStatus}
         </div>
       </div>
       <DesktopVoice phase={phase} busy={busy} online={online}
@@ -790,6 +934,7 @@ function App() {
       {page === "home" && home}
       {page !== "home" && quickActions}
       {queueNotice}
+      {syncStatus}
       {page !== "home" && voice}
     </>}
     {sheet && <Sheet title={sheetTitles[sheet]} subtitle={sheet === "offline" ? checklistName : undefined} short={sheet !== "offline"} onClose={closeSheet} locked={busy}>
@@ -810,7 +955,12 @@ function App() {
         <details className="samples-providers"><summary>Demo details</summary><small>Samajh: {brain ? brainNames[brain] : "…"} · Awaaz: {voiceModes[mode]}</small></details>
       </div>}
       {sheet === "typing" && <TranscriptForm correction={page === "draft"} onSubmit={submit} disabled={busy || !online} />}
-      {sheet === "offline" && <OfflineChecklist households={households} cachedAt={householdsCachedAt} rules={rules} onSave={saveOffline} busy={busy} onHouseholdChange={setChecklistName}
+      {sheet === "offline" && offlineTurn && <OfflineReview draft={offlineTurn.draft} transcript={offlineTurn.transcript}
+        listening={phase === "listening" || phase === "opening"} partial={partial} busy={busy}
+        onYes={confirmOffline} onChange={changeOffline} onMic={tapMic} />}
+      {sheet === "offline" && !offlineTurn && <OfflineChecklist key={offlineForm?.initial?.client_id ?? "blank"} households={households}
+        cachedAt={householdsCachedAt} rules={rules} onSave={saveChecklist} busy={busy} onHouseholdChange={setChecklistName}
+        initial={offlineForm?.initial} onSaveAudio={offlineForm?.audio ? saveAudioOnly : undefined}
         onRetry={() => void cacheChecklist()} />}
     </Sheet>}
     {tourOpen && <GuidedTour index={tourStep} onMove={guideTo} onClose={closeTour} todayReady={Boolean(today)}

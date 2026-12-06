@@ -667,6 +667,10 @@ textarea { resize: vertical; }
 .symptom-pick input { width: 20px; height: 20px; accent-color: var(--ink); }
 .offline-save { position: sticky; bottom: 0; z-index: 1; padding: 9px 0 max(8px, env(safe-area-inset-bottom)); background: var(--paper); }
 .offline-save .button { width: 100%; }
+.offline-save .button + .button { margin-top: 8px; }
+.offline-note, .offline-heard { display: flex; gap: 6px; align-items: center; font-weight: 700; }
+.offline-heard { font-weight: 500; overflow-wrap: anywhere; }
+.offline-review > .button { width: 100%; min-height: 56px; }
 .draft-question { font-size: 20px; font-weight: 700; margin-bottom: 10px; }
 .visit-age { font-size: 20px; font-weight: 700; }
 .draft-unsaved { font-size: 16px; color: var(--ink-2); margin-top: 12px; }

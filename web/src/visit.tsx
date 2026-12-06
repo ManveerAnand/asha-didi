@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import type { OfflineDraft } from "./nlu/speech.ts";
 import { api, type ConfirmResult, type Draft, type Household, type QueuedVisit, type Readings, type RuleData, type Service, type SpokenText, type Symptom, type VisitType } from "./api";
 import { localVisitTime, offlineAlerts, visitId } from "./offline";
 import { Icon, money, Notice, RateSource, serviceLabels, symptomGroups, symptomLabels, visitTypeInfo } from "./ui";
@@ -175,14 +176,21 @@ const categoryTypes: Record<Household["category"], VisitType> = {
   pregnant: "ANC", newborn: "HBNC", child: "IMMUNISATION", eligible_couple: "FP_REFERRAL",
 };
 
-export function OfflineChecklist({ households, cachedAt, rules, onSave, onRetry, onHouseholdChange, busy }: {
+export function OfflineChecklist({ households, cachedAt, rules, onSave, onSaveAudio, onRetry, onHouseholdChange, busy, initial }: {
   households: Household[]; cachedAt: string | null; rules: RuleData | null; onSave: (visit: QueuedVisit) => void;
   onRetry: () => void; onHouseholdChange: (name: string) => void; busy: boolean;
+  /** Prefill from an offline voice turn. */
+  initial?: Pick<QueuedVisit, "household_id" | "visit_type" | "symptoms" | "services_given">;
+  /** Shown when a recording is waiting: save with only the household, the server reads the rest. */
+  onSaveAudio?: (household: Household) => void;
 }) {
-  const [householdId, setHouseholdId] = useState("");
-  const [visitType, setVisitType] = useState<VisitType>("ANC");
-  const [symptoms, setSymptoms] = useState<Symptom[]>([]);
-  const [fpDone, setFpDone] = useState(false);
+  const [householdId, setHouseholdId] = useState(initial ? String(initial.household_id) : "");
+  const [visitType, setVisitType] = useState<VisitType>(initial?.visit_type ?? "ANC");
+  const [symptoms, setSymptoms] = useState<Symptom[]>(initial?.symptoms ?? []);
+  const [fpDone, setFpDone] = useState(initial?.services_given.includes("fp_service_done") ?? false);
+  // Services heard by voice that this form has no box for are kept as said.
+  const keptServices = initial && String(initial.household_id) === householdId && initial.visit_type === visitType
+    ? initial.services_given.filter((service) => service !== "fp_service_done") : [];
   const [deviceError, setDeviceError] = useState(false);
   const offlineAlert = useRef<HTMLDivElement>(null);
   const household = households.find((item) => String(item.id) === householdId);
@@ -203,7 +211,7 @@ export function OfflineChecklist({ households, cachedAt, rules, onSave, onRetry,
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!household) return;
-    const services: Service[] = fpDone ? ["fp_service_done"] : [];
+    const services: Service[] = [...keptServices, ...(fpDone ? ["fp_service_done" as const] : [])];
     try {
       setDeviceError(false);
       onSave({
@@ -254,7 +262,35 @@ export function OfflineChecklist({ households, cachedAt, rules, onSave, onRetry,
       {!rules && <Notice onRetry={onRetry}>Khatre ke sanket jaanchne ke liye ek baar internet chahiye.</Notice>}
       {matching.length > 0 && <div ref={offlineAlert}><AlertCard alerts={matching} /></div>}
       {deviceError && <Notice>Is phone mein visit save nahi ho pa rahi. Phir koshish karein.</Notice>}
-      <div className="offline-save"><button className="button button--gold" disabled={busy || !household}><Icon name="check" /> Phone mein save karein</button></div>
+      <div className="offline-save">
+        <button className="button button--gold" disabled={busy || !household}><Icon name="check" /> Phone mein save karein</button>
+        {onSaveAudio && <button className="button button--outline" type="button" disabled={busy || !household}
+          onClick={() => household && onSaveAudio(household)}>Sirf ghar chuna · baaki awaaz se net aane par</button>}
+      </div>
     </>}
   </form>;
+}
+
+/** An offline voice turn: what Didi understood, read back, and confirmed by voice or tap before it is queued. */
+export function OfflineReview({ draft, transcript, listening, partial, busy, onYes, onChange, onMic }: {
+  draft: OfflineDraft; transcript: string; listening: boolean; partial: string; busy: boolean;
+  onYes: () => void; onChange: () => void; onMic: () => void;
+}) {
+  const shown = { draft_id: "offline", transcript, source: "rules", ...draft } as unknown as Draft;
+  const ready = !draft.missing.length;
+  return <div className="stack offline-review">
+    <p className="offline-note" role="status"><Icon name="offline" size={19} /> Net nahi hai · phone mein likhungi, net aate hi bhejungi</p>
+    {ready ? <Readback draft={shown} review /> : <div className="card stack">
+      <p className="draft-question">{draft.question?.text ?? "Thoda aur bataiye"}</p>
+      {draft.fields.beneficiary_name && <p>{draft.readback.text}</p>}
+    </div>}
+    <p className="offline-heard" role="status">{listening ? `Sun rahi hoon… ${partial}` : `Aapne kaha: ${transcript}`}</p>
+    <div className="answer-actions">
+      {ready && <button className="button button--gold" disabled={busy} onClick={onYes}><Icon name="check" /> Haan, likh do</button>}
+      <button className="button button--outline" disabled={busy} onClick={onChange}>{ready ? "Badlo" : "Haath se bharein"}</button>
+    </div>
+    <button className={`button button--ink${listening ? " button--listening" : ""}`} disabled={busy} aria-pressed={listening} onClick={onMic}>
+      <Icon name="mic" /> {listening ? "Rokein" : ready ? "Boliye: haan likh do" : "Jawab boliye"}
+    </button>
+  </div>;
 }

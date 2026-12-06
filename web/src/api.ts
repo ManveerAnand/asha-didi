@@ -212,6 +212,32 @@ export interface QueuedVisit {
   symptoms: Symptom[];
   services_given: Service[];
   recorded_at: string;
+  // A voice turn also keeps what she said; `audio` is re-transcribed by the server on sync.
+  pregnancy_month?: number | null;
+  child_age_days?: number | null;
+  readings?: Readings;
+  other?: string[];
+  referral_made?: boolean;
+  transcript?: string;
+  audio?: Blob;
+  // false: only the household was chosen; the server reads the rest from the recording.
+  confirmed?: boolean;
+}
+
+async function base64(blob: Blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+
+async function syncVisit(visit: QueuedVisit) {
+  const { client_id, recorded_at, household_id, transcript = "", confirmed = true, audio, ...fields } = visit;
+  return request<ConfirmResult>("/visits/offline", {
+    client_id, recorded_at, confirmed, transcript,
+    fields: { ...fields, beneficiary_id: household_id },
+    ...(audio?.size ? { audio: await base64(audio), audio_type: audio.type || "audio/webm" } : {}),
+  });
 }
 
 export class ApiError extends Error {
@@ -267,7 +293,7 @@ export const api = {
   converse: (session_id: string | null, transcript: string, screen: ConversationScreen, household_id?: number, guided?: boolean) =>
     request<ConversationReply>("/converse", { session_id, transcript, screen, household_id, guided }),
   referral: (visitId: number) => request<Visit>(`/visits/${visitId}/referral`, {}),
-  sync: (visit: QueuedVisit) => request<ConfirmResult>("/visits/sync", visit),
+  sync: syncVisit,
   rules: () => request<RuleData>("/rules"),
   hisaab: () => request<HisaabData>("/hisaab"),
   claims: () => request<{ lines: ClaimWithVisit[] }>("/anm/claims"),

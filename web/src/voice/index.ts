@@ -1,3 +1,5 @@
+import { numberWordsHi } from "../nlu/numbers.ts";
+
 export type VoiceMode = "sarvam" | "browser" | "none";
 
 type RecognitionResult = { 0: { transcript: string }; isFinal: boolean };
@@ -24,6 +26,7 @@ type ListenOptions = {
   onPartial?: (text: string) => void;
   onState?: (state: "opening" | "listening") => void;
   signal?: AbortSignal;
+  onRecording?: () => void;
 };
 type Capture = { signal: AbortSignal; setStop: (stop: () => void) => void; onReady: () => void };
 type VoiceEvent = {
@@ -463,6 +466,50 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
   }
 }
 
+// Offline turns: the browser's own recogniser while it works without network, else a recording to send later.
+let offlineRecognition = true;
+
+export async function listenOffline(opts: ListenOptions = {}): Promise<{ transcript: string; audio?: Blob }> {
+  if (speaking || listening || opts.signal?.aborted || (typeof document !== "undefined" && document.hidden)) {
+    throw new Error("no-speech");
+  }
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const session = { abort, stop: abort };
+  listening = session;
+  opts.signal?.addEventListener("abort", abort, { once: true });
+  const capture = {
+    signal: controller.signal,
+    setStop: (stop: () => void) => { session.stop = stop; },
+    onReady: () => opts.onState?.("listening"),
+  };
+  try {
+    opts.onState?.("opening");
+    if (offlineRecognition && recognitionClass()) {
+      try {
+        const transcript = await browserListen(capture, opts.onPartial);
+        logVoice("stt-status", "offline-browser");
+        return { transcript };
+      } catch (error) {
+        // Detect, don't assume: most Android Chrome builds need the network for this.
+        if (!(error instanceof Error) || !["network", "unsupported"].includes(error.message)) throw error;
+        offlineRecognition = false;
+      }
+    }
+    if (controller.signal.aborted) throw new Error("no-speech");
+    if (typeof MediaRecorder === "undefined" || typeof navigator.mediaDevices?.getUserMedia !== "function") {
+      throw new Error("unsupported");
+    }
+    opts.onRecording?.();
+    return { transcript: "", audio: await recordAudio(capture) };
+  } finally {
+    opts.signal?.removeEventListener("abort", abort);
+    listening = undefined;
+  }
+}
+
+export const offlineRecognitionWorks = () => offlineRecognition && !!recognitionClass();
+
 export function stopListening(): void {
   listening?.stop();
 }
@@ -639,6 +686,72 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
       if (cached && !signal.aborted) audioCache.delete(text);
     }
     await browserFallback();
+  } catch { /* speech is optional */ }
+  finally {
+    if (speaking === controller) {
+      speaking = undefined;
+      idleMicrophone();
+    }
+  }
+}
+
+// Baked Bulbul clips (web/public/audio/offline, precached) stitched phrase by phrase; see bake_speech.py.
+let clipIndex: Promise<Record<string, string>> | undefined;
+
+function offlineClips() {
+  clipIndex ??= fetch("/audio/offline/manifest.json").then((response) => response.ok ? response.json() : { clips: {} })
+    .then((manifest: { clips?: Record<string, string> }) => manifest.clips ?? {})
+    .catch(() => { clipIndex = undefined; return {}; });
+  return clipIndex;
+}
+
+// Must match offline_key() in backend/scripts/bake_speech.py.
+export const clipKey = (text: string) => text.normalize("NFC").replace(/[।?!.,]/gu, " ").replace(/\s+/g, " ").trim();
+
+const HINDI_DIGITS = "शून्य एक दो तीन चार पाँच छह सात आठ नौ".split(" ");
+function spokenNumbers(text: string) {
+  return text.replace(/\d+(?:\.\d+)?/g, (number) => {
+    const [whole, fraction] = number.split(".");
+    return numberWordsHi(Number(whole)) + (fraction ? ` दशमलव ${Array.from(fraction, (digit) => HINDI_DIGITS[Number(digit)]).join(" ")}` : "");
+  });
+}
+
+async function localHindiVoice(signal: AbortSignal) {
+  const voice = await hindiVoice(signal);
+  return voice?.localService ? voice : speechSynthesis.getVoices().find((item) => /^hi(?:-|_|$)/i.test(item.lang) && item.localService);
+}
+
+/** Speak without network: baked clips where we have them, a phone Hindi voice for the rest, else silence (text stays on screen). */
+export async function speakOffline(speech: string): Promise<void> {
+  if (!speech.trim()) return;
+  cancelSpeech();
+  listening?.abort();
+  clearTimeout(micIdle);
+  const controller = new AbortController();
+  const { signal } = controller;
+  speaking = controller;
+  try {
+    const clips = await offlineClips();
+    const voice = hasBrowserTts() ? await localHindiVoice(signal) : undefined;
+    const say = async (words: string[]) => {
+      if (words.length && voice && !signal.aborted) await browserSpeak(words.join(" "), signal);
+    };
+    for (const segment of speech.split(/(?<=[,।?!])\s*/u)) {
+      const tokens = clipKey(spokenNumbers(segment)).split(" ").filter(Boolean);
+      let missing: string[] = [];
+      for (let i = 0; i < tokens.length && !signal.aborted;) {
+        let end = Math.min(tokens.length, i + 14);
+        while (end > i && !clips[tokens.slice(i, end).join(" ")]) end--;
+        if (end === i) { missing.push(tokens[i++]); continue; }
+        await say(missing);
+        missing = [];
+        await playAudio(new Audio(`/audio/offline/${clips[tokens.slice(i, end).join(" ")]}`), signal);
+        i = end;
+      }
+      await say(missing);
+      if (signal.aborted) return;
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
   } catch { /* speech is optional */ }
   finally {
     if (speaking === controller) {

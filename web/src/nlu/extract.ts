@@ -2,7 +2,7 @@
 import * as lex from "./lexicon.ts";
 import type { Span, Words } from "./lexicon.ts";
 import { DAY_UNITS, MONTH_UNITS, parseNumber } from "./numbers.ts";
-import { otherIn, readingsIn, type Readings } from "./readings.ts";
+import { mergeReadings, otherIn, readingsIn, type Readings } from "./readings.ts";
 import { symptomsIn } from "./symptoms.ts";
 
 export interface NluHousehold {
@@ -296,4 +296,44 @@ export function extract(transcript: string, households: NluHousehold[], today = 
     other: otherIn(transcript)[0],
   };
   return result(fields, matches, fuzzy);
+}
+
+export function applyCorrection(fields: Fields, utterance: string, households: NluHousehold[]): Extraction {
+  let revised: Fields = { ...fields };
+  const words = lex.tokenize(utterance);
+  // Leading "nahi" often rejects the readback without punctuation in speech transcripts.
+  const correction = words.length && lex.NEGATIONS.has(words[0]) ? words.slice(1) : words;
+  let [month, monthMentioned] = quantity(correction, MONTH_UNITS, 1, 9, true);
+  let [days, daysMentioned] = quantity(correction, DAY_UNITS, 0, 366, true);
+  const answer = words.filter((word) => word !== "|");
+  if (answer.length === 1) {
+    const number = parseNumber(answer[0], fields.visit_type === "ANC");
+    if (number !== null) {
+      if (fields.visit_type === "ANC" && number >= 1 && number <= 9 && fields.pregnancy_month === null) month = number;
+      if (fields.visit_type === "HBNC" && number >= 0 && number <= 366 && fields.child_age_days === null) days = number;
+    }
+  }
+  // A duration correction must not reclassify an already identified visit.
+  const knownType = Boolean(fields.visit_type);
+  const [symptomCodes, symptomMentioned] = symptomsIn(words);
+  let visitType = visitTypeOf(words, monthMentioned && !knownType, daysMentioned && !knownType, knownType ? [] : symptomCodes);
+  if (visitType === "IMMUNISATION" && fields.visit_type === "ANC" && !lex.contains(words, lex.NEWBORN)) visitType = "ANC";
+  const [matches, fuzzy] = beneficiary(words, households, visitType ?? revised.visit_type);
+  if (matches.length === 1) [revised.beneficiary_id, revised.beneficiary_name] = [matches[0].id, matches[0].name];
+  else if (matches.length) revised.beneficiary_id = revised.beneficiary_name = null;
+  if (visitType) revised.visit_type = visitType;
+  if (month !== null || monthMentioned) revised.pregnancy_month = month;
+  if (days !== null || daysMentioned) revised.child_age_days = days;
+  else if (monthMentioned && (revised.visit_type === "HBNC" || revised.visit_type === "IMMUNISATION")) {
+    revised.child_age_days = spokenChildDays(correction, null, false);
+    revised.pregnancy_month = null;
+  }
+  if (symptomMentioned) revised.symptoms = symptomsForVisit(symptomCodes, revised.visit_type);
+  const [given, mentioned, referred] = services(words, revised.visit_type);
+  if (mentioned.length) {
+    revised.services_given = unique([...fields.services_given.filter((code) => !mentioned.includes(code) || given.includes(code)), ...given]);
+  }
+  if (referred !== null) revised.referral_made = referred;
+  revised = mergeReadings(revised, utterance, symptomMentioned);
+  return result(revised, matches, fuzzy);
 }

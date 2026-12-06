@@ -105,3 +105,21 @@ export function otherIn(transcript: string): [string[], string[]] {
 
 export const otherLabels = (codes: string[]): [string, string][] =>
   codes.filter((code) => code in OTHER).map((code) => [OTHER[code][0], OTHER[code][1]]);
+
+/** Fields with readings and other observations from `transcript` merged in (merge_readings in readings.py).
+ * Danger codes implied only by a replaced reading are dropped unless the speaker named symptoms this turn. */
+export function mergeReadings<T extends { readings: Readings; other: string[]; symptoms: string[]; visit_type: string | null }>(
+  fields: T, transcript: string, keepSymptoms = false,
+): T {
+  fields = { ...fields };
+  const [found, denied] = otherIn(transcript);
+  if (found.length || denied.length) fields.other = [...new Set([...(fields.other ?? []), ...found])].filter((code) => !denied.includes(code));
+  const fresh = readingsIn(transcript);
+  if (Object.keys(fresh).length) {
+    const old = fields.readings ?? {};
+    const stale = keepSymptoms ? [] : readingSymptoms(old, fields.visit_type);
+    fields.readings = { ...old, ...fresh };
+    fields.symptoms = (fields.symptoms ?? []).filter((code) => !stale.includes(code));
+  }
+  return fields;
+}
