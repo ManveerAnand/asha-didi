@@ -188,3 +188,44 @@ def test_rules_endpoint_reports_rate_version(client):
     assert rules["rate_version"] == "NHM 2025-26 dar"
     assert rules["rates"]["HBNC"] == 250 and rules["routine_monthly"] == 2000
     assert json.dumps(rules["incentives"])
+
+
+@pytest.mark.parametrize(("days_ago", "delivery", "reason"), [
+    (6, ["delivered"], "Aaj bachche ka saatva (7) din — HBNC visit."),
+    (2, ["delivered"], "Aaj bachche ka teesra (3) din — HBNC visit."),
+    (0, ["delivered", "home_delivery"], "Aaj bachche ka pehla (1) din — HBNC visit."),
+    (6, ["delivered", "csection"], "Aaj bachche ka saatva (7) din — HBNC visit."),
+])
+def test_due_list_follows_the_recorded_delivery_date(client, days_ago, delivery, reason):
+    household = add(client, "pregnant", pregnancy_month=9)
+    save(household, "ANC", TODAY - timedelta(days=days_ago), other=delivery)
+    items = client.get("/api/today").json()["items"]
+    item = next(item for item in items if item["household_id"] == household)
+    assert (item["kind"], item["urgency"], item["reason_text"]) == ("HBNC", "today", reason)
+    assert item["rupees_at_stake"] == 250
+
+
+def test_no_hbnc_visit_due_between_scheduled_days(client):
+    household = add(client, "newborn", child_dob=(TODAY - timedelta(days=4)).isoformat())  # day 5
+    save(household, "HBNC", TODAY - timedelta(days=2))  # day 3 done
+    assert not any(item["household_id"] == household for item in client.get("/api/today").json()["items"])
+    upcoming = client.get(f"/api/households/{household}").json()["next_due"]
+    assert upcoming["due_by"] == (TODAY + timedelta(days=2)).isoformat() and "saatva (7) din" in upcoming["why_text"]
+
+
+def test_today_keeps_danger_first_after_a_delivery(client):
+    household = add(client, "pregnant", pregnancy_month=9)
+    save(household, "ANC", TODAY - timedelta(days=2), other=["delivered"])
+    items = client.get("/api/today").json()["items"]
+    order = ["danger", "today", "overdue", "this_week"]
+    assert [item["urgency"] for item in items] == sorted((item["urgency"] for item in items), key=order.index)
+    assert items[0]["urgency"] == "danger"
+
+
+def test_spoken_delivery_switches_the_household(client):
+    draft = client.post("/api/visits/draft", json={"transcript": "Lalita Devi ki ghar par delivery ho gayi"}).json()
+    assert {"delivered", "home_delivery"} <= set(draft["fields"]["other"])
+    client.post(f"/api/visits/draft/{draft['draft_id']}/confirm")
+    household = client.get("/api/households/6").json()["household"]
+    assert (household["category"], household["child_dob"], household["delivery_type"]) == ("newborn", TODAY.isoformat(), "home")
+    assert "0 din ka bachcha" in household["summary_text"]
