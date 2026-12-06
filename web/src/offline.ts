@@ -37,11 +37,13 @@ export function offlineAlerts(
     : null;
 
   return rules.filter((rule) => {
-    const matchesType = rule.applies_to === "pregnancy"
-      ? visitType === "ANC"
+    // Same as APPLIES_TO in backend/app/danger.py: postpartum rules are for the mother at HBNC visits only.
+    const matchesType = rule.applies_to === "pregnancy" ? visitType === "ANC"
+      : rule.applies_to === "postpartum" ? visitType === "HBNC"
       : visitType === "HBNC" || visitType === "IMMUNISATION";
     return matchesType
       && (rule.max_child_age_days === null || (ageDays !== null && ageDays >= 0 && ageDays <= rule.max_child_age_days))
+      && (rule.min_child_age_days == null || (ageDays !== null && ageDays >= rule.min_child_age_days))
       && rule.all_of.every((symptom) => symptoms.includes(symptom))
       && (!rule.any_of.length || rule.any_of.some((symptom) => symptoms.includes(symptom)));
   }).map((rule) => ({

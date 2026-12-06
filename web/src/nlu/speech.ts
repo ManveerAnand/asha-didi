@@ -22,6 +22,13 @@ const SYMPTOM_LABELS: Record<string, [string, string]> = {
   jaundice: ["peelapan", "पीलापन"],
   lethargy: ["susti", "सुस्ती"],
   umbilical_infection: ["naabhi mein sankraman", "नाभि में संक्रमण"],
+  excess_pads: ["5 se zyada pad", "पाँच से ज़्यादा पैड"],
+  foul_discharge: ["badboodar srav", "बदबूदार स्राव"],
+  maternal_fever: ["maa ko bukhar", "माँ को बुखार"],
+  low_feeding: ["7 se kam baar doodh", "सात से कम बार दूध"],
+  low_urine: ["6 se kam baar peshab", "छह से कम बार पेशाब"],
+  very_low_weight: ["wajan 1.8 kilo se kam", "वज़न एक पॉइंट आठ किलो से कम"],
+  chest_indrawing: ["pasli chalna", "पसली चलना"],
 };
 const SERVICE_LABELS: Record<string, [string, string]> = {
   ifa_tablets: ["iron ki goli di", "आयरन की गोली दी"],

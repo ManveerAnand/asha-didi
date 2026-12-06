@@ -2,7 +2,7 @@
 import * as lex from "./lexicon.ts";
 import type { Span, Words } from "./lexicon.ts";
 import { DAY_UNITS, MONTH_UNITS, parseNumber } from "./numbers.ts";
-import { mergeReadings, otherIn, readingsIn, type Readings } from "./readings.ts";
+import { MOTHER, mergeReadings, otherIn, readingsIn, type Readings } from "./readings.ts";
 import { symptomsIn } from "./symptoms.ts";
 
 export interface NluHousehold {
@@ -181,8 +181,9 @@ function findCodes(words: Words, forms: Record<string, string>): [string[], stri
 
 const unique = (codes: string[]) => [...new Set(codes)];
 
-function symptomsForVisit(codes: string[], visitType: string | null): string[] {
-  if (codes.includes("high_fever") && (visitType === "HBNC" || visitType === "IMMUNISATION")) {
+function symptomsForVisit(codes: string[], visitType: string | null, mother = false): string[] {
+  // At a newborn visit "tez bukhar" is the baby's unless the mother is named ("maa ko tez bukhar").
+  if (codes.includes("high_fever") && (visitType === "HBNC" || visitType === "IMMUNISATION") && !mother) {
     codes = unique(codes.map((code) => code === "high_fever" ? "fever" : code));
   }
   return codes.filter((code) => code !== "reduced_fetal_movement" || visitType === "ANC");
@@ -289,7 +290,7 @@ export function extract(transcript: string, households: NluHousehold[], today = 
     child_age_days: visitType === "HBNC" || visitType === "IMMUNISATION"
       ? (daysMentioned || monthMentioned || !household ? spokenChildDays(words, days, daysMentioned) : householdAge(household, today))
       : null,
-    symptoms: symptomsForVisit(symptomCodes, visitType),
+    symptoms: symptomsForVisit(symptomCodes, visitType, MOTHER.test(transcript)),
     services_given: servicesGiven,
     referral_made: Boolean(referred),
     readings: readingsIn(transcript),
@@ -328,7 +329,7 @@ export function applyCorrection(fields: Fields, utterance: string, households: N
     revised.child_age_days = spokenChildDays(correction, null, false);
     revised.pregnancy_month = null;
   }
-  if (symptomMentioned) revised.symptoms = symptomsForVisit(symptomCodes, revised.visit_type);
+  if (symptomMentioned) revised.symptoms = symptomsForVisit(symptomCodes, revised.visit_type, MOTHER.test(utterance));
   const [given, mentioned, referred] = services(words, revised.visit_type);
   if (mentioned.length) {
     revised.services_given = unique([...fields.services_given.filter((code) => !mentioned.includes(code) || given.includes(code)), ...given]);

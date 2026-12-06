@@ -18,7 +18,13 @@ export const SYMPTOMS: Record<string, string> = {
   cold_body: "thanda|thandi|thandaa|cold body|deh thanda|ठंडा|ठण्डा|ठंडी|ठण्डी|देह ठंढा",
   jaundice: "peela|pila|piliya|peeliya|peeli|pili|jaundice|पीलिया|पीला|पीली|पियर|पियराइल",
   lethargy: "sust|susti|sustee|bahut sota|jag nahi raha|jaag nahi|lethargic|lethargy|सुस्त|सुस्ती|बहुत सोता|जाग नहीं रहा|जाग नहीं रही|जगता नहीं",
-  umbilical_infection: "naabhi mein peep|nabhi mein peep|nabhi me peep|nabhi se peep|nabhi lal|nabhi mein pus|naal se peep|naal mein peep|naal pak|nabhi pak|navel infection|umbilical infection|नाभि में पीप|नाभि से पीप|नाभि लाल|नाभि में मवाद|नाल में मवाद|नाल से पीप|नाल पक|नाभि पक|नाभि में संक्रमण|नाल में संक्रमण",
+  umbilical_infection: "naabhi mein pus|nabhi se pus|naal mein pus|naal se pus|nabhi mein mawaad|nabhi se mawad|नाभि से मवाद|नाल से मवाद|नाभि में पस|नाभि से पस|naabhi mein peep|nabhi mein peep|nabhi me peep|nabhi se peep|nabhi lal|nabhi mein pus|naal se peep|naal mein peep|naal pak|nabhi pak|navel infection|umbilical infection|नाभि में पीप|नाभि से पीप|नाभि लाल|नाभि में मवाद|नाल में मवाद|नाल से पीप|नाल पक|नाभि पक|नाभि में संक्रमण|नाल में संक्रमण",
+  foul_discharge: "badboo|badbu|badboodar|badbudar|badbu wala|badboo wala|bad smell|foul discharge|smelly discharge|बदबू|बदबूदार|दुर्गंध|दुर्गन्ध",
+  excess_pads: "bahut pad|zyada pad|jyada pad|pad bheeg|pad bhig|bahut kapda|बहुत पैड|ज़्यादा पैड|ज्यादा पैड|पैड भीग|बहुत कपड़ा",
+  low_feeding: "kam doodh pi|doodh kam pi|doodh kam pee|kam doodh pee|dudh kam pi|kam feed|कम दूध पी|दूध कम पी|दूध कम पीता|दूध कम पीती",
+  low_urine: "peshab kam|kam peshab|pesab kam|susu kam|kam susu|पेशाब कम|कम पेशाब|पेसाब कम",
+  very_low_weight: "bahut kam vajan|bahut kam wajan|vajan bahut kam|wajan bahut kam|बहुत कम वजन|वजन बहुत कम|वज़न बहुत कम|बहुत कम वज़न",
+  chest_indrawing: "pasli chal|pasli chalna|pasli chalti|pasli chalat|pasli dhans|chhati andar|chhaati andar|chhati dhans|chest indrawing|पसली चल|पसली चलना|पसली चलती|पसली धंस|छाती अंदर|छाती धंस",
 };
 
 export const SERVICES: Record<string, string> = {
