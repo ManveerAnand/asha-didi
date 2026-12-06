@@ -31,10 +31,13 @@ export function visitId() {
 
 export function offlineAlerts(
   rules: DangerRule[], household: Household, visitType: VisitType, symptoms: Symptom[], recordedAt = new Date(),
+  spokenAgeDays: number | null = null,
 ): SpokenText[] {
-  const ageDays = household.child_dob
+  // Like confirm_visit: the age she said, else days since the recorded birth.
+  const elapsed = household.child_dob
     ? (Date.parse(localVisitTime(recordedAt).slice(0, 10)) - Date.parse(household.child_dob)) / 86_400_000
     : null;
+  const ageDays = spokenAgeDays ?? (elapsed !== null && elapsed >= 0 ? elapsed : null);
 
   return rules.filter((rule) => {
     // Same as APPLIES_TO in backend/app/danger.py: postpartum rules are for the mother at HBNC visits only.
