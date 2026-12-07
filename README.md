@@ -83,4 +83,8 @@ Views: ASHA app at `/`, ANM view at `/#/anm`, monthly claim form at `/api/claim-
 - Danger-sign rules are summarised from standard ASHA/HBNC training material and need review by health officials before any real use.
 - Voices in the demo video are synthesised with Sarvam AI.
 
+## License
+
+[Apache License 2.0](LICENSE). Anyone, including health departments and NGOs, may use, change and deploy ASHA Didi.
+
 Built by voice with Wispr Flow, Claude Code and Codex.
