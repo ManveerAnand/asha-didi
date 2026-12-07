@@ -32,7 +32,7 @@ EMPTY_FIELDS = {
     "child_age_days": None, "symptoms": [], "services_given": [], "referral_made": False, "readings": {}, "other": [],
 }
 DRAFT_STATE_KEYS = ("draft_id", "pending", "duplicate", "switch_visit", "correcting_identity",
-                    "draft_utterances", "resume_after_confirmation", "opening_question", "name_visit")
+                    "draft_utterances", "resume_after_confirmation", "opening_question", "name_visit", "confirm_prompted")
 NAME_VISIT_TYPES = {**_CATEGORY_VISIT, "child": "IMMUNISATION"}
 SLIP_GIVEN = (
     "parchi di|parchi de di|parchi diya|parcha diya|slip di|slip de di|slip diya|gave a referral slip|"
@@ -401,8 +401,9 @@ class Turn:
         if introduction:
             reply = pair(f"{introduction['text']} {reply['text']}", f"{introduction['speech']} {reply['speech']}")
         if not unclear and reply in (self.state.get("last_reply"), self.state.get("last_base_reply")):
-            reply = pair(f"Ek baar phir suno. {reply['text']}", f"एक बार फिर सुनो। {reply['speech']}")
+            reply = pair(f"Ek baar phir suniye. {reply['text']}", f"एक बार फिर सुनिए। {reply['speech']}")
         self.say(reply, expect_reply=True, unclear=unclear)
+        self.state.pop("confirm_prompted", None)
         self.awaiting_confirmation = self.readback_spoken = not self.draft["missing"]
 
     def examples(self):
@@ -454,14 +455,14 @@ class Turn:
         previous = self.state.get("last_reply")
         if self.filler:
             if self.reply == previous:
-                self.reply = pair("Ji, bolo.", "जी, बोलो।")
+                self.reply = pair("Ji, sun rahi hoon.", "जी, सुन रही हूँ।")
             return
         original = self.reply
         repeats = 0
         if self.unclear and (self.state.get("last_reply_unclear") or original == self.state.get("last_base_reply")):
             repeats = (self.state.get("reply_repeats", 0) + 1) % 3
             if repeats == 0:
-                self.reply = pair(f"Phir se batao. {original['text']}", f"फिर से बताओ। {original['speech']}")
+                self.reply = pair(f"Phir se bataiye. {original['text']}", f"फिर से बताइए। {original['speech']}")
             elif repeats == 1:
                 self.reply = self.examples()
             elif isinstance(self.state.get("duplicate"), dict):
@@ -471,7 +472,7 @@ class Turn:
             else:
                 self.reply = pair("Neeche likh bhi sakti hain.", "नीचे लिख भी सकती हैं।")
                 if self.reply == previous:
-                    self.reply = pair("Neeche likhkar bhej do.", "नीचे लिखकर भेज दो।")
+                    self.reply = pair("Neeche likhkar bhej dijiye.", "नीचे लिखकर भेज दीजिए।")
                 self.expect_reply = False
             if repeats:
                 self.readback_spoken = False
@@ -565,6 +566,7 @@ class Turn:
         self.state.pop("name_visit", None)
         self.state.pop("opening_question", None)
         self.state.pop("awaiting_next_house", None)
+        self.state.pop("confirm_prompted", None)
         if first_question:
             self.state["opening_question"] = first_question
         household = next((h for h in self.households if h["id"] == result["fields"]["beneficiary_id"]), None)
@@ -710,10 +712,17 @@ class Turn:
             return {"accepted": True}
         replied_at = self.state.get("reply_sent_at")
         bare = len([word for word in lex.tokenize(self.transcript) if word != "|"]) == 1
-        too_soon = bare and replied_at is not None and time.time() - replied_at < 1.0
-        if not has_recent_readback(self.draft, self.state) or too_soon:
+        too_soon = (bare and not self.state.get("confirm_prompted")
+                    and replied_at is not None and time.time() - replied_at < 1.0)
+        if not has_recent_readback(self.draft, self.state):
             self.review_draft()
             return {"accepted": False, "reason": "fresh_readback_required"}
+        if too_soon:  # a lone "haan" may have been said over the readback; ask once, don't repeat it all
+            self.state["confirm_prompted"] = True
+            self.say(pair("Likh doon?", "लिख दूँ?"), expect_reply=True)
+            self.awaiting_confirmation = self.readback_spoken = True
+            return {"accepted": False, "reason": "confirm_again"}
+        self.state.pop("confirm_prompted", None)
         self.write = ("confirm", force)
         return {"accepted": True}
 

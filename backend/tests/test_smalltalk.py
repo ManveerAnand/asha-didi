@@ -50,7 +50,7 @@ def test_greetings_get_one_fixed_shape_with_todays_work(client):
     for reply in replies:
         assert reply["brain"] == "rules" and reply["expect_reply"]
         assert reply["actions"][0]["type"] == "show_today"
-        assert f"{pending[0]['name']} ke ghar jao" in reply["reply"]["text"]
+        assert f"{pending[0]['name']} ke ghar jaiye" in reply["reply"]["text"]
         assert reply["reply"]["text"].endswith("Kahan se shuru karein?")
     # Same answer whatever greeting word she uses.
     assert len({reply["reply"]["text"] for reply in replies}) == 1
@@ -62,7 +62,7 @@ def test_next_work_follows_the_screen_order(client):
     replies = [say(client, phrase) for phrase in ("aage kya kaam hai", "अब मेरे को क्या करना चाहिए", "agla ghar kaunsa hai")]
     assert len({reply["reply"]["text"] for reply in replies}) == 1
     text = replies[0]["reply"]["text"]
-    assert text.startswith(f"Ab {names[0]} ke ghar jao")
+    assert text.startswith(f"Ab {names[0]} ke ghar jaiye")
     assert f"Uske baad {names[1]}, phir {names[2]}." in text
     assert replies[0]["actions"][0]["type"] == "show_today" and replies[0]["expect_reply"]
 

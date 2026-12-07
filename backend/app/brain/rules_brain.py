@@ -19,8 +19,10 @@ from .tools import (
 )
 
 
-ASK = pair("Kiske ghar se aa rahi ho? Wahan kya hua?", "किसके घर से आ रही हो? वहाँ क्या हुआ?")
-ASK_SAVE = pair("Likh doon? Haan bolo, ya batao kya badalna hai.", "लिख दूँ? हाँ बोलो, या बताओ क्या बदलना है।")
+# Only for a turn Didi really did not understand; missing fields get their own specific question.
+ASK = pair("Samjhi nahi. Kiske ghar ki baat hai? Kya aap ek baar phir se dohra sakti hain?",
+           "समझी नहीं। किसके घर की बात है? क्या आप एक बार फिर से दोहरा सकती हैं?")
+ASK_SAVE = pair("Likh doon? Haan boliye, ya bataiye kya badalna hai.", "लिख दूँ? हाँ बोलिए, या बताइए क्या बदलना है।")
 ADD = (
     r"^\s*(?:didi[ ,]+|दीदी[ ,]+)?(?:ek\s+|एक\s+)?"
     r"(?:(?:naya|nayi|nai|new)\s+(?:ghar|entry|mahila|parivar|household|naam|beneficiary)"
@@ -238,9 +240,9 @@ def rules_turn(turn, intent=None, *, skip_pending=False):
         except ValueError:
             if not retry:  # ask once more; a second unclear answer drops back to normal talk
                 turn.state["adding_household"] = details or True
-            turn.say(pair("Naya ghar kiska hai? Naam aur pati ka naam bolo, jaise "
+            turn.say(pair("Naya ghar kiska hai? Naam aur pati ka naam bataiye, jaise "
                           "'Geeta Devi, Mohan ji ki patni, paanch mahine pregnant'.",
-                          "नया घर किसका है? नाम और पति का नाम बोलो, जैसे गीता देवी, मोहन जी की पत्नी, पाँच महीने की गर्भवती।"),
+                          "नया घर किसका है? नाम और पति का नाम बताइए, जैसे गीता देवी, मोहन जी की पत्नी, पाँच महीने की गर्भवती।"),
                      expect_reply=True)
         return
     if intent == "hisaab":

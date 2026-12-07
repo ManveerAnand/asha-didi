@@ -248,7 +248,7 @@ def test_hisaab_reply_does_not_authorize_saving_a_draft(client):
     summary = turn(client, "mera hisaab", draft, "draft")
     assert action(summary, "show_hisaab")
     reread = turn(client, "haan", summary, "hisaab")
-    assert reread["reply"] == action(draft, "show_draft")["draft"]["readback"]
+    assert reread["reply"] == {"text": "Likh doon?", "speech": "लिख दूँ?"}
     assert not reread["actions"]
     assert client.get("/api/hisaab").json()["earned"] == 1675
 
@@ -282,7 +282,7 @@ def test_keyless_phone_replay_in_one_session(client):
     assert action(due, "show_today")["today"] == schedule
     items = schedule["items"]
     assert len(items) > 3
-    assert due["reply"]["text"] == "Didi, aaj ki visit list. " + " ".join(
+    assert due["reply"]["text"] == "Aaj ki visit list. " + " ".join(
         f"{item['name']}. {item['reason_text']}" for item in items[:3]
     ) + " Baaki list screen par hai."
     assert due["reply"]["speech"] == schedule["speech"] + " बाकी सूची स्क्रीन पर है।"
@@ -634,9 +634,9 @@ def test_clarifications_escalate_and_filler_does_not_count(client, monkeypatch, 
         requests = mock_provider(monkeypatch, [agent.GENERIC] * 4)
     first = turn(client, "xyzzy")
     assert first["expect_reply"]
-    assert first["reply"]["text"] == "Kiske ghar se aa rahi ho? Wahan kya hua?"
+    assert first["reply"]["text"] == "Samjhi nahi. Kiske ghar ki baat hai? Kya aap ek baar phir se dohra sakti hain?"
     filler = turn(client, "haan to... matlab", first)
-    assert filler["reply"]["text"] == "Haan, bolo."
+    assert filler["reply"]["text"] == "Ji, boliye."
     assert filler["expect_reply"] and not filler["actions"]
     second = turn(client, "xyzzy", filler)
     assert "Jaise" in second["reply"]["text"] and "Rekha Kumari" in second["reply"]["text"]
@@ -660,7 +660,7 @@ def test_keyless_clear_reply_recovers_after_touch_fallback(client, monkeypatch):
     assert third["reply"]["text"] == "Neeche likh bhi sakti hain."
     assert not third["expect_reply"]
     fourth = turn(client, "matlab woh", third, "draft")
-    assert fourth["reply"]["text"] == "Haan, bolo." and fourth["expect_reply"]
+    assert fourth["reply"]["text"] == "Ji, boliye." and fourth["expect_reply"]
     fifth = turn(client, "aaj koi dikkat nahi, sab theek hai", fourth, "draft")
     draft = action(fifth, "show_draft")["draft"]
     assert draft["draft_id"] == action(first, "show_draft")["draft"]["draft_id"]
@@ -898,7 +898,7 @@ def test_pause_split_narration_is_one_visit(client, monkeypatch, configured):
     opened = action(beginning, "show_draft")["draft"]
     assert "visit_details" in opened["missing"]
     pause = turn(client, "woh... matlab...", beginning, "draft")
-    assert pause["reply"]["text"] == "Haan, bolo." and pause["expect_reply"]
+    assert pause["reply"]["text"] == "Ji, boliye." and pause["expect_reply"]
     update = turn(client, "...chhatha mahina BP zyada", pause, "draft")
     draft = action(update, "show_draft")["draft"]
     assert draft["draft_id"] == opened["draft_id"]
@@ -983,16 +983,56 @@ def test_all_clear_while_switching_households_still_requires_confirmation(client
     assert action(saved, "confirmed")["result"]["visit"]["symptoms"] == []
 
 
-def test_fast_bare_yes_rereads_and_delayed_yes_then_saves(client, monkeypatch):
+def test_fast_bare_yes_asks_short_question_and_next_yes_saves(client, monkeypatch):
     first = turn(client, "Lalita Devi paanch mahine, BP check kiya")
     monkeypatch.setattr(brain_tools, "time", SimpleNamespace(time=lambda: time.time() - 0.9))
     rapid = turn(client, "हाँ", first, "draft")
     assert rapid["actions"] == [] and rapid["expect_reply"]
-    assert "BP check kiya" in rapid["reply"]["text"] and rapid["reply"] != first["reply"]
+    assert rapid["reply"] == {"text": "Likh doon?", "speech": "लिख दूँ?"}
     assert client.get("/api/hisaab").json()["earned"] == 1675
-    monkeypatch.setattr(brain_tools, "time", SimpleNamespace(time=lambda: time.time() + 2))
+    # Even a quick follow-up "haan" right after the short "Likh doon?" prompt saves.
     saved = turn(client, "हाँ", rapid, "draft")
     assert action(saved, "confirmed")["result"]["visit"]["household_id"] == 6
+
+
+@pytest.mark.parametrize("phrase", [
+    "haan haan, darj kar do",
+    "haan submit kar do",
+    "haan sahi hai, likh lo",
+    "हाँ दर्ज करो",
+    "हाँ सबमिट कर दो",
+    "haan, likh lijiye",
+    "haan, darj",
+    "haan, submit",
+])
+def test_explicit_barge_in_confirmation_saves_within_one_second(client, monkeypatch, phrase):
+    first = turn(client, "Lalita Devi paanch mahine, BP check kiya")
+    monkeypatch.setattr(brain_tools, "time", SimpleNamespace(time=lambda: time.time() - 0.9))
+    saved = turn(client, phrase, first, "draft")
+    assert action(saved, "confirmed")["result"]["visit"]["household_id"] == 6
+
+
+def test_respectful_aap_register_and_specific_questions(client):
+    first = turn(client, "Lalita Devi paanch mahine, BP check kiya")
+    saved = turn(client, "haan submit kar do", first, "draft")
+    assert action(saved, "confirmed")
+    next_house = turn(client, "haan", saved, "result")
+    assert next_house["reply"] == {
+        "text": "Kiske ghar ja rahi hain? Naam bataiye.",
+        "speech": "किसके घर जा रही हैं? नाम बताइए।",
+    }
+    # Missing beneficiary uses the specific aap question, not the generic "Samjhi nahi." fallback.
+    missing_name = turn(client, "saat mahine pregnant, BP check kiya")
+    assert missing_name["reply"] == {
+        "text": "Kiske ghar se aa rahi hain?",
+        "speech": "किसके घर से आ रही हैं?",
+    }
+    # Genuine non-understanding uses the honest "Samjhi nahi." fallback.
+    unclear = turn(client, "xyzzy")
+    assert unclear["reply"] == {
+        "text": "Samjhi nahi. Kiske ghar ki baat hai? Kya aap ek baar phir se dohra sakti hain?",
+        "speech": "समझी नहीं। किसके घर की बात है? क्या आप एक बार फिर से दोहरा सकती हैं?",
+    }
 
 
 @pytest.mark.parametrize(("decision", "expected"), [
@@ -1040,7 +1080,7 @@ def test_new_entry_asks_once_then_adds_from_the_answer(client):
 
 
 def test_hold_and_help_phrases(client):
-    assert turn(client, "ek minute ruko")["reply"]["text"] == "Theek hai, jab tayyar ho tab bolo."
+    assert turn(client, "ek minute ruko")["reply"]["text"] == "Theek hai, jab tayyar hon tab boliye."
     assert "naya ghar jodo" in turn(client, "mujhe nahi pata kya bolna hai")["reply"]["text"]
 
 

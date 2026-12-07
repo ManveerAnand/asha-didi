@@ -15,15 +15,15 @@ _ACK_SUPPORT = lex.normalized_set(
     "रे है हैं बा बाटे हउ हो गया गई गइल सब बात बिल्कुल बिलकुल एकदम यही ये यह वो लिखा लिखी लिखे"
 )
 _WRITE = lex.normalized_set(
-    "save sev darj darz jod jodo jodna jode joden likh likho likhe likhen likhin likhi likha likhna likhiye "
-    "सेव सेब दर्ज जोड़ जोड़ो जोड़ना जोड़े जोड़ें लिख लिखो लिखे लिखें लिखीं लिखी लिखा लिखना लिखिए"
+    "save sev submit sabmit darj darz jod jodo jodna jode joden likh likho likhe likhen likhin likhi likha likhna likhiye "
+    "सेव सेब सबमिट दर्ज जोड़ जोड़ो जोड़ना जोड़े जोड़ें लिख लिखो लिखे लिखें लिखीं लिखी लिखा लिखना लिखिए"
 )
 _SAVE = _WRITE | lex.normalized_set("record mark confirm entry pakka pakki मार्क कन्फर्म एंट्री पक्का पक्की")
-_STRONG_YES = lex.normalized_set("haan han ha yes ji ok okay theek thik हाँ हां हँ हा जी ओके ठीक")
+_STRONG_YES = lex.normalized_set("haan han ha yes ji ok okay theek thik sahi हाँ हां हँ हा जी ओके ठीक सही")
 _DEFER = lex.normalized_set("abhi abahi filhal अभी अभिए फिलहाल")
 _IMPERATIVE = lex.normalized_set(
-    "kar karo kariye kijiye do dijiye please kardo kardijiye kardena doon dun "
-    "कर करो करें करिए कीजिए दो दीजिए करदो करदीजिए करदें दूँ दूं"
+    "kar karo kariye kijiye do dijiye lo lijiye please kardo kardijiye kardena doon dun "
+    "कर करो करें करिए कीजिए दो दीजिए लो लीजिए करदो करदीजिए करदें दूँ दूं"
 )
 _SAVE_PHRASES = "mark it as done|mark as done|kar do|kardo|kar dijiye|कर दो|करदो|कर दीजिए|jod do|जोड़ दो|likh lo|लिख लो"
 _SAVE_SUPPORT = lex.normalized_set("mark it as done likh lo लिख लो")

@@ -7,8 +7,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Pregnancy mein khoon aana danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "गर्भावस्था में खून आना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+    "text": "Pregnancy mein khoon aana khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "गर्भावस्था में खून आना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
   },
   {
     "id": "ANC-02",
@@ -19,8 +19,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Pregnancy mein sujan aur sir dard danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "गर्भावस्था में सूजन और सिर दर्द खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+    "text": "Pregnancy mein sujan aur sir dard khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "गर्भावस्था में सूजन और सिर दर्द ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
   },
   {
     "id": "ANC-03",
@@ -31,8 +31,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Pregnancy mein sujan aur dhundhla dikhna danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "गर्भावस्था में सूजन और धुंधला दिखना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+    "text": "Pregnancy mein sujan aur dhundhla dikhna khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "गर्भावस्था में सूजन और धुंधला दिखना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
   },
   {
     "id": "ANC-04",
@@ -42,8 +42,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Pregnancy mein daure padna danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "गर्भावस्था में दौरे पड़ना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+    "text": "Pregnancy mein daure padna khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "गर्भावस्था में दौरे पड़ना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
   },
   {
     "id": "ANC-05",
@@ -53,8 +53,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Pregnancy mein tez bukhar danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "गर्भावस्था में तेज़ बुखार खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+    "text": "Pregnancy mein tez bukhar khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "गर्भावस्था में तेज़ बुखार ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
   },
   {
     "id": "ANC-06",
@@ -64,8 +64,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Pregnancy mein pet mein tez dard danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "गर्भावस्था में पेट में तेज़ दर्द खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+    "text": "Pregnancy mein pet mein tez dard khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "गर्भावस्था में पेट में तेज़ दर्द ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
   },
   {
     "id": "ANC-07",
@@ -75,8 +75,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Pregnancy mein bachche ki halchal kam hona danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "गर्भावस्था में बच्चे की हलचल कम होना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+    "text": "Pregnancy mein bachche ki halchal kam hona khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "गर्भावस्था में बच्चे की हलचल कम होना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
   },
   {
     "id": "ANC-08",
@@ -86,8 +86,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Pregnancy mein BP zyada hona danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "गर्भावस्था में बीपी ज़्यादा होना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+    "text": "Pregnancy mein BP zyada hona khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "गर्भावस्था में बीपी ज़्यादा होना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
   },
   {
     "id": "HBNC-01",
@@ -97,8 +97,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Bachche ko bukhar danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "बच्चे को बुखार खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+    "text": "Bachche ko bukhar khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "बच्चे को बुखार ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
   },
   {
     "id": "HBNC-02",
@@ -108,8 +108,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Bachche ka doodh na peena danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "बच्चे का दूध न पीना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+    "text": "Bachche ka doodh na peena khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "बच्चे का दूध न पीना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
   },
   {
     "id": "HBNC-03",
@@ -119,8 +119,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Bachche ka tez saans lena danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "बच्चे का तेज़ साँस लेना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+    "text": "Bachche ka tez saans lena khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "बच्चे का तेज़ साँस लेना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
   },
   {
     "id": "HBNC-04",
@@ -130,8 +130,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Bachche ka badan thanda hona danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "बच्चे का बदन ठंडा होना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+    "text": "Bachche ka badan thanda hona khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "बच्चे का बदन ठंडा होना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
   },
   {
     "id": "HBNC-05",
@@ -141,8 +141,8 @@
     ],
     "any_of": [],
     "max_child_age_days": 1,
-    "text": "Janm ke pehle din bachche ka peela padna danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "जन्म के पहले दिन बच्चे का पीला पड़ना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+    "text": "Janm ke pehle din bachche ka peela padna khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "जन्म के पहले दिन बच्चे का पीला पड़ना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
   },
   {
     "id": "HBNC-06",
@@ -152,8 +152,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Bachche ka bahut sust hona danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "बच्चे का बहुत सुस्त होना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+    "text": "Bachche ka bahut sust hona khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "बच्चे का बहुत सुस्त होना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
   },
   {
     "id": "HBNC-07",
@@ -163,8 +163,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Bachche ki naabhi mein infection ke sanket danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "बच्चे की नाभि में इन्फेक्शन के संकेत खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।"
+    "text": "Bachche ki naabhi mein pus ya laali khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "बच्चे की नाभि में मवाद या लाली ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
   },
   {
     "id": "PNC-01",
@@ -174,8 +174,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Prasav ke baad din mein 5 se zyada pad bheegna danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "प्रसव के बाद दिन में पाँच से ज़्यादा पैड भीगना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।",
+    "text": "Prasav ke baad din mein 5 se zyada pad bheegna khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "प्रसव के बाद दिन में पाँच से ज़्यादा पैड भीगना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
     "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
   },
   {
@@ -186,8 +186,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Prasav ke baad 102 degree se zyada bukhar danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "प्रसव के बाद एक सौ दो डिग्री से ज़्यादा बुखार खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।",
+    "text": "Prasav ke baad 102 degree se zyada bukhar khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "प्रसव के बाद एक सौ दो डिग्री से ज़्यादा बुखार ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
     "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
   },
   {
@@ -202,8 +202,8 @@
       "fever"
     ],
     "max_child_age_days": null,
-    "text": "Badboodar srav ke saath bukhar infection ka sanket hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "बदबूदार स्राव के साथ बुखार इन्फेक्शन का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।",
+    "text": "Badboodar srav ke saath bukhar khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "बदबूदार स्राव के साथ बुखार ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
     "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
   },
   {
@@ -214,8 +214,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Prasav ke baad daure padna danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "प्रसव के बाद दौरे पड़ना खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।",
+    "text": "Prasav ke baad daure padna khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "प्रसव के बाद दौरे पड़ना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
     "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
   },
   {
@@ -226,8 +226,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Din mein 7 se kam baar doodh peena sepsis ka sanket hai. {name} ke bachche ko aaj SNCU refer kijiye.",
-    "speech": "दिन में सात से कम बार दूध पीना सेप्सिस का संकेत है। {name} के बच्चे को आज ही एसएनसीयू रेफर कीजिए।",
+    "text": "Din mein 7 se kam baar doodh peena khatre ka sanket hai. {name} ke bachche ko aaj hi SNCU le jaiye, der mat kijiye.",
+    "speech": "दिन में सात से कम बार दूध पीना ख़तरे का संकेत है। {name} के बच्चे को आज ही एसएनसीयू ले जाइए, देर मत कीजिए।",
     "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
   },
   {
@@ -251,8 +251,8 @@
     "any_of": [],
     "max_child_age_days": 42,
     "min_child_age_days": 14,
-    "text": "14 din ke baad bhi peelapan danger sign hai. {name} ko aaj PHC refer kijiye.",
-    "speech": "चौदह दिन के बाद भी पीलापन खतरे का संकेत है। {name} को आज ही पीएचसी रेफर कीजिए।",
+    "text": "14 din ke baad bhi peelapan khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "चौदह दिन के बाद भी पीलापन ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
     "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
   },
   {
@@ -263,8 +263,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Bachche ka wajan 1.8 kilo se kam hai. {name} ke bachche ko aaj SNCU refer kijiye.",
-    "speech": "बच्चे का वज़न एक पॉइंट आठ किलो से कम है। {name} के बच्चे को आज ही एसएनसीयू रेफर कीजिए।",
+    "text": "Bachche ka wajan 1.8 kilo se kam hona khatre ka sanket hai. {name} ke bachche ko aaj hi SNCU le jaiye, der mat kijiye.",
+    "speech": "बच्चे का वज़न एक पॉइंट आठ किलो से कम होना ख़तरे का संकेत है। {name} के बच्चे को आज ही एसएनसीयू ले जाइए, देर मत कीजिए।",
     "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
   },
   {
@@ -275,8 +275,8 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Bachche ki pasli chalna danger sign hai. {name} ke bachche ko aaj SNCU refer kijiye.",
-    "speech": "बच्चे की पसली चलना खतरे का संकेत है। {name} के बच्चे को आज ही एसएनसीयू रेफर कीजिए।",
+    "text": "Bachche ki pasli chalna khatre ka sanket hai. {name} ke bachche ko aaj hi SNCU le jaiye, der mat kijiye.",
+    "speech": "बच्चे की पसली चलना ख़तरे का संकेत है। {name} के बच्चे को आज ही एसएनसीयू ले जाइए, देर मत कीजिए।",
     "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
   }
 ]

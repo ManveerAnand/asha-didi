@@ -578,10 +578,10 @@ def today():
         item["household_id"],
     ))
 
-    text = "Didi, aaj koi visit baaki nahi hai."
-    speech = "दीदी, आज कोई विज़िट बाकी नहीं है।"
+    text = "Aaj koi visit baaki nahi hai."
+    speech = "आज कोई विज़िट बाकी नहीं है।"
     if items:
-        text = "Didi, aaj ki visit list. " + " ".join(
+        text = "Aaj ki visit list. " + " ".join(
             f"{item['name']}. {item['reason_text']}" for item in items
         )
         spoken = []
@@ -589,7 +589,7 @@ def today():
             completed = item["done_today"] and item["urgency"] != "danger"
             status = "की आज की विज़िट हो चुकी है।" if completed else "के घर जाइए।"
             spoken.append(f"{position} {item['name_hi']} {status} {item['why_speech']}")
-        speech = "दीदी, आज की विज़िट सूची। " + " ".join(spoken)
+        speech = "आज की विज़िट सूची। " + " ".join(spoken)
     return {
         "date": day, "items": items, "text": text, "speech": speech,
         "progress": {"done": sum(item["done_today"] for item in items), "total": len(items)},

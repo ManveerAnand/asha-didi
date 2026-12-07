@@ -112,7 +112,7 @@ def progress(items):
 def first_stop(item, lead):
     text, speech = lead
     reason_text, reason_speech = item["reason_text"].rstrip(" .।"), item["reason_speech"].rstrip(" .।")
-    return pair(f"{text} {item['name']} ke ghar jao: {reason_text}.", f"{speech} {item['name_hi']} के घर जाओ: {reason_speech}।")
+    return pair(f"{text} {item['name']} ke ghar jaiye: {reason_text}.", f"{speech} {item['name_hi']} के घर जाइए: {reason_speech}।")
 
 
 def summary(schedule):
@@ -137,14 +137,14 @@ def join(*parts):
 
 def reply(turn, found, now=None):
     if found == "hold":
-        turn.say(pair("Theek hai, jab tayyar ho tab bolo.", "ठीक है, जब तैयार हो तब बोलो।"), expect_reply=True)
+        turn.say(pair("Theek hai, jab tayyar hon tab boliye.", "ठीक है, जब तैयार हों तब बोलिए।"), expect_reply=True)
         return
     if found in {"thanks", "goodbye", "help"}:
         if found == "help":
             turn.say(pair(
-                "Main visit likhti hoon, khatre ke lakshan pakadti hoon, aur hisaab rakhti hoon. Bolo jaise: "
+                "Main visit likhti hoon, khatre ke lakshan pakadti hoon, aur hisaab rakhti hoon. Boliye jaise: "
                 "'Sunita ke ghar gayi, BP check kiya', 'naya ghar jodo', 'aage kya kaam hai', ya 'mera hisaab'.",
-                "मैं विज़िट लिखती हूँ, ख़तरे के लक्षण पकड़ती हूँ, और हिसाब रखती हूँ। बोलो जैसे: "
+                "मैं विज़िट लिखती हूँ, ख़तरे के लक्षण पकड़ती हूँ, और हिसाब रखती हूँ। बोलिए जैसे: "
                 "सुनीता के घर गई, बी पी चेक किया; नया घर जोड़ो; आगे क्या काम है; या मेरा हिसाब।"), expect_reply=True)
             return
         if found == "thanks":
@@ -159,8 +159,8 @@ def reply(turn, found, now=None):
     turn.state.pop("awaiting_next_house", None)
     if found == "next_work":
         if not pending:
-            tail = pair("Kal ki list sunni ho to bolo 'kal kahan jaana hai'.",
-                        "कल की सूची सुननी हो तो बोलो: कल कहाँ जाना है।") if schedule["items"] else pair("", "")
+            tail = pair("Kal ki list sunni ho to boliye 'kal kahan jaana hai'.",
+                        "कल की सूची सुननी हो तो बोलिए: कल कहाँ जाना है।") if schedule["items"] else pair("", "")
             turn.say(join(status, tail), {"type": "show_today", "today": schedule})
             return
         steps = [first_stop(pending[0], ("Ab", "अब"))]
@@ -182,5 +182,5 @@ def reply(turn, found, now=None):
         urgent = pending[0].get("urgency") == "danger"
         parts.append(first_stop(pending[0], ("Sabse pehle", "सबसे पहले") if urgent else ("Pehle", "पहले")))
     parts.append(pair("Kahan se shuru karein?", "कहाँ से शुरू करें?") if pending
-                 else pair("Kisi visit ki baat karni ho to bolo.", "किसी विज़िट की बात करनी हो तो बोलो।"))
+                 else pair("Kisi visit ki baat karni ho to boliye.", "किसी विज़िट की बात करनी हो तो बोलिए।"))
     turn.say(join(*parts), {"type": "show_today", "today": schedule}, expect_reply=True)
