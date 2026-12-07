@@ -4,10 +4,14 @@ import argparse
 import ast
 import asyncio
 import json
+import hashlib
 import os
+import re
 import shutil
 import sys
+import subprocess
 import tempfile
+import unicodedata
 from pathlib import Path
 from unittest.mock import patch
 
@@ -20,6 +24,9 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from app.danger import RULES
 from app.main import app
+from app.nlu import speech as nlu_speech
+from app.nlu.numbers import number_words_hi
+from app.nlu.readings import OTHER, reading_labels
 from app.nlu.speech import question_for
 from app.routes import VISIT_TYPE_HI
 from app.voice import cache, sarvam
@@ -29,6 +36,82 @@ TOUR_DIR = ROOT / "web" / "public" / "audio" / "tour"
 TOUR_SOURCE = ROOT / "web" / "src" / "voice" / "tour-audio.json"
 APP_DIR = ROOT / "backend" / "app"
 MAX_BUNDLE_BYTES = 8_000_000
+OFFLINE_DIR = ROOT / "web" / "public" / "audio" / "offline"
+OFFLINE_LINES = ROOT / "web" / "src" / "voice" / "offline-lines.json"
+MAX_OFFLINE_BYTES = 2_500_000
+
+
+def offline_key(text):
+    # Must match clipKey() in web/src/voice/index.ts.
+    return " ".join(re.sub(r"[।?!.,:]", " ", unicodedata.normalize("NFC", text)).split())
+
+
+def offline_phrases(text):
+    """Phrases the phone stitches: split like speakOffline, numbers and {name} left out (baked or cached apart)."""
+    for segment in re.split(r"[,।?!:]", text):
+        for piece in re.split(r"\{name\}|\d+(?:\.\d+)?", segment):
+            if key := offline_key(piece):
+                yield key
+
+
+def offline_speech():
+    """Every phrase an offline turn can say (see web/src/nlu/speech.ts and web/src/main.tsx)."""
+    for line in json.loads(OFFLINE_LINES.read_text(encoding="utf-8")).values():
+        yield line["speech"]
+    yield f"{nlu_speech.READBACK_LEAD[1]} वहाँ क्या हुआ? {nlu_speech.READBACK_ASK[1]}"
+    for labels in (nlu_speech._SYMPTOM_LABELS, nlu_speech._SERVICE_LABELS, nlu_speech._VISIT_LABELS):
+        yield from (speech for _, speech in labels.values())
+    yield from (speech for _, speech, _ in OTHER.values())
+    yield "रेफ़र किया"
+    yield "और"
+    yield "या"
+    for month in range(1, 10):
+        yield f"{number_words_hi(month)} महीने की गर्भवती"
+    yield from ("दिन का बच्चा", "महीने का बच्चा", "साल का बच्चा", "साल", "महीने", "दशमलव")
+    sample = {"temp_f": 101, "mother_temp_f": 101, "bp_sys": 150, "bp_dia": 100, "weight_kg": 52, "hb": 9,
+              "pads_per_day": 3, "feeds_per_day": 8, "urine_per_day": 6, "rr": 40}
+    yield from (speech for _, speech in reading_labels(sample) + reading_labels({"temp_f": 98}))
+    for field in ("beneficiary", "visit_type", "pregnancy_month", "child_age_days"):
+        yield question_for([field], [])["speech"]
+    yield from (rule["speech"] for rule in RULES)
+    # Numbers 0-100 for months, days, readings ("एक सौ पचास" = "एक" + "सौ" + "पचास") and the sync count.
+    yield from (number_words_hi(n) for n in range(101))
+
+
+def bake_offline(key, ffmpeg):
+    phrases = sorted({phrase for text in offline_speech() for phrase in offline_phrases(text)})
+    files = {phrase: f"{hashlib.sha1(phrase.encode('utf-8')).hexdigest()[:12]}.mp3" for phrase in phrases}
+
+    async def render_all():
+        limiter = asyncio.Semaphore(4)
+
+        async def render(phrase, path):
+            if path.is_file() and path.stat().st_size:
+                return
+            async with limiter:
+                wav = await sarvam.synthesize(key, cache.normalize_text(phrase), LANG)
+            # 48 kbps mono: half the bundled replies' bitrate, still clear for short phrases.
+            mp3 = await asyncio.to_thread(lambda: subprocess.run(
+                [ffmpeg, "-v", "error", "-f", "wav", "-i", "pipe:0", "-ac", "1", "-codec:a", "libmp3lame",
+                 "-b:a", "48k", "-f", "mp3", "pipe:1"], input=wav, capture_output=True, check=True, timeout=20).stdout)
+            if not mp3:
+                raise RuntimeError(f"FFmpeg produced no audio for {path.name}")
+            cache.write_audio(path, mp3)
+
+        await asyncio.gather(*(render(phrase, OFFLINE_DIR / name) for phrase, name in files.items()))
+
+    OFFLINE_DIR.mkdir(parents=True, exist_ok=True)
+    print(f"Baking {len(files)} offline phrases.", flush=True)
+    asyncio.run(render_all())
+    for path in OFFLINE_DIR.glob("*.mp3"):
+        if path.name not in files.values():
+            path.unlink()
+    total = sum(path.stat().st_size for path in OFFLINE_DIR.glob("*.mp3"))
+    if total >= MAX_OFFLINE_BYTES:
+        raise SystemExit(f"Offline clips exceed {MAX_OFFLINE_BYTES:,} bytes ({total:,})")
+    manifest = {"language": LANG, "model": sarvam.TTS_MODEL, "speaker": sarvam.TTS_SPEAKER, "clips": files}
+    cache.write_audio(OFFLINE_DIR / "manifest.json", (json.dumps(manifest, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+    print(f"Verified {len(files)} offline clips, {total:,} bytes.")
 
 
 def literal_speech():
@@ -167,11 +250,15 @@ async def bake(key, ffmpeg, entries, reference_dir, changed):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reference-dir", type=Path, help="Save three source WAVs for codec A/B measurements")
+    parser.add_argument("--offline", action="store_true", help="Only bake the phrase clips for offline turns")
     args = parser.parse_args()
     key = (dotenv_values(ROOT / ".env").get("SARVAM_API_KEY") or "").strip()
     ffmpeg = shutil.which("ffmpeg")
     if not key or not ffmpeg:
         parser.error("A SARVAM_API_KEY in .env and ffmpeg on PATH are required")
+    if args.offline:
+        bake_offline(key, ffmpeg)
+        return
     tour = json.loads(TOUR_SOURCE.read_text(encoding="utf-8"))
     entries = {TOUR_DIR / f"{name}.mp3": text for name, text in tour.items()}
     manifest_path = TOUR_DIR / "manifest.json"

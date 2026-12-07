@@ -18,8 +18,8 @@ import { Header, Hisaab, Home, VoiceDock } from "./screens";
 import { urgencyOf } from "./today";
 import { GuidedTour, hasSeenTour, rememberTour } from "./tour";
 import { Icon, Notice } from "./ui";
-import { OfflineChecklist, OfflineReview, Sheet, TranscriptForm } from "./visit";
-import { listenOffline, offlineRecognitionWorks, speakOffline, voiceStatus, type VoiceMode } from "./voice";
+import { AlertCard, OfflineChecklist, OfflineReview, Sheet, TranscriptForm } from "./visit";
+import { cacheNameClips, listenOffline, offlineRecognitionWorks, speakOffline, voiceStatus, type VoiceMode } from "./voice";
 import offlineLines from "./voice/offline-lines.json";
 // `?duplex=1` streams voice over one WebSocket; without the flag these are the classic ./voice functions.
 import { bargedIn, cancelSpeech, converse, listenOnce, speak, stopListening } from "./voice/duplex";
@@ -70,7 +70,7 @@ function nextPrompt({ actions, expect_reply, reply }: ConversationReply) {
 
 type OfflineTurn = { draft: OfflineDraft; transcript: string };
 type OfflineForm = { initial?: QueuedVisit; audio?: Blob; transcript?: string };
-const offlineYes = /^(haan|han|haa|yes|हाँ|हां|हा|sahi hai|सही है|likh do|लिख दो|theek hai|ठीक है)/i;
+const offlineYes = /^(haan|han|haa|yes|हाँ|हां|हा|sahi hai|सही है|likh do|लिख दो|theek hai|ठीक है|darj|दर्ज|submit|sabmit|सबमिट)/i;
 const offlineChange = /^(?:badlo|बदलो|galat|गलत|(?:nahi|nahin|no|नहीं|नही)[.!।]*$)/i;
 
 function visitFrom(turn: OfflineTurn): QueuedVisit {
@@ -112,6 +112,7 @@ function App() {
   const [syncFailed, setSyncFailed] = useState(false);
   const [queueConflict, setQueueConflict] = useState(false);
   const [syncNote, setSyncNote] = useState("");
+  const [offlineDanger, setOfflineDanger] = useState<SpokenText[]>([]);
   const [offlineTurn, setOfflineTurnState] = useState<OfflineTurn | null>(null);
   const [offlineForm, setOfflineForm] = useState<OfflineForm | null>(null);
   const offlineTurnRef = useRef<OfflineTurn | null>(null);
@@ -183,6 +184,7 @@ function App() {
   function openSheet(next: InputSheet) {
     stopVoice();
     setFailure(null);
+    setOfflineDanger([]);
     setSampleTurn(null);
     setChecklistName("");
     setSheet(next);
@@ -211,6 +213,7 @@ function App() {
     setLastHeard("");
     setLastReply("");
     setFailure(null);
+    setOfflineDanger([]);
     setPanels(keepDraft);
     setExpectReply(false);
     setPrompt("");
@@ -366,6 +369,8 @@ function App() {
         setHouseholdsCachedAt(stamp);
         writeCache("households", data);
         writeCache("households-updated", stamp);
+        // Bulbul clips of each name, so an offline readback can say it (morning pre-load, new household).
+        void cacheNameClips(data.map((household) => household.name_hi || household.name));
       }),
       api.rules().then((data) => { setRules(data); writeCache("rules", data); }),
     ]);
@@ -436,6 +441,7 @@ function App() {
   // Offline voice: the phone's recogniser if it works without network, else a recording kept for the server.
   async function captureOffline() {
     if (actionLocked.current) return;
+    setOfflineDanger([]);
     const epoch = stopVoice();
     const controller = new AbortController();
     const active = { controller, stopped: false };
@@ -777,7 +783,8 @@ function App() {
       setOfflineForm(null);
       const household = households.find((item) => item.id === visit.household_id);
       const alerts = household && rules && visit.confirmed !== false
-        ? offlineAlerts(rules.danger_rules, household, visit.visit_type, visit.symptoms, new Date(visit.recorded_at)) : [];
+        ? offlineAlerts(rules.danger_rules, household, visit.visit_type, visit.symptoms, new Date(visit.recorded_at), visit.child_age_days) : [];
+      setOfflineDanger(alerts);
       if (alerts.length) navigator.vibrate?.([160, 80, 160]);
       const lines = navigator.onLine ? alerts : [...alerts, offlineLines.saved];
       if (lines.length) void sayOffline({ text: lines.map((line) => line.text).join(" "), speech: lines.map((line) => line.speech).join(" ") }, false);
@@ -871,6 +878,9 @@ function App() {
     </button>;
   const offlineStatus = !online && page !== "anm" && <p className="offline-status" role="status"><Icon name="offline" size={19} />
     {queueCount > 0 ? pendingLine : "Internet band hai"}</p>;
+  const offlineAlertCard = page !== "anm" && offlineDanger.length > 0 && <AlertCard alerts={offlineDanger} action={
+    <button className="button button--danger" type="button" onClick={() => setOfflineDanger([])}>Theek hai</button>
+  } />;
   const surface = <>
     {(page === "draft" || page === "result") && <ConversationCards panels={panels} expectReply={expectReply}
       reviewing={phase === "speaking"} prompt={prompt} busy={busy || !online}
@@ -911,6 +921,7 @@ function App() {
         <div className="desktop-center-content">
         {resumeVisit}
         {offlineStatus}
+        {offlineAlertCard}
         {heard && <div className="desktop-context"><Icon name="mic" size={20} /><div><strong>Aapne kaha</strong><p>{heard}</p></div></div>}
         {page === "home" && <DesktopHome today={today} featured={featured} hisaab={hisaab} earned={earned} offline={!online} busy={busy}
           onStart={(item) => submit(item.name, item.household_id, true)} />}
@@ -930,6 +941,7 @@ function App() {
     {!desktop && <>
       {resumeVisit}
       {offlineStatus}
+      {offlineAlertCard}
       {surface}
       {page === "home" && home}
       {page !== "home" && quickActions}

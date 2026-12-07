@@ -48,7 +48,7 @@ const VISIT_LABELS: Record<string, [string, string]> = {
   OTHER: ["aam mulaqat", "सामान्य मुलाकात"],
 };
 const QUESTIONS: Record<string, [string, string]> = {
-  beneficiary: ["Kiske ghar se aa rahi ho?", "किसके घर से आ रही हो?"],
+  beneficiary: ["Kiske ghar se aa rahi hain?", "किसके घर से आ रही हैं?"],
   visit_type: ["Kaunsi visit thi? Jaanch, teeka ya kuch aur?", "कौन सी मुलाकात थी? जाँच, टीका या कुछ और?"],
   pregnancy_month: ["Kaunsa mahina chal raha hai?", "कौन सा महीना चल रहा है?"],
   child_age_days: ["Bachcha kitne din ka hai?", "बच्चा कितने दिन का है?"],

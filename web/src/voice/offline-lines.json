@@ -1,8 +1,7 @@
 {
-  "saved": { "text": "Net nahi hai, phone mein likh liya, net aate hi bhej dungi.", "speech": "नेट नहीं है, फ़ोन में लिख लिया, नेट आते ही भेज दूँगी।" },
+  "saved": { "text": "Net nahi hai, phone mein likh liya hai. Net aate hi bhej dungi.", "speech": "नेट नहीं है, फ़ोन में लिख लिया है। नेट आते ही भेज दूँगी।" },
   "recorded": { "text": "Net nahi hai. Awaaz phone mein rakh li, neeche se ghar chun lijiye.", "speech": "नेट नहीं है। आवाज़ फ़ोन में रख ली, नीचे से घर चुन लीजिए।" },
   "change": { "text": "Theek hai, neeche badal dijiye.", "speech": "ठीक है, नीचे बदल दीजिए।" },
   "not-heard": { "text": "Theek se sunai nahi diya. Phir se boliye.", "speech": "ठीक से सुनाई नहीं दिया। फिर से बोलिए।" },
-  "sent": { "text": "visit bhej di.", "speech": "विज़िट भेज दी।" },
-  "list-ready": { "text": "Aaj ki list phone mein taiyaar hai.", "speech": "आज की लिस्ट फ़ोन में तैयार है।" }
+  "sent": { "text": "visit bhej di.", "speech": "विज़िट भेज दी।" }
 }

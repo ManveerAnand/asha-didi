@@ -134,10 +134,6 @@ function recognitionClass() {
   return browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
 }
 
-function hasBrowserTts() {
-  return typeof speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined";
-}
-
 function sarvamAvailable() {
   if (healthCache && performance.now() < healthCache.expires) return Promise.resolve(healthCache.ready);
   if (!healthRequest) {
@@ -160,7 +156,7 @@ export async function voiceStatus(): Promise<{ stt: VoiceMode; tts: VoiceMode }>
     && typeof navigator.mediaDevices?.getUserMedia === "function";
   return {
     stt: ready && canRecord ? "sarvam" : recognitionClass() ? "browser" : "none",
-    tts: ready ? "sarvam" : hasBrowserTts() ? "browser" : "none",
+    tts: ready ? "sarvam" : "none",
   };
 }
 
@@ -565,75 +561,6 @@ async function playAudio(audioData: Blob | HTMLAudioElement, signal: AbortSignal
   }
 }
 
-async function hindiVoice(signal: AbortSignal): Promise<SpeechSynthesisVoice | undefined> {
-  if (!hasBrowserTts() || signal.aborted) return;
-  if (!speechSynthesis.getVoices().length) {
-    await new Promise<void>((resolve) => {
-      const timeout = setTimeout(done, 1000);
-      function done() {
-        clearTimeout(timeout);
-        speechSynthesis.removeEventListener("voiceschanged", changed);
-        signal.removeEventListener("abort", done);
-        resolve();
-      }
-      function changed() {
-        if (speechSynthesis.getVoices().length) done();
-      }
-      signal.addEventListener("abort", done, { once: true });
-      speechSynthesis.addEventListener("voiceschanged", changed);
-      changed();
-    });
-  }
-  const hindi = speechSynthesis.getVoices().filter((voice) => /^hi(?:-|_|$)/i.test(voice.lang));
-  const preferred = hindi.filter((voice) =>
-    !voice.localService || !/microsoft|kalpana|hemant/i.test(voice.name) || /natural|online/i.test(voice.name),
-  );
-  const choices = preferred.length ? preferred : hindi;
-  return choices.find((voice) => /natural|online/i.test(voice.name))
-    ?? choices.find((voice) => /google/i.test(voice.name))
-    ?? choices.find((voice) => voice.localService === false)
-    ?? choices[0];
-}
-
-async function browserSpeak(speech: string, signal: AbortSignal): Promise<void> {
-  const voice = await hindiVoice(signal);
-  if (!voice) return;
-  const sentences = speech.match(/[^।?!\.]+[।?!\.]*/gu) ?? [];
-  for (const sentence of sentences) {
-    if (signal.aborted) return;
-    if (!sentence.trim()) continue;
-    await new Promise<void>((resolve) => {
-      const utterance = new SpeechSynthesisUtterance(sentence.trim());
-      utterance.lang = "hi-IN";
-      utterance.voice = voice;
-      utterance.rate = 1.0;
-      utterance.pitch = 1.0;
-      const begunAt = performance.now();
-      let started = false;
-      const monitor = setInterval(() => {
-        if (speechSynthesis.speaking) started = true;
-        else if (started || performance.now() - begunAt >= 5000) {
-          if (!started) speechSynthesis.cancel();
-          done();
-        }
-      }, 100);
-      function done() {
-        clearInterval(monitor);
-        signal.removeEventListener("abort", abort);
-        utterance.onend = utterance.onerror = utterance.onstart = null;
-        resolve();
-      }
-      function abort() {
-        try { speechSynthesis.cancel(); } finally { done(); }
-      }
-      signal.addEventListener("abort", abort, { once: true });
-      utterance.onend = utterance.onerror = done;
-      utterance.onstart = () => { started = true; };
-      try { speechSynthesis.speak(utterance); } catch { done(); }
-    });
-  }
-}
-
 function speechText(text: string): string {
   return text.replace(/₹\s*(\p{Nd}[\p{Nd},]*(?:\.\p{Nd}+)?)/gu, "$1 रुपये")
     .replace(/\s*₹/g, " रुपये")
@@ -652,14 +579,15 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
   speaking = controller;
   const text = speechText(speech);
   const lineCap = Math.max(6000, 90 * text.length);
-  async function browserFallback() {
+  async function clipFallback() {
     const hardCap = setTimeout(() => controller.abort(), lineCap);
-    try { await browserSpeak(text, signal); }
+    // Bulbul clips only (never speechSynthesis/OS robotic voice); words without a clip stay on screen.
+    try { await playClips(text, signal); }
     finally { clearTimeout(hardCap); }
   }
   try {
     if (localAudio) {
-      if (!await playAudio(localAudio, signal)) await browserFallback();
+      if (!await playAudio(localAudio, signal)) await clipFallback();
       return;
     }
     const cached = audioCache.get(text);
@@ -673,7 +601,7 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
           signal: AbortSignal.any([signal, AbortSignal.timeout(Math.min(15_000, lineCap))]),
         });
         if (response.ok) audio = await response.blob();
-      } catch { /* use browser synthesis */ }
+      } catch { /* fall back to baked Bulbul clips */ }
     }
     if (audio?.size && !signal.aborted) {
       if (await playAudio(audio, signal)) {
@@ -685,7 +613,7 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
       }
       if (cached && !signal.aborted) audioCache.delete(text);
     }
-    await browserFallback();
+    await clipFallback();
   } catch { /* speech is optional */ }
   finally {
     if (speaking === controller) {
@@ -695,8 +623,11 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
   }
 }
 
-// Baked Bulbul clips (web/public/audio/offline, precached) stitched phrase by phrase; see bake_speech.py.
+// Offline speech is Bulbul only: baked clips (web/public/audio/offline, precached; see bake_speech.py --offline)
+// plus each household's name fetched from /api/tts while online. Never the phone's own synthetic voice.
 let clipIndex: Promise<Record<string, string>> | undefined;
+const NAME_CACHE = "asha-names";
+const nameUrl = (key: string) => `/name-audio/${encodeURIComponent(key)}`;
 
 function offlineClips() {
   clipIndex ??= fetch("/audio/offline/manifest.json").then((response) => response.ok ? response.json() : { clips: {} })
@@ -706,7 +637,7 @@ function offlineClips() {
 }
 
 // Must match offline_key() in backend/scripts/bake_speech.py.
-export const clipKey = (text: string) => text.normalize("NFC").replace(/[।?!.,]/gu, " ").replace(/\s+/g, " ").trim();
+export const clipKey = (text: string) => text.normalize("NFC").replace(/[।?!.,:]/gu, " ").replace(/\s+/g, " ").trim();
 
 const HINDI_DIGITS = "शून्य एक दो तीन चार पाँच छह सात आठ नौ".split(" ");
 function spokenNumbers(text: string) {
@@ -716,43 +647,141 @@ function spokenNumbers(text: string) {
   });
 }
 
-async function localHindiVoice(signal: AbortSignal) {
-  const voice = await hindiVoice(signal);
-  return voice?.localService ? voice : speechSynthesis.getVoices().find((item) => /^hi(?:-|_|$)/i.test(item.lang) && item.localService);
+/** While online: keep a Bulbul clip of every household name so offline readbacks can say it. */
+export async function cacheNameClips(names: string[]): Promise<void> {
+  if (typeof caches === "undefined" || !navigator.onLine) return;
+  try {
+    const cache = await caches.open(NAME_CACHE);
+    for (const name of new Set(names.map(clipKey).filter(Boolean))) {
+      if (await cache.match(nameUrl(name))) continue;
+      const response = await fetch("/api/tts", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: name, lang: "hi-IN" }), signal: AbortSignal.timeout(15_000),
+      });
+      if (!response.ok) return; // No key or Sarvam down: try again on the next refresh.
+      await cache.put(nameUrl(name), new Response(await response.blob(), { headers: { "Content-Type": response.headers.get("Content-Type") ?? "audio/mpeg" } }));
+    }
+  } catch { /* offline readbacks then skip the name; it stays on screen */ }
 }
 
-/** Speak without network: baked clips where we have them, a phone Hindi voice for the rest, else silence (text stays on screen). */
+let audioContext: AudioContext | undefined;
+const decoded = new Map<string, Promise<AudioBuffer | null>>();
+
+// Bulbul clips carry ~100-300 ms of silence at each end; cut it and fade edges so stitched words run cleanly.
+function trimmed(context: AudioContext, buffer: AudioBuffer): AudioBuffer {
+  const data = buffer.getChannelData(0);
+  const threshold = 0.01, pad = Math.round(buffer.sampleRate * 0.02);
+  let start = 0, end = data.length - 1;
+  while (start < end && Math.abs(data[start]) < threshold) start++;
+  while (end > start && Math.abs(data[end]) < threshold) end--;
+  start = Math.max(0, start - pad);
+  end = Math.min(data.length, end + pad);
+  if (end - start < pad * 2) return buffer;
+  const length = end - start;
+  const fade = Math.min(Math.round(buffer.sampleRate * 0.005), Math.floor(length / 4));
+  const out = context.createBuffer(buffer.numberOfChannels, length, buffer.sampleRate);
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const slice = buffer.getChannelData(channel).slice(start, end);
+    for (let i = 0; i < fade; i++) {
+      const gain = i / fade;
+      slice[i] *= gain;
+      slice[length - 1 - i] *= gain;
+    }
+    out.copyToChannel(slice, channel);
+  }
+  return out;
+}
+
+function clipBuffer(context: AudioContext, url: string) {
+  let buffer = decoded.get(url);
+  if (!buffer) {
+    buffer = (url.startsWith("/name-audio/") ? caches.open(NAME_CACHE).then((cache) => cache.match(url)) : fetch(url))
+      .then((response) => response?.ok ? response.arrayBuffer() : null)
+      .then((bytes) => bytes && context.decodeAudioData(bytes))
+      .then((audio) => audio && trimmed(context, audio))
+      .catch(() => null);
+    buffer.then((audio) => { if (!audio) decoded.delete(url); });
+    decoded.set(url, buffer);
+  }
+  return buffer;
+}
+
+/** Clip URLs for `speech`, with a pause marker (null) after each phrase; words with no clip are skipped. */
+async function clipPlan(speech: string): Promise<(string | null)[]> {
+  const clips = await offlineClips();
+  const names = typeof caches === "undefined" ? [] : await caches.open(NAME_CACHE).then((cache) => cache.keys()).catch(() => []);
+  const urls: Record<string, string> = {};
+  for (const [key, file] of Object.entries(clips)) urls[key] = `/audio/offline/${file}`;
+  for (const request of names) {
+    const path = new URL(request.url).pathname;
+    urls[decodeURIComponent(path.slice("/name-audio/".length))] = path;
+  }
+  const plan: (string | null)[] = [];
+  for (const segment of speech.split(/[,।?!:]/u)) {
+    const tokens = clipKey(spokenNumbers(segment)).split(" ").filter(Boolean);
+    for (let i = 0; i < tokens.length;) {
+      let end = Math.min(tokens.length, i + 14);
+      while (end > i && !urls[tokens.slice(i, end).join(" ")]) end--;
+      if (end === i) { i++; continue; }
+      plan.push(urls[tokens.slice(i, end).join(" ")]);
+      i = end;
+    }
+    if (plan.length && plan.at(-1) !== null) plan.push(null);
+  }
+  return plan;
+}
+
+const WORD_GAP = 0.04, PHRASE_GAP = 0.22;
+
+/** Plays the stitched clips back to back; false when nothing could be played. */
+async function playClips(speech: string, signal: AbortSignal): Promise<boolean> {
+  const plan = await clipPlan(speech);
+  if (!plan.length || signal.aborted || typeof AudioContext === "undefined") return false;
+  audioContext ??= new AudioContext();
+  const context = audioContext;
+  await context.resume().catch(() => {});
+  const buffers = await Promise.all(plan.map((url) => url ? clipBuffer(context, url) : null));
+  if (signal.aborted || !buffers.some(Boolean)) return false;
+  const sources: AudioBufferSourceNode[] = [];
+  let at = context.currentTime + 0.05;
+  for (const [index, buffer] of buffers.entries()) {
+    if (!buffer) {
+      if (plan[index] === null) at += PHRASE_GAP - WORD_GAP;
+      continue;
+    }
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(context.destination);
+    source.start(at);
+    sources.push(source);
+    at += buffer.duration + WORD_GAP;
+  }
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(done, Math.max(0, (at - context.currentTime) * 1000));
+    function done() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", stop);
+      resolve();
+    }
+    function stop() {
+      for (const source of sources) try { source.stop(); } catch { /* not started */ }
+      done();
+    }
+    signal.addEventListener("abort", stop, { once: true });
+  });
+  return true;
+}
+
+/** Speak without network: Bulbul clips only; anything without a clip stays as text on screen. */
 export async function speakOffline(speech: string): Promise<void> {
   if (!speech.trim()) return;
   cancelSpeech();
   listening?.abort();
   clearTimeout(micIdle);
   const controller = new AbortController();
-  const { signal } = controller;
   speaking = controller;
-  try {
-    const clips = await offlineClips();
-    const voice = hasBrowserTts() ? await localHindiVoice(signal) : undefined;
-    const say = async (words: string[]) => {
-      if (words.length && voice && !signal.aborted) await browserSpeak(words.join(" "), signal);
-    };
-    for (const segment of speech.split(/(?<=[,।?!])\s*/u)) {
-      const tokens = clipKey(spokenNumbers(segment)).split(" ").filter(Boolean);
-      let missing: string[] = [];
-      for (let i = 0; i < tokens.length && !signal.aborted;) {
-        let end = Math.min(tokens.length, i + 14);
-        while (end > i && !clips[tokens.slice(i, end).join(" ")]) end--;
-        if (end === i) { missing.push(tokens[i++]); continue; }
-        await say(missing);
-        missing = [];
-        await playAudio(new Audio(`/audio/offline/${clips[tokens.slice(i, end).join(" ")]}`), signal);
-        i = end;
-      }
-      await say(missing);
-      if (signal.aborted) return;
-      await new Promise((resolve) => setTimeout(resolve, 120));
-    }
-  } catch { /* speech is optional */ }
+  try { await playClips(speech, controller.signal); }
+  catch { /* speech is optional */ }
   finally {
     if (speaking === controller) {
       speaking = undefined;
@@ -767,5 +796,4 @@ export function cancelSpeech(): void {
     speaking = undefined;
     idleMicrophone();
   }
-  try { if (hasBrowserTts()) speechSynthesis.cancel(); } catch { /* already stopped */ }
 }
