@@ -27,6 +27,8 @@ const HouseholdScreen = lazy(() => import("./household").then((m) => ({ default:
 const Hisaab = lazy(() => import("./hisaab").then((m) => ({ default: m.Hisaab })));
 const LanguagePicker = lazy(() => import("./settings").then((m) => ({ default: m.LanguagePicker })));
 const SettingsPanel = lazy(() => import("./settings").then((m) => ({ default: m.SettingsPanel })));
+const OfflineChecklist = lazy(() => import("./offline-ui").then((m) => ({ default: m.OfflineChecklist })));
+const OfflineReview = lazy(() => import("./offline-ui").then((m) => ({ default: m.OfflineReview })));
 const tourKey = "asha-didi:tour-seen";
 const textScaleKey = "asha-didi:text-scale";
 const hasSeenTour = () => { try { return localStorage.getItem(tourKey) === "1"; } catch { return false; } };
@@ -42,7 +44,7 @@ const applyTextScale = (scale: number) => {
   try { localStorage.setItem(textScaleKey, String(scale)); } catch { /* ignore */ }
   document.documentElement.style.setProperty("--user-text-scale", String(scale));
 };
-import { AlertCard, OfflineChecklist, OfflineReview, Sheet, TranscriptForm } from "./visit";
+import { AlertCard, Sheet, TranscriptForm } from "./visit";
 import { cacheNameClips, listenOffline, offlineRecognitionWorks, speakOffline, voiceStatus, type VoiceMode } from "./voice";
 import offlineLines from "./voice/offline-lines.json";
 // `?duplex=1` streams voice over one WebSocket; without the flag these are the classic ./voice functions.
@@ -1111,13 +1113,13 @@ function App() {
         </details>}
       </div>}
       {sheet === "typing" && <TranscriptForm correction={page === "draft"} fieldHint={editFieldHint} initialText={typingSeed} onSubmit={submit} disabled={busy || !online} />}
-      {sheet === "offline" && offlineTurn && <OfflineReview draft={offlineTurn.draft} households={households} transcript={offlineTurn.transcript}
+      {sheet === "offline" && offlineTurn && <Suspense fallback={null}><OfflineReview draft={offlineTurn.draft} households={households} transcript={offlineTurn.transcript}
         listening={phase === "listening" || phase === "opening"} partial={partial} busy={busy}
-        onYes={confirmOffline} onChange={changeOffline} onMic={tapMic} />}
-      {sheet === "offline" && !offlineTurn && <OfflineChecklist key={offlineForm?.initial?.client_id ?? "blank"} households={households}
+        onYes={confirmOffline} onChange={changeOffline} onMic={tapMic} /></Suspense>}
+      {sheet === "offline" && !offlineTurn && <Suspense fallback={null}><OfflineChecklist key={offlineForm?.initial?.client_id ?? "blank"} households={households}
         cachedAt={householdsCachedAt} rules={rules} onSave={saveChecklist} busy={busy} onHouseholdChange={setChecklistName}
         initial={offlineForm?.initial} onSaveAudio={offlineForm?.audio ? saveAudioOnly : undefined}
-        onRetry={() => void cacheChecklist()} />}
+        onRetry={() => void cacheChecklist()} /></Suspense>}
       {sheet === "settings" && <Suspense fallback={null}><SettingsPanel lang={lang} onLang={chooseLang} textScale={textScale} onTextScale={changeTextScale}
         onTour={openTour} tourAvailable={tourAvailable} /></Suspense>}
     </Sheet>}

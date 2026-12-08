@@ -1,24 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "./api";
+import { api, workspaceId } from "./api";
 import { LANG_OPTIONS, t, type Lang } from "./i18n";
 import { Icon } from "./ui";
 
 export const APP_VERSION = "0.1.0";
-const TEXT_SCALE_KEY = "asha-didi:text-scale";
 export const TEXT_SCALES = [0.9, 1, 1.15, 1.3] as const;
-
-export function readTextScale(): number {
-  try {
-    const raw = Number(localStorage.getItem(TEXT_SCALE_KEY));
-    if (TEXT_SCALES.includes(raw as (typeof TEXT_SCALES)[number])) return raw;
-  } catch { /* ignore */ }
-  return 1;
-}
-
-export function applyTextScale(scale: number) {
-  try { localStorage.setItem(TEXT_SCALE_KEY, String(scale)); } catch { /* ignore */ }
-  document.documentElement.style.setProperty("--user-text-scale", String(scale));
-}
 
 export function LanguagePicker({ current, onSelect }: { current: Lang; onSelect: (lang: Lang) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -51,6 +37,7 @@ export function LanguagePicker({ current, onSelect }: { current: Lang; onSelect:
         ))}
       </div>
       <p className="lang-picker-hint">{t("langPickerHint")}</p>
+      <p className="lang-picker-privacy"><Icon name="shield" size={16} /> {t("privacyBody")}</p>
     </div>
   </dialog>;
 }
@@ -64,6 +51,7 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, onTour, to
   tourAvailable: boolean;
 }) {
   const [resetState, setResetState] = useState<"idle" | "confirm" | "busy" | "failed">("idle");
+  const [deleteState, setDeleteState] = useState<"idle" | "confirm" | "busy" | "failed" | "done">("idle");
   const idx = TEXT_SCALES.indexOf(textScale as (typeof TEXT_SCALES)[number]);
   const scaleIndex = idx >= 0 ? idx : 1;
 
@@ -74,6 +62,23 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, onTour, to
       location.reload();
     } catch {
       setResetState("failed");
+    }
+  }
+
+  async function doDelete() {
+    setDeleteState("busy");
+    try {
+      const res = await fetch("/api/workspace", {
+        method: "DELETE",
+        headers: { "X-Demo-Workspace": workspaceId },
+      });
+      if (!res.ok && res.status !== 404 && res.status !== 405) throw new Error("delete failed");
+      try { localStorage.clear(); } catch { /* ignore */ }
+      try { sessionStorage.clear(); } catch { /* ignore */ }
+      setDeleteState("done");
+      window.setTimeout(() => location.reload(), 800);
+    } catch {
+      setDeleteState("failed");
     }
   }
 
@@ -140,6 +145,25 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, onTour, to
     <section className="card settings-section" aria-labelledby="settings-privacy-title">
       <h3 id="settings-privacy-title"><Icon name="shield" size={20} /> {t("privacyTitle")}</h3>
       <p className="settings-privacy-body">{t("privacyBody")}</p>
+      {deleteState === "idle" ? (
+        <button type="button" className="button button--outline" onClick={() => setDeleteState("confirm")}>
+          {t("deleteDataButton")}
+        </button>
+      ) : deleteState === "done" ? (
+        <p className="anm-feedback" role="status">{t("deleteDataDone")}</p>
+      ) : (
+        <div className="stack" role="region" aria-label={t("deleteDataButton")}>
+          <p>{deleteState === "failed" ? t("resetDemoFailed") : t("deleteDataConfirm")}</p>
+          <div className="answer-actions">
+            <button type="button" className="button button--danger-call" disabled={deleteState === "busy"} onClick={() => void doDelete()}>
+              {deleteState === "busy" ? t("resetDemoBusy") : t("deleteDataYes")}
+            </button>
+            <button type="button" className="button button--outline" disabled={deleteState === "busy"} onClick={() => setDeleteState("idle")}>
+              {t("resetDemoNo")}
+            </button>
+          </div>
+        </div>
+      )}
       <p className="settings-version">{t("aboutVersion", { version: APP_VERSION })}</p>
     </section>
   </div>;
