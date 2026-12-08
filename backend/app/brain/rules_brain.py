@@ -47,6 +47,7 @@ AGE_PHRASE = re.compile(
 TOLA = re.compile(r"(?P<place>[^\s,;।.]+)\s+(?:tola|टोला)(?=$|[\s,;।.])", re.I)
 LANDMARK = re.compile(r"(?P<place>[^,;।.]+?)\s+(?:ke\s+paas|के\s+पास)(?=$|[\s,;।.])", re.I)
 VACCINE_QUERY = "kitne teeke|kitne tike|kitna teeka|कितने टीके|कितना टीका"
+PRONOUN_REF = "uska|uski|uske|usko|unka|unki|unke|unko|unhe|unhein|उसका|उसकी|उसके|उसको|उनका|उनकी|उनके|उनको|उन्हें|उन्हे|उनकर|ओकर"
 
 
 def is_work_query(transcript, intent):
@@ -295,7 +296,29 @@ def rules_turn(turn, intent=None, *, skip_pending=False):
         turn.state["remaining_visits"] = parts[1:]
         turn.transcript = parts[0]
     result = rule_extract(turn.transcript, turn.households)
+    # Session memory of the last household: "uska BP 140/90" resolves to the last discussed household.
+    last_id = turn.state.get("last_household_id")
+    if (result["fields"]["beneficiary_id"] is None and not result["candidates"]
+            and last_id is not None and lex.contains(tokens, PRONOUN_REF)):
+        household = next((h for h in turn.households if h["id"] == last_id), None)
+        fields = result["fields"]
+        has_facts = bool(fields["symptoms"] or fields["services_given"] or fields.get("readings") or fields.get("other")
+                         or fields["pregnancy_month"] is not None or fields["child_age_days"] is not None)
+        if household and (has_facts or intent == "log_visit"):
+            fields = {**fields, "beneficiary_id": household["id"], "beneficiary_name": household["name"]}
+            if not fields["visit_type"]:
+                fields["visit_type"] = _CATEGORY_VISIT.get(household["category"])
+            result = complete_fields(fields, household, result)
     if intent == "log_visit" or result["fields"]["beneficiary_id"] is not None or result["candidates"]:
         turn.stage_draft(result)
+    elif last_id is not None and len([w for w in tokens if w != "|"]) <= 4:
+        household = next((h for h in turn.households if h["id"] == last_id), None)
+        if household:
+            turn.say(pair(
+                f"Kya aap {household['name']} ke ghar ki baat kar rahi hain, ya kisi aur ghar ki?",
+                f"क्या आप {household['name_hi']} के घर की बात कर रही हैं, या किसी और घर की?",
+            ), unclear=True)
+            return
+        turn.say(ASK, unclear=True)
     else:
         turn.say(ASK, unclear=True)

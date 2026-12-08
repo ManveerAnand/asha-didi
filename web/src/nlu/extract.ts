@@ -302,10 +302,27 @@ export function extract(transcript: string, households: NluHousehold[], today = 
 export function applyCorrection(fields: Fields, utterance: string, households: NluHousehold[]): Extraction {
   let revised: Fields = { ...fields };
   const words = lex.tokenize(utterance);
-  // Leading "nahi" often rejects the readback without punctuation in speech transcripts.
-  const correction = words.length && lex.NEGATIONS.has(words[0]) ? words.slice(1) : words;
+  // Leading "nahi" / "nahi nahi" often rejects the readback without punctuation in speech transcripts.
+  let start = 0;
+  while (start < words.length && (lex.NEGATIONS.has(words[start]) || (start > 0 && words[start] === "|"))) start++;
+  const correction = start ? words.slice(start) : words;
   let [month, monthMentioned] = quantity(correction, MONTH_UNITS, 1, 9, true);
   let [days, daysMentioned] = quantity(correction, DAY_UNITS, 0, 366, true);
+  if (fields.visit_type === "ANC" && month === null && !monthMentioned && !daysMentioned) {
+    // Spoken Hindi often omits "mahina": "nahi nahi, aathvan chal raha hai" / "आठवाँ चल रहा है".
+    const cleanCorr = correction.filter((w) => w !== "|");
+    for (let idx = 0; idx < cleanCorr.length; idx++) {
+      const tok = cleanCorr[idx];
+      const ordVal = parseNumber(tok, true);
+      if (ordVal !== null && ordVal >= 1 && ordVal <= 9 && parseNumber(tok, false) === null) {
+        const nextNorm = idx + 1 < cleanCorr.length ? lex.normalizeToken(cleanCorr[idx + 1]) : "";
+        if (["chal", "चल", "hai", "है", "tha", "था"].includes(nextNorm) || cleanCorr.length === 1) {
+          month = ordVal;
+          break;
+        }
+      }
+    }
+  }
   const answer = words.filter((word) => word !== "|");
   if (answer.length === 1) {
     const number = parseNumber(answer[0], fields.visit_type === "ANC");

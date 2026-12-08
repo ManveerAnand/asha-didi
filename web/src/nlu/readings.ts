@@ -1,5 +1,6 @@
 // Port of backend/app/nlu/readings.py: measured values an ASHA says aloud, and other observations.
-import { parseNumber } from "./numbers.ts";
+import { normalizeToken } from "./lexicon.ts";
+import { DAY_UNITS, MONTH_UNITS, parseNumber } from "./numbers.ts";
 
 export interface Readings {
   temp_f?: number; mother_temp_f?: number; bp_sys?: number; bp_dia?: number; weight_kg?: number; hb?: number;
@@ -15,6 +16,7 @@ const SEP = String.raw`[^\d]{0,24}?`;
 
 const TEMPERATURE = new RegExp(`(?:(?:${TEMP_WORDS})${SEP}${NUM}|${NUM}\\s*(?:(?:ka|ki|ke|का|की|के)\\s+)?(?:${TEMP_WORDS}))`, "giu");
 const BP = new RegExp(`(?:${BP_WORDS})${SEP}(\\d{2,3})(?:\\s*(?:/|by|bai|बाय|पर|over|से|-)\\s*(\\d{2,3}))?`, "giu");
+const BARE_BP = /(?<!\d)(\d{2,3})\s*(?:\/|by|bai|बाय|पर|over|से|-)\s*(\d{2,3})(?!\d)/iu;
 const WEIGHT = new RegExp(`${NUM}\\s*(?:${WEIGHT_UNITS})(?![a-z])`, "giu");
 const HB = new RegExp(`(?:${HB_WORDS})${SEP}${NUM}`, "giu");
 
@@ -36,12 +38,121 @@ const COUNTS: [keyof Readings, RegExp, number, number][] = [
 // The mother's temperature at an HBNC visit: said with "maa ko" in the same clause.
 export const MOTHER = /(?<![\p{L}\p{N}_ऀ-ॿ])(?:maa|mummy|mataji|mahtari|prasuta|prasoota|mother|माँ|मां|माई|मम्मी|महतारी|प्रसूता)(?![\p{L}\p{N}_ऀ-ॿ])/iu;
 
+const HUNDRED = new Set(["sau", "सौ"]);
+const HALF_PREFIX = new Set(["saade", "sadhe", "saadhe", "साढ़े", "साढे"]);
+const POINT_WORDS = new Set(["point", "पॉइंट", "दशमलव"]);
+const READING_CUES = new Set((
+  "bp by bai over bukhar bukhaar fever temperature temp taapmaan tapman taap degree digri "
+  + "kg kilo kilogram wajan vajan wazan vazan weight hb hemoglobin haemoglobin himoglobin "
+  + "saans sans saas breath rr pad pads baar bar "
+  + "बीपी बाय पर से बुखार तापमान ताप डिग्री किलो केजी किलोग्राम वजन वज़न एचबी हीमोग्लोबिन हिमोग्लोबिन "
+  + "साँस सांस सास पैड बार"
+).split(" "));
+const SPLIT_TOKENS = /[^\s,;.!?।॥/:-]+|[\s,;.!?।॥/:-]+/gu;
+const SEP_ONLY = /^[\s,;.!?।॥/:-]+$/u;
+const isWord = (tok: string) => Boolean(tok) && !SEP_ONLY.test(tok);
+
+export function spokenToDigits(text: string): string {
+  let tokens = text.match(SPLIT_TOKENS) ?? [];
+  let wordIdx = tokens.reduce<number[]>((acc, tok, i) => (isWord(tok) ? [...acc, i] : acc), []);
+  if (!wordIdx.length) return text;
+
+  const norm = (pos: number) => (pos >= 0 && pos < wordIdx.length ? normalizeToken(tokens[wordIdx[pos]]) : "");
+  const rawLow = (pos: number) => (pos >= 0 && pos < wordIdx.length ? tokens[wordIdx[pos]].toLowerCase() : "");
+  const nearCue = (pos: number) => {
+    for (const delta of [-2, -1, 1, 2]) {
+      const j = pos + delta;
+      if (j >= 0 && j < wordIdx.length) {
+        if (READING_CUES.has(rawLow(j)) || READING_CUES.has(norm(j))) return true;
+        if (delta === -1 || delta === 1) {
+          const lo = Math.min(wordIdx[pos], wordIdx[j]);
+          const hi = Math.max(wordIdx[pos], wordIdx[j]);
+          if (tokens.slice(lo + 1, hi).join("").includes("/")) return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  for (let pos = 0; pos < wordIdx.length;) {
+    const wRaw = rawLow(pos);
+    const wNorm = norm(pos);
+    if (wRaw === "dhai" || wRaw === "dhaai" || wRaw === "ढाई") {
+      tokens[wordIdx[pos]] = "2.5";
+      pos += 1;
+      continue;
+    }
+    if (wRaw === "dedh" || wRaw === "डेढ़") {
+      tokens[wordIdx[pos]] = "1.5";
+      pos += 1;
+      continue;
+    }
+    if (HALF_PREFIX.has(wRaw) || HALF_PREFIX.has(wNorm)) {
+      const nxt = pos + 1 < wordIdx.length ? parseNumber(tokens[wordIdx[pos + 1]]) : null;
+      if (nxt !== null && nxt >= 1 && nxt <= 99) {
+        tokens[wordIdx[pos]] = `${nxt}.5`;
+        for (let k = wordIdx[pos] + 1; k <= wordIdx[pos + 1]; k++) tokens[k] = "";
+        pos += 2;
+        continue;
+      }
+    }
+    if (pos + 1 < wordIdx.length && HUNDRED.has(rawLow(pos + 1))) {
+      const hundreds = parseNumber(tokens[wordIdx[pos]]);
+      if (hundreds !== null && hundreds >= 1 && hundreds <= 9) {
+        const rem = pos + 2 < wordIdx.length ? parseNumber(tokens[wordIdx[pos + 2]]) : null;
+        if (rem !== null && rem >= 1 && rem <= 99) {
+          tokens[wordIdx[pos]] = String(hundreds * 100 + rem);
+          for (let k = wordIdx[pos] + 1; k <= wordIdx[pos + 2]; k++) tokens[k] = "";
+          pos += 3;
+          continue;
+        }
+        tokens[wordIdx[pos]] = String(hundreds * 100);
+        for (let k = wordIdx[pos] + 1; k <= wordIdx[pos + 1]; k++) tokens[k] = "";
+        pos += 2;
+        continue;
+      }
+    }
+    if (HUNDRED.has(wRaw) && nearCue(pos)) {
+      tokens[wordIdx[pos]] = "100";
+      pos += 1;
+      continue;
+    }
+    pos += 1;
+  }
+
+  tokens = tokens.join("").match(SPLIT_TOKENS) ?? [];
+  wordIdx = tokens.reduce<number[]>((acc, tok, i) => (isWord(tok) ? [...acc, i] : acc), []);
+  for (let pos = 0; pos < wordIdx.length;) {
+    const tok = tokens[wordIdx[pos]];
+    if (pos + 2 < wordIdx.length && POINT_WORDS.has(rawLow(pos + 1))) {
+      const left = parseNumber(tok);
+      const right = parseNumber(tokens[wordIdx[pos + 2]]);
+      if (left !== null && right !== null && right >= 0 && right <= 9) {
+        tokens[wordIdx[pos]] = `${left}.${right}`;
+        for (let k = wordIdx[pos] + 1; k <= wordIdx[pos + 2]; k++) tokens[k] = "";
+        pos += 3;
+        continue;
+      }
+    }
+    if (!/^\d+$/.test(tok)) {
+      const val = parseNumber(tok);
+      if (val !== null && nearCue(pos)) {
+        const nxtNorm = norm(pos + 1);
+        if (!MONTH_UNITS.has(nxtNorm) && !DAY_UNITS.has(nxtNorm)) {
+          tokens[wordIdx[pos]] = String(val);
+        }
+      }
+    }
+    pos += 1;
+  }
+  return tokens.join("");
+}
+
 const number = (text: string) => Number(text.replaceAll(" ", "").replace(/\s*(?:point|पॉइंट|दशमलव)\s*/giu, "."));
 const round1 = (value: number) => Math.round(value * 10) / 10;
 
 export function readingsIn(transcript: string): Readings {
-  // shortcut: digits only ("103"), not spoken number words ("ek sau teen"); Saaras returns digits for readings.
-  const text = transcript.replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - 0x966));
+  const text = spokenToDigits(transcript.replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - 0x966)));
   const found: Readings = {};
   for (const match of text.matchAll(TEMPERATURE)) {
     let value = number(match[1] ?? match[2]);
@@ -77,6 +188,38 @@ export function readingsIn(transcript: string): Readings {
     delete found.temp_f;
   }
   return found;
+}
+
+function bareReadingCorrection(transcript: string, old: Readings): Readings {
+  if (!Object.keys(old).length) return {};
+  const text = spokenToDigits(transcript.replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - 0x966)));
+  const wordsNorm = new Set((text.match(SPLIT_TOKENS) ?? []).filter(isWord).map(normalizeToken));
+  for (const unit of wordsNorm) {
+    if (MONTH_UNITS.has(unit) || DAY_UNITS.has(unit)) return {};
+  }
+  const bpMatch = text.match(BARE_BP);
+  if (bpMatch && old.bp_sys !== undefined) {
+    const high = Number(bpMatch[1]);
+    const low = Number(bpMatch[2]);
+    if (high >= 70 && high <= 250 && low >= 40 && low < high) {
+      return { bp_sys: high, bp_dia: low };
+    }
+  }
+  const nums = [...text.matchAll(new RegExp(NUM, "giu"))];
+  if (nums.length !== 1) return {};
+  const val = number(nums[0][1]);
+  if (old.temp_f !== undefined) {
+    const cand = val >= 34 && val <= 43 ? round1(val * 9 / 5 + 32) : val;
+    if (cand >= 93 && cand <= 108) return { temp_f: cand };
+  }
+  if (old.mother_temp_f !== undefined) {
+    const cand = val >= 34 && val <= 43 ? round1(val * 9 / 5 + 32) : val;
+    if (cand >= 93 && cand <= 108) return { mother_temp_f: cand };
+  }
+  if (old.bp_sys !== undefined && val >= 70 && val <= 250 && Number.isInteger(val)) return { bp_sys: val };
+  if (old.weight_kg !== undefined && val >= 0.5 && val <= 150) return { weight_kg: val };
+  if (old.hb !== undefined && val >= 3 && val <= 20) return { hb: val };
+  return {};
 }
 
 export function readingSymptoms(readings: Readings, visitType: string | null): string[] {
@@ -178,9 +321,10 @@ export function mergeReadings<T extends { readings: Readings; other: string[]; s
   fields = { ...fields };
   const [found, denied] = otherIn(transcript);
   if (found.length || denied.length) fields.other = [...new Set([...(fields.other ?? []), ...found])].filter((code) => !denied.includes(code));
-  const fresh = readingsIn(transcript);
+  const old = fields.readings ?? {};
+  const direct = readingsIn(transcript);
+  const fresh = Object.keys(direct).length ? direct : bareReadingCorrection(transcript, old);
   if (Object.keys(fresh).length) {
-    const old = fields.readings ?? {};
     const stale = keepSymptoms ? [] : readingSymptoms(old, fields.visit_type);
     fields.readings = { ...old, ...fresh };
     fields.symptoms = (fields.symptoms ?? []).filter((code) => !stale.includes(code));

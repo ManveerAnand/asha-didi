@@ -313,10 +313,25 @@ def extract(transcript: str, households: list[dict]) -> dict:
 def apply_correction(fields: dict, utterance: str, households: list[dict]) -> dict:
     revised = fields.copy()
     words = lex.tokenize(utterance)
-    # Leading "nahi" often rejects the readback without punctuation in speech transcripts.
-    correction = words[1:] if words and words[0] in lex.NEGATIONS else words
+    # Leading "nahi" / "nahi nahi" often rejects the readback without punctuation in speech transcripts.
+    start = 0
+    while start < len(words) and (words[start] in lex.NEGATIONS or (start > 0 and words[start] == "|")):
+        start += 1
+    correction = words[start:] if start else words
     month, month_mentioned = _quantity(correction, MONTH_UNITS, 1, 9, correction=True)
     days, days_mentioned = _quantity(correction, DAY_UNITS, 0, 366, correction=True)
+    if fields.get("visit_type") == "ANC" and month is None and not month_mentioned and not days_mentioned:
+        # Spoken Hindi often omits "mahina": "nahi nahi, aathvan chal raha hai" / "आठवाँ चल रहा है".
+        clean_corr = [w for w in correction if w != "|"]
+        for idx, tok in enumerate(clean_corr):
+            ord_val = parse_number(tok, allow_ordinal=True)
+            if ord_val is not None and 1 <= ord_val <= 9 and parse_number(tok, allow_ordinal=False) is None:
+                if idx + 1 < len(clean_corr) and lex.normalize_token(clean_corr[idx + 1]) in {"chal", "चल", "hai", "है", "tha", "था"}:
+                    month = ord_val
+                    break
+                if len(clean_corr) == 1:
+                    month = ord_val
+                    break
     answer = [word for word in words if word != "|"]
     if len(answer) == 1:
         number = parse_number(answer[0], allow_ordinal=fields.get("visit_type") == "ANC")

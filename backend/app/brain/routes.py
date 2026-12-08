@@ -95,8 +95,11 @@ def apply_write(db, turn, continuation):
             turn.ask_duplicate()
             return
         raise
+    saved_household_id = draft["fields"].get("beneficiary_id")
     for key in DRAFT_STATE_KEYS:
         turn.state.pop(key, None)
+    if saved_household_id is not None:
+        turn.state["last_household_id"] = saved_household_id
     action = {"type": "confirmed", "result": result}
     reply = pair(result["text"], result["speech"])
     if continuation:

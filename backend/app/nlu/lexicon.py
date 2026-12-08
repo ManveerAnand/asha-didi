@@ -4,19 +4,19 @@ from functools import lru_cache
 
 
 SYMPTOMS = {
-    "swelling": "sujan|soojan|sujjan|sujaan|sujal|sooj|suj gaya|suj gaye|suj gayi|suj gail|pair phool gaye|paon phool gaya|pair phoolal|phoolna|सूजन|सुजन|सूज|सूजा|सूजे|सूजल|फूलना|फूल गए|फूल गये|फूल गइल|पाँव फूलल|पैर फूले",
-    "headache": "sir dard|sar dard|sir mein dard|sar me dard|sar mein dard|mathe mein dard|sar dukh|sir dukh|matha dukh|sar dukhta|sir dukhta|kapar darad|kapaar darad|kapar dard|matha dukhata|headache|सिर दर्द|सर दर्द|सिर में दर्द|सर में दर्द|सिरदर्द|माथे में दर्द|सिर दुख|सर दुख|माथा दुख|सिर दुखता|सर दुखता|माथा दुखता|कपार दरद|कपार दर्द|कपार दुखता",
+    "swelling": "sujan|soojan|sujjan|sujaan|sujal|sooj|suj gaya|suj gaye|suj gayi|suj gail|pair phool gaye|paon phool gaya|pair phoolal|pair sujal|god phoolal|phoolna|सूजन|सुजन|सूज|सूजा|सूजे|सूजल|फूलना|फूल गए|फूल गये|फूल गइल|पाँव फूलल|पाँव सूजल|पैर सूजल|पैर फूले|गोड़ फूलल",
+    "headache": "sir dard|sar dard|sir mein dard|sar me dard|sar mein dard|mathe mein dard|sar dukh|sir dukh|matha dukh|sar dukhta|sir dukhta|sir dukhat|matha dukhat|kapar dukhat|kapar darad|kapaar darad|kapar dard|matha dukhata|headache|सिर दर्द|सर दर्द|सिर में दर्द|सर में दर्द|सिरदर्द|माथे में दर्द|सिर दुख|सर दुख|माथा दुख|सिर दुखता|सर दुखता|माथा दुखता|माथा दुखत|कपार दरद|कपार दर्द|कपार दुखता|कपार दुखत",
     "blurred_vision": "dhundhla|dhundla|dhundhali nazar|dhundhla dikh|aankhon se saaf nahi|blurred vision|धुंधला|धुँधला|धुंधली नज़र|धुंधलापन|साफ नहीं दिख|अँधेरा दिख",
-    "bleeding": "khoon|khun|khon|bleeding|raktasrav|खून|ख़ून|ब्लीडिंग|रक्तस्राव|खून गिरता",
+    "bleeding": "khoon|khun|khon|bleeding|raktasrav|khoon girat|khoon aawat|खून|ख़ून|ब्लीडिंग|रक्तस्राव|खून गिरता|खून गिरत|खून आवत",
     "fits": "jhatka|jhatke|jhatakan|mirgi|daura|daure|fits|seizure|दौरा|दौरे|झटका|झटके|मिर्गी|फिट्स",
     "high_fever": "tez bukhar|tej bukhar|tez bukhaar|bahut bukhar|bahut tez bukhar|zyada bukhar|high fever|bahut taap|तेज बुखार|तेज़ बुखार|बहुत बुखार|बहुत तेज बुखार|बहुत तेज़ बुखार|ज़्यादा बुखार|तेज ताप|तेज़ ताप",
     "severe_abdominal_pain": "pet mein bahut dard|pet me bahut dard|pet mein tez dard|pet me tez dard|pet mein tej dard|pet mein bahut tez dard|pet mein zyada dard|bahut tez pet dard|tez pet dard|severe abdominal pain|पेट में तेज दर्द|पेट में तेज़ दर्द|पेट में बहुत दर्द|पेट में बहुत तेज दर्द|पेट में बहुत तेज़ दर्द|पेट में ज़्यादा दर्द|बहुत तेज पेट दर्द|जोर का पेट दर्द|पेट में जोर का दरद",
     "reduced_fetal_movement": "bachcha kam hil|baccha kam hil|bacha kam hil|bachha kam hil|bachcha nahi hil|bachcha nahin hil|baccha nahi hil|bacha nahi hil|bachcha hil nahi|bachwa hil nahi|bachcha hila nahi|bachcha ka hilna kam|pet mein bachcha nahi hil|pet mein hil nahi|pet mein nahi hil|pet me hil nahi|halchal kam|halchal nahi|movement kam|baby not moving|baby kam hil|हलचल कम|हलचल नहीं|बच्चा कम हिल|बच्चा नहीं हिल|बच्चा हिल नहीं|बच्चा हिला नहीं|पेट में बच्चा नहीं हिल|पेट में बच्चा हिल नहीं|पेट में हिल नहीं|पेट में नहीं हिल|बच्चे की हरकत कम|हरकत नहीं",
     "high_bp": "bp zyada|bp jyada|bp jada|bp badha|bp badh|bp high|high bp|bp bahut|bp upar|bp ucha|bp uncha|blood pressure zyada|blood pressure high|blood pressure badha|बीपी ज्यादा|बीपी ज़्यादा|बीपी जादा|बीपी बढ़|बीपी बढा|बीपी हाई|हाई बीपी|बीपी बहुत|बीपी ऊपर|बीपी ऊंचा|बीपी ऊँचा|ब्लड प्रेशर ज्यादा|ब्लड प्रेशर बढ़|ब्लड प्रेशर हाई|रक्तचाप अधिक|रक्तचाप ज्यादा",
-    "fever": "bukhar|bukhaar|bukhara|taap|tap|fever|बुखार|बुख़ार|ताप|ज्वर|बोखार",
-    "not_feeding": "doodh nahi pi|doodh nahi pee|doodh nahin pi|doodh nahin pee|dudh nahi pi|dudh nahi pee|doodh na pi|dudh na pi|doodh na piye|dudh na piye|doodh naikhe pi|dudh naikhe pi|dudh naikhe piyat|doodh nahi le|doodh nahi pita|doodh nahi peeta|doodh nahi piti|doodh pi nahi|doodh pee nahi|stanpan nahi|not feeding|दूध नहीं पी|दूध नही पी|दूध नहीं पीता|दूध नहीं पीती|दूध नहीं पिया|दूध नहीं ले|दूध पी नहीं|दूध ना पी|दूध नइखे पी|दूध ना पियत|दूध नहीं पियत|दूध नाहीं पी|स्तनपान नहीं|दूध नहीं पी रहा",
-    "fast_breathing": "tez saans|tej sans|tezi se saans|saans tez|saans tej|saans phool|sans ful|jaldi jaldi saans|fast breathing|तेज सांस|तेज साँस|तेज़ सांस|तेज़ साँस|सांस तेज|साँस तेज|सांस फूल|साँस फूल|जल्दी जल्दी सांस|जल्दी जल्दी साँस|साँस फूले",
-    "cold_body": "thanda|thandi|thandaa|cold body|deh thanda|ठंडा|ठण्डा|ठंडी|ठण्डी|देह ठंढा",
+    "fever": "bukhar|bukhaar|bukhara|bokhar|taap|tap|fever|deh garam|बुखार|बुख़ार|ताप|ज्वर|बोखार|देह गरम",
+    "not_feeding": "doodh nahi pi|doodh nahi pee|doodh nahin pi|doodh nahin pee|dudh nahi pi|dudh nahi pee|doodh na pi|dudh na pi|doodh na piye|dudh na piye|doodh na piyat|dudh na piyat|doodh naikhe pi|dudh naikhe pi|doodh naikhe piyat|dudh naikhe piyat|doodh nahi le|doodh nahi pita|doodh nahi peeta|doodh nahi piti|doodh pi nahi|doodh pee nahi|stanpan nahi|not feeding|दूध नहीं पी|दूध नही पी|दूध नहीं पीता|दूध नहीं पीती|दूध नहीं पिया|दूध नहीं ले|दूध पी नहीं|दूध ना पी|दूध नइखे पी|दूध नइखे पियत|दूध नइखे पीत|दूध ना पियत|दूध नहीं पियत|दूध नाहीं पी|स्तनपान नहीं|दूध नहीं पी रहा",
+    "fast_breathing": "tez saans|tej sans|tezi se saans|saans tez|saans tej|saans tez chalat|saans tej chalat|saans phool|sans ful|jaldi jaldi saans|fast breathing|तेज सांस|तेज साँस|तेज़ सांस|तेज़ साँस|सांस तेज|साँस तेज|साँस तेज चलत|सांस तेज चलत|सांस फूल|साँस फूल|जल्दी जल्दी सांस|जल्दी जल्दी साँस|साँस फूले",
+    "cold_body": "thanda|thandi|thandaa|thandha|cold body|deh thanda|deh thandha|badan thandha|ठंडा|ठण्डा|ठंढा|ठंडी|ठण्डी|देह ठंढा|बदन ठंढा",
     "jaundice": "peela|pila|piliya|peeliya|peeli|pili|jaundice|पीलिया|पीला|पीली|पियर|पियराइल",
     "lethargy": "sust|susti|sustee|bahut sota|jag nahi raha|jaag nahi|lethargic|lethargy|सुस्त|सुस्ती|बहुत सोता|जाग नहीं रहा|जाग नहीं रही|जगता नहीं",
     "umbilical_infection": "naabhi mein pus|nabhi se pus|naal mein pus|naal se pus|nabhi mein mawaad|nabhi se mawad|नाभि से मवाद|नाल से मवाद|नाभि में पस|नाभि से पस|naabhi mein peep|nabhi mein peep|nabhi me peep|nabhi se peep|nabhi lal|nabhi mein pus|naal se peep|naal mein peep|naal pak|nabhi pak|navel infection|umbilical infection|नाभि में पीप|नाभि से पीप|नाभि लाल|नाभि में मवाद|नाल में मवाद|नाल से पीप|नाल पक|नाभि पक|नाभि में संक्रमण|नाल में संक्रमण",
@@ -30,11 +30,11 @@ SYMPTOMS = {
 }
 
 SERVICES = {
-    "ifa_tablets": "iron ki goli|iron wali goli|iron goli|ifa|ifa tablets|lohe ki goli|आयरन की गोली|आयरन वाली गोली|आयरन गोली|आइरन की गोली|आईएफए|आई एफ ए|लोहे की गोली",
+    "ifa_tablets": "iron ki goli|iron wali goli|iron goli|ifa|ifa tablets|lohe ki goli|iron ki goli dehni|goli de dehni|आयरन की गोली|आयरन वाली गोली|आयरन गोली|आइरन की गोली|आयरन की गोली देहनी|आईएफए|आई एफ ए|लोहे की गोली",
     "tt_injection": "tt injection|tt ka tika|tt ka teeka|tt teeka|tt tika|tt|tetanus|td injection|टीटी|टी टी|टिटनेस|टेटनस|टीडी",
-    "bp_check": "bp check|bp naap|bp dekha|bp liya|blood pressure check|blood pressure naap|बीपी चेक|बी पी चेक|बीपी नापा|बी पी नापा|बीपी लिया|ब्लड प्रेशर चेक|ब्लड प्रेशर नापा|bp चेक|bp नापा",
-    "weight_check": "vajan|wajan|vazan|wazan|weight check|weighed|वजन|वज़न|वेट चेक|तौल",
-    "vaccine_given": "tika|teeka|tikakaran|vaccine|vaccination|polio|bcg|टीका|टिका|टीकाकरण|वैक्सीन|वैक्सिन|वेक्सीन|पोलियो|बीसीजी",
+    "bp_check": "bp check|bp naap|bp dekha|bp dekhni|bp jaanchal|bp liya|blood pressure check|blood pressure naap|बीपी चेक|बी पी चेक|बीपी नापा|बी पी नापा|बीपी लिया|बीपी देखनी|बीपी जाँचल|ब्लड प्रेशर चेक|ब्लड प्रेशर नापा|bp चेक|bp नापा",
+    "weight_check": "vajan|wajan|vazan|wazan|weight check|weighed|वजन|वज़न|वेट चेक|तौल|वजन कइनी",
+    "vaccine_given": "tika|teeka|tikakaran|tika lag gail|teeka lag gail|vaccine|vaccination|polio|bcg|टीका|टिका|टीकाकरण|टीका लग गइल|वैक्सीन|वैक्सिन|वेक्सीन|पोलियो|बीसीजी",
     "fp_counselling": "fp counselling|fp counseling|fp samjhaya|parivar niyojan samjhaya|family planning advice|परिवार नियोजन समझाया|एफपी सलाह",
     "fp_service_done": "fp service done|nirdharit seva ho gayi|परिवार नियोजन सेवा हो गई",
     "referral_slip": "referral slip|refer slip|refer ki parchi|refer parchi|referral parchi|referal slip|रेफरल स्लिप|रेफर स्लिप|रेफर की पर्ची|रेफरल पर्ची|रेफर पर्ची|रेफ़रल पर्ची",
@@ -44,7 +44,7 @@ PREGNANCY_DANGER_CUES = frozenset({
     "fits", "bleeding", "blurred_vision", "reduced_fetal_movement", "swelling", "severe_abdominal_pain", "high_bp",
 })
 PREGNANCY = "pregnant|pregnancy|garbhavati|garbhvati|garbhwati|garbh|garbh se|hamil|anc|antenatal|baccha pet mein|bachcha pet mein|bachcha pet me|pet mein bachcha|pet me bachcha|pet mein bachwa|गर्भवती|गर्भवति|गर्भावस्था|गर्भ|हमिल|प्रेग्नेंट|प्रेगनेंट|प्रेग्नेंसी|एएनसी|ए एन सी|पेट में बच्चा|बच्चा पेट में|पेट में बच्चवा|बच्चवा पेट में|गाभिन"
-NEWBORN = "bachcha|bachche|baccha|bacche|bacha|bache|bachha|bachhe|bachwa|baby|newborn|hbnc|navjaat|navjat|janam|बच्चा|बच्चे|बच्चवा|बेबी|नवजात|नवजात शिशु|जन्म|एचबीएनसी|एच बी एन सी|लइका"
+NEWBORN = "bachcha|bachche|baccha|bacche|bacha|bache|bachha|bachhe|bachwa|bachchi|bacchi|bachi|baby|newborn|hbnc|navjaat|navjat|janam|बच्चा|बच्चे|बच्चवा|बच्ची|लइकी|बेबी|नवजात|नवजात शिशु|जन्म|एचबीएनसी|एच बी एन सी|लइका"
 IMMUNISATION = SERVICES["vaccine_given"] + "|immunisation|immunization|टीकाकरण"
 FP_METHOD = "copper t|coppert|koper t|कॉपर टी|कापर टी|कोपर टी|कॉपरटी|nasbandi|nas bandi|नसबंदी|नस बंदी|antara|antra|अंतरा|अन्तरा|अंतराल की गोली|garbh nirodhak goli|garbhnirodhak goli|गर्भनिरोधक गोली|spacing pill|spacing ki goli|chhaya goli|छाया गोली|iucd|आईयूसीडी"
 FP_CONTEXT = FP_METHOD + "|fp|parivar niyojan|pariwaar niyojan|parivaar niyojan|family planning|spacing|परिवार नियोजन|फैमिली प्लानिंग|एफपी"

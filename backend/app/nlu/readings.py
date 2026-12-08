@@ -1,7 +1,8 @@
 """Measured values an ASHA says aloud: temperature, BP, weight, Hb, and HBNC counts (pads, feeds, urine, breaths)."""
 import re
 
-from .numbers import parse_number
+from .lexicon import normalize_token
+from .numbers import DAY_UNITS, MONTH_UNITS, parse_number
 
 _DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 _NUM = r"(\d{1,3}(?:\s*(?:\.|point|पॉइंट|दशमलव)\s*\d)?)"
@@ -13,6 +14,7 @@ _SEP = r"[^\d]{0,24}?"
 
 TEMPERATURE = re.compile(rf"(?:(?:{_TEMP_WORDS}){_SEP}{_NUM}|{_NUM}\s*(?:(?:ka|ki|ke|का|की|के)\s+)?(?:{_TEMP_WORDS}))", re.I)
 BP = re.compile(rf"(?:{_BP_WORDS}){_SEP}(\d{{2,3}})(?:\s*(?:/|by|bai|बाय|पर|over|से|-)\s*(\d{{2,3}}))?", re.I)
+BARE_BP = re.compile(r"(?<!\d)(\d{2,3})\s*(?:/|by|bai|बाय|पर|over|से|-)\s*(\d{2,3})(?!\d)", re.I)
 WEIGHT = re.compile(rf"{_NUM}\s*(?:{_WEIGHT_UNITS})(?![a-z])", re.I)
 HB = re.compile(rf"(?:{_HB_WORDS}){_SEP}{_NUM}", re.I)
 
@@ -34,14 +36,129 @@ COUNT_RANGES = {"feeds_per_day": (0, 30), "urine_per_day": (0, 30), "pads_per_da
 # The mother's temperature at an HBNC visit: said with "maa ko" in the same clause.
 MOTHER = re.compile(r"(?<![\w\u0900-\u097f])(?:maa|mummy|mataji|mahtari|prasuta|prasoota|mother|माँ|मां|माई|मम्मी|महतारी|प्रसूता)(?![\w\u0900-\u097f])", re.I)
 
+_HUNDRED = {"sau", "सौ"}
+_HALF_PREFIX = {"saade", "sadhe", "saadhe", "साढ़े", "साढे"}
+_POINT_WORDS = {"point", "पॉइंट", "दशमलव"}
+_READING_CUES = frozenset(
+    "bp by bai over bukhar bukhaar fever temperature temp taapmaan tapman taap degree digri "
+    "kg kilo kilogram wajan vajan wazan vazan weight hb hemoglobin haemoglobin himoglobin "
+    "saans sans saas breath rr pad pads baar bar "
+    "बीपी बाय पर से बुखार तापमान ताप डिग्री किलो केजी किलोग्राम वजन वज़न एचबी हीमोग्लोबिन हिमोग्लोबिन "
+    "साँस सांस सास पैड बार".split()
+)
+_SPLIT_TOKENS = re.compile(r"[^\s,;.!?।॥/:-]+|[\s,;.!?।॥/:-]+")
+
+
+def _is_word(tok: str) -> bool:
+    return bool(tok) and not re.fullmatch(r"[\s,;.!?।॥/:-]+", tok)
+
+
+def spoken_to_digits(text: str) -> str:
+    """Convert spoken Hindi/Roman reading numbers ('ek sau teen', 'dhai', 'saade nau', 'nabbe') to ASCII digits."""
+    tokens = _SPLIT_TOKENS.findall(text)
+    word_idx = [i for i, tok in enumerate(tokens) if _is_word(tok)]
+    if not word_idx:
+        return text
+
+    def norm(pos: int) -> str:
+        return normalize_token(tokens[word_idx[pos]]) if 0 <= pos < len(word_idx) else ""
+
+    def raw_low(pos: int) -> str:
+        return tokens[word_idx[pos]].casefold() if 0 <= pos < len(word_idx) else ""
+
+    def near_cue(pos: int) -> bool:
+        for delta in (-2, -1, 1, 2):
+            j = pos + delta
+            if 0 <= j < len(word_idx):
+                w = raw_low(j)
+                if w in _READING_CUES or norm(j) in _READING_CUES:
+                    return True
+                # Check if an adjacent separator contains "/"
+            if delta in (-1, 1) and 0 <= pos + delta < len(word_idx):
+                lo, hi = sorted((word_idx[pos], word_idx[pos + delta]))
+                if "/" in "".join(tokens[lo + 1:hi]):
+                    return True
+        return False
+
+    # Pass 1: compound hundreds ("ek sau teen" -> "103"), fractions ("dhai" -> "2.5", "saade nau" -> "9.5"),
+    # and decimals ("do point chaar" -> "2.4").
+    pos = 0
+    while pos < len(word_idx):
+        w_raw = raw_low(pos)
+        w_norm = norm(pos)
+        # "dhai" / "dedh"
+        if w_raw in {"dhai", "dhaai", "ढाई"}:
+            tokens[word_idx[pos]] = "2.5"
+            pos += 1
+            continue
+        if w_raw in {"dedh", "डेढ़"}:
+            tokens[word_idx[pos]] = "1.5"
+            pos += 1
+            continue
+        # "saade <N>" -> "<N>.5"
+        if w_raw in _HALF_PREFIX or w_norm in _HALF_PREFIX:
+            nxt = parse_number(tokens[word_idx[pos + 1]]) if pos + 1 < len(word_idx) else None
+            if nxt is not None and 1 <= nxt <= 99:
+                tokens[word_idx[pos]] = f"{nxt}.5"
+                for k in range(word_idx[pos] + 1, word_idx[pos + 1] + 1):
+                    tokens[k] = ""
+                pos += 2
+                continue
+        # "<H> sau [R]" -> H*100 + R
+        if pos + 1 < len(word_idx) and raw_low(pos + 1) in _HUNDRED:
+            hundreds = parse_number(tokens[word_idx[pos]])
+            if hundreds is not None and 1 <= hundreds <= 9:
+                rem = parse_number(tokens[word_idx[pos + 2]]) if pos + 2 < len(word_idx) else None
+                if rem is not None and 1 <= rem <= 99:
+                    tokens[word_idx[pos]] = str(hundreds * 100 + rem)
+                    for k in range(word_idx[pos] + 1, word_idx[pos + 2] + 1):
+                        tokens[k] = ""
+                    pos += 3
+                    continue
+                tokens[word_idx[pos]] = str(hundreds * 100)
+                for k in range(word_idx[pos] + 1, word_idx[pos + 1] + 1):
+                    tokens[k] = ""
+                pos += 2
+                continue
+        # Lone "sau" near a reading cue -> "100"
+        if w_raw in _HUNDRED and near_cue(pos):
+            tokens[word_idx[pos]] = "100"
+            pos += 1
+            continue
+        pos += 1
+
+    # Re-index words after Pass 1 replacements, then Pass 2: decimal phrases & contextual single number words.
+    tokens = _SPLIT_TOKENS.findall("".join(tokens))
+    word_idx = [i for i, tok in enumerate(tokens) if _is_word(tok)]
+    pos = 0
+    while pos < len(word_idx):
+        tok = tokens[word_idx[pos]]
+        if pos + 2 < len(word_idx) and raw_low(pos + 1) in _POINT_WORDS:
+            left = parse_number(tok)
+            right = parse_number(tokens[word_idx[pos + 2]])
+            if left is not None and right is not None and 0 <= right <= 9:
+                tokens[word_idx[pos]] = f"{left}.{right}"
+                for k in range(word_idx[pos] + 1, word_idx[pos + 2] + 1):
+                    tokens[k] = ""
+                pos += 3
+                continue
+        if not tok.isdecimal():
+            val = parse_number(tok)
+            if val is not None and near_cue(pos):
+                # Do not convert month/day quantities like "saat mahine" or "do din".
+                nxt_norm = norm(pos + 1)
+                if nxt_norm not in MONTH_UNITS and nxt_norm not in DAY_UNITS:
+                    tokens[word_idx[pos]] = str(val)
+        pos += 1
+    return "".join(tokens)
+
 
 def _number(text: str) -> float:
     return float(re.sub(r"\s*(?:point|पॉइंट|दशमलव)\s*", ".", text.replace(" ", ""), flags=re.I))
 
 
 def readings_in(transcript: str) -> dict:
-    # shortcut: digits only ("103"), not spoken number words ("ek sau teen"); Saaras returns digits for readings.
-    text = transcript.translate(_DIGITS)
+    text = spoken_to_digits(transcript.translate(_DIGITS))
     found = {}
     for match in TEMPERATURE.finditer(text):
         value = _number(match.group(1) or match.group(2))
@@ -76,6 +193,41 @@ def readings_in(transcript: str) -> dict:
                                  for clause in re.split(r"[,.।?!|]| aur | और | lekin | लेकिन ", text)):
         found["mother_temp_f"] = found.pop("temp_f")
     return found
+
+
+def _bare_reading_correction(transcript: str, old: dict) -> dict:
+    """When a draft already has a reading, allow bare numeric corrections like 'nahi, 102 tha' or 'nahi 140/90 tha'."""
+    if not old:
+        return {}
+    text = spoken_to_digits(transcript.translate(_DIGITS))
+    # Ignore utterances that are correcting pregnancy month or child age in days.
+    words_norm = {normalize_token(tok) for tok in _SPLIT_TOKENS.findall(text) if _is_word(tok)}
+    if words_norm & (MONTH_UNITS | DAY_UNITS):
+        return {}
+    bp_match = BARE_BP.search(text)
+    if bp_match and "bp_sys" in old:
+        high, low = int(bp_match.group(1)), int(bp_match.group(2))
+        if 70 <= high <= 250 and 40 <= low < high:
+            return {"bp_sys": high, "bp_dia": low}
+    nums = list(re.finditer(_NUM, text, re.I))
+    if len(nums) != 1:
+        return {}
+    val = _number(nums[0].group(1))
+    if "temp_f" in old:
+        cand = round(val * 9 / 5 + 32, 1) if 34 <= val <= 43 else val
+        if 93 <= cand <= 108:
+            return {"temp_f": cand}
+    if "mother_temp_f" in old:
+        cand = round(val * 9 / 5 + 32, 1) if 34 <= val <= 43 else val
+        if 93 <= cand <= 108:
+            return {"mother_temp_f": cand}
+    if "bp_sys" in old and 70 <= val <= 250 and val == int(val):
+        return {"bp_sys": int(val)}
+    if "weight_kg" in old and 0.5 <= val <= 150:
+        return {"weight_kg": val}
+    if "hb" in old and 3 <= val <= 20:
+        return {"hb": val}
+    return {}
 
 
 def reading_symptoms(readings: dict, visit_type: str | None) -> list[str]:
@@ -151,9 +303,9 @@ def merge_readings(fields: dict, transcript: str, *, keep_symptoms: bool = False
     found, denied = other_in(transcript)
     if found or denied:
         fields["other"] = [code for code in dict.fromkeys([*(fields.get("other") or []), *found]) if code not in denied]
-    new = readings_in(transcript)
+    old = fields.get("readings") or {}
+    new = readings_in(transcript) or _bare_reading_correction(transcript, old)
     if new:
-        old = fields.get("readings") or {}
         stale = set() if keep_symptoms else set(reading_symptoms(old, fields.get("visit_type")))
         fields["readings"] = {**old, **new}
         fields["symptoms"] = [code for code in fields.get("symptoms", []) if code not in stale]

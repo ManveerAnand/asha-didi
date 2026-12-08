@@ -11,10 +11,10 @@ from app.nlu.intent import classify, is_filler, is_no_symptoms, is_uncertain, re
 from app.nlu.lexicon import contains, normalize_token, tokenize
 
 from . import llm, smalltalk
-from .rules_brain import ADD, ASK, is_work_query, parse_household, pending_turn, rules_turn, select_household
+from .rules_brain import ADD, ASK, PRONOUN_REF, is_work_query, parse_household, pending_turn, rule_extract, rules_turn, select_household
 from .tools import (
     DRAFT_STATE_KEYS, IDENTITY, TOOLS, Turn, find_matches, has_recent_readback, household_question, identity_query,
-    name_visit_matches, pair,
+    name_visit_matches, pair, split_visits,
 )
 
 
@@ -136,6 +136,25 @@ async def provider_turn(make_turn, providers, budget, visit_statement):
             budget.fallback_reason = f"{name}_no_visit_action" if visit_statement else f"{name}_no_action"
             return None
     return None
+
+
+def _rules_fully_understood(transcript, fields):
+    """True when rules extracted clinical facts and no colloquial symptom/service words went unparsed."""
+    tokens = [normalize_token(w) for w in tokenize(transcript) if w != "|"]
+    if len(tokens) > 14:
+        return False
+    token_set = set(tokens)
+    symptoms = set(fields.get("symptoms") or ())
+    services = set(fields.get("services_given") or ())
+    if (token_set & {"sir", "sar", "matha", "kapar", "सिर", "सर", "माथा", "कपार"}) and "headache" not in symptoms:
+        return False
+    if (token_set & {"iron", "आयरन", "आइरन"}) and "ifa_tablets" not in services:
+        return False
+    if (token_set & {"phat", "फट"}) and not (symptoms & {"headache", "severe_abdominal_pain"}):
+        return False
+    if (token_set & {"aankh", "aankhon", "आँख", "आंख"}) and "blurred_vision" not in symptoms:
+        return False
+    return True
 
 
 async def converse_turn(transcript, screen, state, draft, households, budget, *, allow_model=True, household_id=None):
@@ -272,6 +291,23 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
             return turn
     fast_intent = (clear_response or is_uncertain(transcript) or intent in {"hisaab", "today_list"}
                    or (add and not (add[1] or add[2] or "").strip()))
+    # Never wait on Gemini when deterministic rules already extract a complete, unambiguous visit or pronoun follow-up.
+    if not fast_intent and not draft and not state.get("pending") and not state.get("new_household") and not add:
+        is_question = ("?" in transcript or household_question(transcript)
+                       or contains(tokenize(transcript), "kya|kaun|kaunsa|kitna|kitne|kitni|what|which|how|क्या|कौन|कौनसा|कितना|कितने|कितनी"))
+        if not is_question and len(split_visits(transcript, households)) == 1:
+            preview = rule_extract(transcript, households)
+            pf = preview["fields"]
+            has_clinical = bool(pf["symptoms"] or pf["services_given"] or pf.get("readings") or pf.get("other"))
+            if (pf["beneficiary_id"] is not None and not preview["missing"]
+                    and not preview["candidates"] and not preview["low_confidence"] and has_clinical
+                    and _rules_fully_understood(transcript, pf)):
+                fast_intent = True
+            elif (pf["beneficiary_id"] is None and not preview["candidates"]
+                  and state.get("last_household_id") is not None and has_clinical
+                  and contains(tokenize(transcript), PRONOUN_REF)
+                  and _rules_fully_understood(transcript, pf)):
+                fast_intent = True
     configured = tuple(llm.providers()) if allow_model and not discarded and not fast_intent else ()
     if configured:
         visit_statement = intent == "log_visit" and not (

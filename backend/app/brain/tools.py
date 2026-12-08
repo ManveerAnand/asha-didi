@@ -12,7 +12,7 @@ from app.nlu.extract import (VISIT_TYPES, _CATEGORY_VISIT, _beneficiary, _househ
                              apply_correction, spoken_child_days)
 from app.nlu.numbers import DAY_UNITS, MONTH_UNITS, number_words_hi, number_words_roman, parse_number
 from app.nlu.intent import asks_stuck_money
-from app.nlu.readings import merge_readings
+from app.nlu.readings import merge_readings, reading_symptoms
 from app.nlu.speech import _SYMPTOM_LABELS, READBACK_ASK, child_age
 
 
@@ -312,8 +312,19 @@ def find_matches(query, households, *, in_candidates=False):
 
 def disambiguation(candidates):
     first_names = [h["name"].split()[0] for h in candidates]
+    distinct_firsts = {words(name) for name in first_names}
+    if len(distinct_firsts) > 1 and len(distinct_firsts) == len(candidates):
+        # Multiple different households named in one utterance: ask clearly which one to record first.
+        sep = ", " if len(candidates) > 2 else " "
+        roman = ", ".join(h["name"] for h in candidates[:-1])
+        hindi = ", ".join(h["name_hi"] for h in candidates[:-1])
+        return pair(
+            f"Pehle kiske ghar ki visit likhoon? {roman}{sep}ya {candidates[-1]['name']}?",
+            f"पहले किसके घर की विज़िट लिखूँ? {hindi}{sep}या {candidates[-1]['name_hi']}?",
+        )
+
     text, speech = "Kaun sa ghar?", "कौन सा घर?"
-    if len({words(name) for name in first_names}) == 1:
+    if len(distinct_firsts) == 1:
         text = f"Kaun si {first_names[0]}?"
         speech = f"कौन सी {candidates[0]['name_hi'].split()[0]}?"
 
@@ -354,12 +365,34 @@ def lookup_matches(transcript, households, *, in_candidates=False, purpose=None)
 
 def split_visits(transcript, households):
     parts = re.split(r"\s+(?:aur phir|phir|फिर|और फिर)\s+|[।;]\s*", transcript, flags=re.I)
+    via_aur = False
     if len(parts) == 1:
         parts = re.split(r"\s+(?:aur|और)\s+", transcript, maxsplit=1, flags=re.I)
+        via_aur = len(parts) > 1
     groups = [{h["id"] for h in find_matches(part, households)} for part in parts]
     if len(parts) > 1 and all(groups) and sum(map(len, groups)) == len(set().union(*groups)):
+        # Only split on bare "aur" when the first part actually carries visit details (not "Lalita aur Mamta ka BP check kiya").
+        if via_aur and len([w for w in lex.tokenize(parts[0]) if w != "|"]) <= 2:
+            return [transcript]
         return parts
     return [transcript]
+
+
+_REPHRASES = (
+    ("Kiske ghar se aa rahi hain?", pair("Kripaya mahila ya parivar ka naam bataiye?", "कृपया महिला या परिवार का नाम बताइए?")),
+    ("kaunsa mahina chal raha hai?", pair("Garbh ka kaunsa mahina chal raha hai, bataiye?", "गर्भ का कौन सा महीना चल रहा है, बताइए?")),
+    ("kitne din ka hai?", pair("Bachche ka janm kitne din pehle hua tha?", "बच्चे का जन्म कितने दिन पहले हुआ था?")),
+    ("Kaunsi visit thi?", pair("Is ghar mein kya jaanch ya seva di gayi?", "इस घर में क्या जाँच या सेवा दी गई?")),
+    ("Likh doon?", pair("Kya yeh jaankari register mein darj kar doon?", "क्या यह जानकारी रजिस्टर में दर्ज कर दूँ?")),
+    ("Samjhi nahi.", pair("Maaf kijiye, awaaz saaf nahi aayi. Kiske ghar ki visit likhni hai?", "माफ़ कीजिए, आवाज़ साफ़ नहीं आई। किसके घर की विज़िट लिखनी है?")),
+)
+
+
+def rephrase_question(reply):
+    for cue, alt in _REPHRASES:
+        if cue in reply["text"]:
+            return alt
+    return pair(f"Dobara poochh rahi hoon — {reply['text']}", f"दोबारा पूछ रही हूँ — {reply['speech']}")
 
 
 class Turn:
@@ -477,7 +510,7 @@ class Turn:
             if repeats:
                 self.readback_spoken = False
         elif original == previous:
-            self.reply = pair(f"Ji. {original['text']}", f"जी। {original['speech']}")
+            self.reply = rephrase_question(original)
         self.state["reply_repeats"] = repeats
         self.state["last_base_reply"] = original
         self.state["last_reply_unclear"] = self.unclear
@@ -552,7 +585,14 @@ class Turn:
     def stage_draft(self, result, *, first_question=None):
         narrated = (self.state.get("draft_utterances") or [self.draft["transcript"]]) if self.draft else []
         narrated = [*narrated, self.transcript][-12:]
-        result = {**result, "fields": grounded_referral(result["fields"], narrated)}
+        fields = grounded_referral(result["fields"], narrated)
+        # Ensure reading-implied danger symptoms (e.g. high_bp from BP 150/95) are always merged into the draft.
+        implied = reading_symptoms(fields.get("readings") or {}, fields.get("visit_type"))
+        if implied:
+            fields = {**fields, "symptoms": list(dict.fromkeys([*fields.get("symptoms", ()), *implied]))}
+        result = {**result, "fields": fields}
+        if fields.get("beneficiary_id") is not None:
+            self.state["last_household_id"] = fields["beneficiary_id"]
         self.draft = routes.draft_details(
             {"draft_id": self.draft["draft_id"] if self.draft else uuid4().hex,
              "transcript": self.draft["transcript"] if self.draft else self.transcript, **result},
@@ -613,6 +653,7 @@ class Turn:
         purpose = household_question(self.transcript) or (self.state.get("pending") or {}).get("purpose") or question
         detail = routes.household_detail(id)
         lines = detail["open_claims"]
+        self.state["last_household_id"] = id
         self.state.pop("pending", None)
         self.state.pop("awaiting_next_house", None)
         action = {"type": "show_household", **detail}

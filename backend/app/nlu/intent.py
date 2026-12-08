@@ -29,8 +29,8 @@ _SAVE_PHRASES = "mark it as done|mark as done|kar do|kardo|kar dijiye|कर द
 _SAVE_SUPPORT = lex.normalized_set("mark it as done likh lo लिख लो")
 _STOP = lex.normalized_set("ruko rukko wait bas enough रुको रुकिए बस")
 _FILLERS = lex.normalized_set(
-    "matlab woh vo to toh um uh hmm hm er acha achha actually basically "
-    "मतलब वो वह तो अं ह्म्म हम्म अच्छा"
+    "matlab woh vo to toh um umm ummm uh uhh uhhh hmm hm hmmm er err acha achha achaa acchaa ahem actually basically "
+    "मतलब वो वह तो अं ह्म्म हम्म हम्मम अच्छा"
 )
 _FILLER_ASSENT = lex.normalized_set("haan han ha हाँ हां हँ हा")
 # Exclamations and stray copulas the streaming recogniser emits on their own; never a request.
