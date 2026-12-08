@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEventHandler, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEventHandler, type ReactNode } from "react";
 import type { Today } from "./api";
 import { formatShortDateCompact, getActiveLang, t } from "./i18n";
 import { ProgressRing, TodayTriage, todayProgress } from "./today";
@@ -111,12 +111,25 @@ export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, of
   onMic: () => void; onSamples: () => void; onType: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const dockRef = useRef<HTMLDivElement>(null);
   const listening = phase === "listening";
   const speaking = phase === "speaking";
   const processing = waiting || phase === "transcribing";
   const idle = phase === "idle" && !processing;
   const hint = message || (offline ? t("voiceOfflineHint") : prompt || t("voicePromptDefault"));
   useEffect(() => setExpanded(false), [spoken, phase]);
+  useEffect(() => {
+    const el = dockRef.current;
+    if (!el) return;
+    const sync = () => document.documentElement.style.setProperty("--dock-height", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      document.documentElement.style.removeProperty("--dock-height");
+    };
+  }, []);
 
   const caption = listening ? (partial || t("voiceListening")) : speaking ? spoken : processing ? t("voiceThinking") : hint;
   const micStateText = listening
@@ -149,7 +162,7 @@ export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, of
 
   const visualPhase: VoicePhase = processing ? "transcribing" : phase;
 
-  return <div className={`voice-dock voice-dock--${offline && idle ? "offline" : visualPhase}`}>
+  return <div ref={dockRef} className={`voice-dock voice-dock--${offline && idle ? "offline" : visualPhase}`}>
     {stateBanner && <p className="voice-state" role="status">
       <span className="voice-state-dot" aria-hidden="true" />
       {stateBanner}

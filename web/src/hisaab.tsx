@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, type HisaabData, type Household } from "./api";
-import { formatMonthYear, formatWhatsappSummary, getActiveLang, lookupHouseholdName, t } from "./i18n";
+import { cleanDisplaySpeech, formatMonthYear, formatWhatsappSummary, getActiveLang, lookupHouseholdName, t } from "./i18n";
 import { claimLabel, Icon, money, Notice, RateSource, SkeletonList, Status } from "./ui";
 
 export function Hisaab({ data, households, failed, onRetry, onSpeak, busy }: {
@@ -69,8 +69,8 @@ export function Hisaab({ data, households, failed, onRetry, onSpeak, busy }: {
       <ul>
         {data.pending_followup.map((line) => {
           const text = lang === "hi"
-            ? (line.reason_speech || lookupHouseholdName(line.household_id, line.name, households, lang))
-            : (line.reason_text || line.name);
+            ? cleanDisplaySpeech(line.reason_speech || lookupHouseholdName(line.household_id, line.name, households, lang), lang)
+            : cleanDisplaySpeech(line.reason_text || line.name, lang);
           return <li key={line.id}>{text}</li>;
         })}
       </ul>

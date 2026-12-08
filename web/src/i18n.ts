@@ -37,8 +37,8 @@ const hi = {
   greetEvening: "शुभ संध्या",
   greetLine: "{salutation}, मीना दीदी",
   navAsha: "आशा",
-  navAnm: "एएनएम",
-  navSwitchToAnm: "एएनएम स्क्रीन खोलें",
+  navAnm: "सुपरवाइज़र",
+  navSwitchToAnm: "सुपरवाइज़र स्क्रीन खोलें",
   navSwitchToAsha: "आशा स्क्रीन खोलें",
   navViewLabel: "स्क्रीन चुनें",
   settingsLabel: "सेटिंग्स और भाषा",
@@ -196,7 +196,7 @@ const hi = {
   resultClaimAdded: "प्रोत्साहन राशि जुड़ गई",
   resultConditionPending: "शर्त बाकी है",
   resultVisitSaved: "घर की जाँच दर्ज हो गई",
-  resultAwaitingAnm: "एएनएम की मंज़ूरी बाकी",
+  resultAwaitingAnm: "सुपरवाइज़र की मंज़ूरी बाकी",
   resultMonthTotal: "इस महीने का हिसाब {amount}",
   resultConditionNote: "शर्त पूरी होने पर यह राशि जुड़ेगी।",
   resultBackToday: "आज के घर पर लौटिए",
@@ -253,8 +253,8 @@ const hi = {
   hisaabMonthLabel: "{month} · इस महीने का हिसाब",
   hisaabHeroSummary: "इस महीने {earned} मिला · {stuck} अटका है",
   hisaabRoutineSeparate: "नियमित मानदेय {amount} अलग",
-  hisaabApproved: "एएनएम ने मंज़ूर किया",
-  hisaabAwaiting: "एएनएम की मंज़ूरी बाकी",
+  hisaabApproved: "सुपरवाइज़र ने मंज़ूर किया",
+  hisaabAwaiting: "सुपरवाइज़र की मंज़ूरी बाकी",
   hisaabStuckTitle: "पैसा कहाँ अटका है",
   hisaabOpenForm: "दावा प्रपत्र खोलें",
   hisaabCopyWhatsapp: "व्हाट्सऐप के लिए कॉपी करें",
@@ -290,7 +290,7 @@ const hi = {
   anmLoading: "दावे लोड हो रहे हैं…",
   anmLoadFailed: "दावे अभी नहीं खुल पाए।",
   anmRetry: "दावे दोबारा लाएँ",
-  anmPinTitle: "एएनएम पिन दर्ज कीजिए",
+  anmPinTitle: "सुपरवाइज़र पिन दर्ज कीजिए",
   anmPinPlaceholder: "4 अंकों का पिन",
   anmPinSubmit: "खोलें",
   anmPinWrong: "पिन ग़लत है। दोबारा दर्ज कीजिए।",
@@ -321,7 +321,7 @@ const hi = {
   anmBulkDone: "{done} दावे मंज़ूर हुए · 0 बाकी।",
   anmBulkPartial: "{done} दावे मंज़ूर हुए · {left} बाकी। दोबारा कोशिश करें।",
   anmReferralRecorded: "पीएचसी भेजना दर्ज है।",
-  anmQueryLabel: "एएनएम का सवाल",
+  anmQueryLabel: "सुपरवाइज़र का सवाल",
   anmQuerySent: "सवाल भेज दिया गया।",
   anmQueryFor: "{name} के लिए सवाल",
   anmSendQuery: "सवाल भेजें",
@@ -345,7 +345,7 @@ const hi = {
   tourStep4: "हाँ बोलिए या ‘हाँ, लिख दीजिए’ बटन दबाइए",
   tourStep5: "हिसाब बढ़ गया — हर जाँच की राशि यहाँ दिखेगी",
   tourStep5NoSave: "हर जाँच का हिसाब यहाँ दिखेगा",
-  tourStep6: "एएनएम यहाँ से मंज़ूरी देती हैं",
+  tourStep6: "सुपरवाइज़र यहाँ से मंज़ूरी देती हैं",
   tourViewedHome: "घर की जानकारी खुल गई",
   tourSavedClaim: "जाँच दर्ज हो गई",
   tourAtHisaab: "यहाँ हर जाँच का हिसाब है",
@@ -385,8 +385,8 @@ const hinglish: Record<StringKey, string> = {
   greetEvening: "Shubh sandhya",
   greetLine: "{salutation}, Meena didi",
   navAsha: "ASHA",
-  navAnm: "ANM",
-  navSwitchToAnm: "ANM screen kholein",
+  navAnm: "Supervisor",
+  navSwitchToAnm: "Supervisor screen kholein",
   navSwitchToAsha: "ASHA screen kholein",
   navViewLabel: "Screen chunein",
   settingsLabel: "Settings aur bhasha",
@@ -544,7 +544,7 @@ const hinglish: Record<StringKey, string> = {
   resultClaimAdded: "Protsahan rashi jud gayi",
   resultConditionPending: "Shart baaki hai",
   resultVisitSaved: "Ghar ki jaanch darj ho gayi",
-  resultAwaitingAnm: "ANM ki manzoori baaki",
+  resultAwaitingAnm: "Supervisor ki manzoori baaki",
   resultMonthTotal: "Is mahine ka hisaab {amount}",
   resultConditionNote: "Shart poori hone par yeh rashi judegi.",
   resultBackToday: "Aaj ke ghar par lautiye",
@@ -601,8 +601,8 @@ const hinglish: Record<StringKey, string> = {
   hisaabMonthLabel: "{month} · Is mahine ka hisaab",
   hisaabHeroSummary: "Is mahine {earned} mila · {stuck} atka hai",
   hisaabRoutineSeparate: "Niyamit mandey {amount} alag",
-  hisaabApproved: "ANM ne manzoor kiya",
-  hisaabAwaiting: "ANM ki manzoori baaki",
+  hisaabApproved: "Supervisor ne manzoor kiya",
+  hisaabAwaiting: "Supervisor ki manzoori baaki",
   hisaabStuckTitle: "Paisa kahan atka hai",
   hisaabOpenForm: "Dawa prapatra kholein",
   hisaabCopyWhatsapp: "WhatsApp ke liye copy karein",
@@ -638,7 +638,7 @@ const hinglish: Record<StringKey, string> = {
   anmLoading: "Dawe aa rahe hain…",
   anmLoadFailed: "Dawe abhi nahi khul paaye.",
   anmRetry: "Dawe dobara laayein",
-  anmPinTitle: "ANM PIN darj kijiye",
+  anmPinTitle: "Supervisor PIN darj kijiye",
   anmPinPlaceholder: "4 ankon ka PIN",
   anmPinSubmit: "Kholein",
   anmPinWrong: "PIN galat hai. Dobara darj kijiye.",
@@ -669,7 +669,7 @@ const hinglish: Record<StringKey, string> = {
   anmBulkDone: "{done} dawe manzoor hue · 0 baaki.",
   anmBulkPartial: "{done} dawe manzoor hue · {left} baaki. Dobara koshish karein.",
   anmReferralRecorded: "PHC bhejna darj hai.",
-  anmQueryLabel: "ANM ka sawaal",
+  anmQueryLabel: "Supervisor ka sawaal",
   anmQuerySent: "Sawaal bhej diya gaya.",
   anmQueryFor: "{name} ke liye sawaal",
   anmSendQuery: "Sawaal bhejein",
@@ -693,7 +693,7 @@ const hinglish: Record<StringKey, string> = {
   tourStep4: "Haan boliye ya ‘Haan, likh dijiye’ button dabaiye",
   tourStep5: "Hisaab badh gaya — har jaanch ki rashi yahan dikhegi",
   tourStep5NoSave: "Har jaanch ka hisaab yahan dikhega",
-  tourStep6: "ANM yahan se manzoori deti hain",
+  tourStep6: "Supervisor yahan se manzoori deti hain",
   tourViewedHome: "Ghar ki jankari khul gayi",
   tourSavedClaim: "Jaanch darj ho gayi",
   tourAtHisaab: "Yahan har jaanch ka hisaab hai",
@@ -731,8 +731,8 @@ const en: Record<StringKey, string> = {
   greetEvening: "Good evening",
   greetLine: "{salutation}, Meena",
   navAsha: "ASHA",
-  navAnm: "ANM",
-  navSwitchToAnm: "Open ANM supervisor screen",
+  navAnm: "Supervisor",
+  navSwitchToAnm: "Open supervisor screen",
   navSwitchToAsha: "Open ASHA worker screen",
   navViewLabel: "Switch role",
   settingsLabel: "Settings and language",
@@ -890,7 +890,7 @@ const en: Record<StringKey, string> = {
   resultClaimAdded: "Incentive added",
   resultConditionPending: "Condition pending",
   resultVisitSaved: "Home visit saved",
-  resultAwaitingAnm: "Awaiting ANM approval",
+  resultAwaitingAnm: "Awaiting supervisor approval",
   resultMonthTotal: "This month's earnings {amount}",
   resultConditionNote: "This amount will be added once the condition is completed.",
   resultBackToday: "Back to today's homes",
@@ -947,8 +947,8 @@ const en: Record<StringKey, string> = {
   hisaabMonthLabel: "{month} · Monthly incentives",
   hisaabHeroSummary: "Earned {earned} this month · {stuck} on hold",
   hisaabRoutineSeparate: "Routine monthly honorarium {amount} separate",
-  hisaabApproved: "Approved by ANM",
-  hisaabAwaiting: "Awaiting ANM approval",
+  hisaabApproved: "Approved by supervisor",
+  hisaabAwaiting: "Awaiting supervisor approval",
   hisaabStuckTitle: "Why payment is on hold",
   hisaabOpenForm: "Open claim voucher",
   hisaabCopyWhatsapp: "Copy summary for WhatsApp",
@@ -984,7 +984,7 @@ const en: Record<StringKey, string> = {
   anmLoading: "Loading claims…",
   anmLoadFailed: "Could not load claims.",
   anmRetry: "Reload claims",
-  anmPinTitle: "Enter ANM PIN",
+  anmPinTitle: "Enter supervisor PIN",
   anmPinPlaceholder: "4-digit PIN",
   anmPinSubmit: "Unlock",
   anmPinWrong: "Incorrect PIN. Please try again.",
@@ -1015,7 +1015,7 @@ const en: Record<StringKey, string> = {
   anmBulkDone: "Approved {done} claims · 0 remaining.",
   anmBulkPartial: "Approved {done} claims · {left} remaining. Please try again.",
   anmReferralRecorded: "PHC escort recorded.",
-  anmQueryLabel: "ANM query",
+  anmQueryLabel: "Supervisor query",
   anmQuerySent: "Query sent.",
   anmQueryFor: "Query for {name}",
   anmSendQuery: "Send query",
@@ -1129,19 +1129,19 @@ const CATEGORIES: Record<Category, Tri> = {
 const STATUSES: Record<ClaimStatus, Tri> = {
   condition_pending: ["शर्त बाकी", "Shart baaki", "Condition pending"],
   ready: ["दिन का इंतज़ार", "Din ka intezaar", "Waiting for due date"],
-  awaiting_anm: ["एएनएम के पास", "ANM ke paas", "With ANM"],
+  awaiting_anm: ["सुपरवाइज़र के पास", "Supervisor ke paas", "With supervisor"],
   approved: ["मंज़ूर", "Manzoor", "Approved"],
   queried: ["सवाल है", "Sawaal hai", "Queried"],
   paid: ["मिल गया", "Mil gaya", "Paid"],
 };
 
 const CLAIMS: Record<ClaimCode, Tri> = {
-  JSY_ANC: ["गर्भ की जाँच प्रोत्साहन", "JSY garbh ki jaanch", "Antenatal checkup (JSY)"],
-  JSY_DELIVERY: ["अस्पताल में प्रसव", "JSY aspataal mein prasav", "Institutional delivery (JSY)"],
+  JSY_ANC: ["गर्भ की जाँच प्रोत्साहन", "Garbh ki jaanch protsahan", "Antenatal checkup"],
+  JSY_DELIVERY: ["अस्पताल में प्रसव", "Aspataal mein prasav", "Institutional delivery"],
   HRP_VISIT: ["उच्च जोखिम डॉक्टर जाँच", "Uchch jokhim doctor jaanch", "High-risk doctor checkup"],
   HRP_OUTCOME: ["उच्च जोखिम स्वस्थ परिणाम", "Uchch jokhim swasth parinaam", "High-risk healthy outcome"],
-  HBNC: ["नवजात की देखभाल", "Navjaat ki dekhbhaal", "Newborn home care (HBNC)"],
-  HBYC: ["छोटे बच्चे की जाँच", "Chhote bachche ki jaanch", "Young child care (HBYC)"],
+  HBNC: ["नवजात की देखभाल", "Navjaat ki dekhbhaal", "Newborn home care"],
+  HBYC: ["छोटे बच्चे की जाँच", "Chhote bachche ki jaanch", "Young child care"],
   FULL_IMMUNISATION: ["पूरा टीकाकरण", "Poora teekakaran", "Full immunisation"],
   COMPLETE_IMMUNISATION: ["संपूर्ण टीकाकरण (2 साल)", "Sampoorn teekakaran (2 saal)", "Complete immunisation (2 yr)"],
   FP_REFERRAL: ["परिवार नियोजन", "Parivar niyojan", "Family planning"],
@@ -1284,20 +1284,47 @@ export function lookupHouseholdName(
   return fallbackName ?? "";
 }
 
+const HI_SPEECH_CLEAN: ReadonlyArray<readonly [RegExp, string]> = [
+  [/आज बच्चे का ([^।]+) दिन है।\s*एच बी एन सी विज़िट।?/g, "नवजात की देखभाल ($1 दिन)"],
+  [/([^।]+) को बच्चे का ([^।]+) दिन है।\s*एच बी एन सी विज़िट।?/g, "$1 को नवजात की देखभाल ($2 दिन)"],
+  [/एच\s*बी\s*एन\s*सी(?:\s*विज़िट)?/g, "नवजात की देखभाल"],
+  [/ए\s*एन\s*सी(?:\s*विज़िट)?/g, "गर्भ की जाँच"],
+  [/एच\s*बी\s*वाई\s*सी(?:\s*विज़िट)?/g, "छोटे बच्चे की जाँच"],
+  [/ए\s*एन\s*एम/g, "सुपरवाइज़र"],
+  [/पी\s*एच\s*सी/g, "पीएचसी"],
+  [/बी\s*पी/g, "बीपी"],
+  [/एच\s*बी/g, "एचबी"],
+  [/टी\s*टी/g, "टीटी"],
+  [/एस\s*एन\s*सी\s*यू/g, "नवजात विशेष केंद्र"],
+];
+const HINGLISH_CLEAN: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\bHBNC(?:\s+visit)?\b/gi, "navjaat ki dekhbhaal"],
+  [/\bANC(?:\s+visit)?\b/gi, "garbh ki jaanch"],
+  [/\bHBYC(?:\s+visit)?\b/gi, "chhote bachche ki jaanch"],
+  [/\bANM\b/g, "Supervisor"],
+];
+
+export function cleanDisplaySpeech(text: string, lang: Lang = activeLang): string {
+  if (!text) return "";
+  const rules = lang === "hi" ? HI_SPEECH_CLEAN : lang === "hinglish" ? HINGLISH_CLEAN : null;
+  return rules ? rules.reduce((acc, [re, sub]) => acc.replace(re, sub), text) : text;
+}
+
 export function displaySpoken(item: SpokenText | null | undefined, lang: Lang = activeLang): string {
   if (!item) return "";
-  return lang === "hi" ? (item.speech || item.text) : (item.text || item.speech);
+  const raw = lang === "hi" ? (item.speech || item.text) : (item.text || item.speech);
+  return cleanDisplaySpeech(raw, lang);
 }
 
 export function displayTodayReason(item: TodayItem, lang: Lang = activeLang): string {
-  if (lang === "hi") return item.why_speech || item.reason_speech || item.why_text || item.reason_text;
+  if (lang === "hi") return cleanDisplaySpeech(item.why_speech || item.reason_speech || item.why_text || item.reason_text, "hi");
   if (lang === "en") {
     const label = visitTypeLabel(item.kind, "en");
     if (item.urgency === "danger" || item.priority === "red") return `Urgent follow-up needed (${label})`;
     if (item.urgency === "overdue" && item.due_by) return `${label} overdue`;
     return `${label} scheduled`;
   }
-  return item.why_text || item.reason_text;
+  return cleanDisplaySpeech(item.why_text || item.reason_text, "hinglish");
 }
 
 export function formatReadingTags(r: Readings = {}, lang: Lang = activeLang): string[] {
@@ -1347,7 +1374,7 @@ export function formatWhatsappSummary(
     [`मीना देवी · ${month}`, `Meena Devi · ${month}`, `Meena Devi · ${month}`],
     [`कुल कमाई: ${moneyFn(data.earned)}`, `Kul kamai: ${moneyFn(data.earned)}`, `Total earned: ${moneyFn(data.earned)}`],
     [`मंज़ूर: ${moneyFn(data.approved)}`, `Manzoor: ${moneyFn(data.approved)}`, `Approved: ${moneyFn(data.approved)}`],
-    [`एएनएम के पास: ${moneyFn(data.awaiting_anm)}`, `ANM ke paas: ${moneyFn(data.awaiting_anm)}`, `Awaiting ANM: ${moneyFn(data.awaiting_anm)}`],
+    [`सुपरवाइज़र के पास: ${moneyFn(data.awaiting_anm)}`, `Supervisor ke paas: ${moneyFn(data.awaiting_anm)}`, `Awaiting supervisor: ${moneyFn(data.awaiting_anm)}`],
     [`अटका हुआ: ${moneyFn(data.pending_followup_total)}`, `Atka hua: ${moneyFn(data.pending_followup_total)}`, `On hold: ${moneyFn(data.pending_followup_total)}`],
     [`नियमित मानदेय (अलग): ${moneyFn(data.routine_monthly)}`, `Niyamit mandey (alag): ${moneyFn(data.routine_monthly)}`, `Routine honorarium (separate): ${moneyFn(data.routine_monthly)}`],
   ];
