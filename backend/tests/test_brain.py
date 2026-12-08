@@ -418,10 +418,12 @@ def test_provider_fallback_logs_exception_without_key(client, monkeypatch, caplo
     with caplog.at_level(logging.INFO, logger="uvicorn.error"):
         reply = turn(client, "Lalita Devi paanch mahine")
     assert reply["brain"] == "rules"
-    lines = [record.message for record in caplog.records if record.message.startswith("converse brain=")]
+    lines = [record.message for record in caplog.records if '"event":"converse"' in record.message]
     assert len(lines) == 1
-    assert "brain=rules rounds=0 total_ms=" in lines[0]
-    assert "fallback_reason=gemini_ValueError" in lines[0]
+    parsed = json.loads(lines[0])
+    assert parsed["brain"] == "rules" and parsed["rounds"] == 0 and isinstance(parsed["total_ms"], int)
+    assert parsed["fallback_reason"] == "gemini_ValueError"
+    assert parsed["request_id"]
     assert "private-test-key" not in caplog.text
     assert "Lalita Devi paanch mahine" not in lines[0]
 
@@ -507,7 +509,8 @@ def test_whole_turn_budget_cancels_repeated_rounds(client, monkeypatch, caplog):
     assert len(requests) == 2
     assert requests[1][0].extensions["timeout"]["read"] < 0.12
     assert time.monotonic() - started < 0.6
-    assert "rounds=2" in caplog.text and "fallback_reason=gemini_timeout" in caplog.text
+    entry = json.loads([r.message for r in caplog.records if '"event":"converse"' in r.message][-1])
+    assert entry["rounds"] == 2 and entry["fallback_reason"] == "gemini_timeout"
 
 
 def test_endpoint_deadline_also_covers_slow_deterministic_work(client, monkeypatch, caplog):
@@ -523,7 +526,8 @@ def test_endpoint_deadline_also_covers_slow_deterministic_work(client, monkeypat
     assert response.status_code == 503
     assert response.json()["error"] == "conversation deadline exceeded"
     assert time.monotonic() - started < 0.7
-    assert "rounds=0" in caplog.text and "fallback_reason=server_deadline" in caplog.text
+    entry = json.loads([r.message for r in caplog.records if '"event":"converse"' in r.message][-1])
+    assert entry["rounds"] == 0 and entry["fallback_reason"] == "server_deadline"
 
 
 @pytest.mark.parametrize("confirmation", ["हाँ मार्क कर दो", "ok mark it as done"])

@@ -23,6 +23,7 @@ NO_WORKSPACE = ("/api/health", "/api/tts", "/api/stt")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    security.limiter.reset()
     if workspace.single_file():
         create_tables()
         seed_if_empty()
