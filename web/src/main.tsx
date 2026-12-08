@@ -46,6 +46,7 @@ import offlineLines from "./voice/offline-lines.json";
 // `?duplex=1` streams voice over one WebSocket; without the flag these are the classic ./voice functions.
 import { bargedIn, cancelSpeech, converse, listenOnce, speak, stopListening } from "./voice/duplex";
 import type { VoicePhase } from "./voice-orb";
+import "./tokens.css";
 import "./styles.css";
 
 type Page = ConversationScreen | "anm";

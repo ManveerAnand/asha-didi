@@ -1,0 +1,81 @@
+/* ASHA Didi Design Tokens — High-contrast, sunlight-readable public-health palette */
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --surface-page: #f6f7f5;
+  --surface-card: #ffffff;
+  --surface-subtle: #edf1ef;
+  --surface-backdrop: rgba(15, 29, 36, 0.68);
+
+  /* Ink (WCAG AAA on white & page surfaces) */
+  --ink-primary: #14212b;
+  --ink-secondary: #3f505c;
+  --ink-inverse: #ffffff;
+
+  /* Borders */
+  --border-subtle: #d3dce0;
+  --border-strong: #647683;
+
+  /* Single primary public-health brand accent (deep teal) */
+  --brand: #0e5a5a;
+  --brand-hover: #0a4646;
+  --brand-soft: #e3f2f0;
+  --brand-border: #7fb5ae;
+
+  /* Warm primary action (mic & confirm — AAA dark ink on amber) */
+  --action: #f09a1a;
+  --action-hover: #df8b0e;
+  --action-soft: #fef3dc;
+  --action-border: #c57a0d;
+
+  /* Semantic status colours — used strictly for meaning */
+  --danger: #b42318;
+  --danger-ink: #8a1b12;
+  --danger-soft: #fdf0ef;
+  --danger-border: #e5a19b;
+
+  --warn: #8f4f03;
+  --warn-soft: #fef4e2;
+  --warn-border: #dfa957;
+
+  --ok: #136b3f;
+  --ok-soft: #e6f5ec;
+  --ok-border: #8ec9a7;
+
+  /* Typography — Devanagari-first with clean offline system fallbacks */
+  --font-sans: "Noto Sans Devanagari", "Kohinoor Devanagari", "Nirmala UI", system-ui, -apple-system, sans-serif;
+  --user-text-scale: 1;
+  --text-base: calc(17px * var(--user-text-scale));
+  --text-xs: 0.82rem;
+  --text-sm: 0.92rem;
+  --text-md: 1.06rem;
+  --text-lg: 1.24rem;
+  --text-xl: 1.52rem;
+  --text-2xl: 2rem;
+  --lh-tight: 1.24;
+  --lh-body: 1.44;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+
+  /* Radii (3 purposeful steps + pill) */
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+
+  /* Minimal elevation */
+  --shadow-bar: 0 -2px 12px rgba(20, 33, 43, 0.08);
+  --shadow-popover: 0 8px 24px rgba(20, 33, 43, 0.16);
+
+  /* Layout & Touch targets */
+  --app-width: 468px;
+  --touch-min: 48px;
+  --focus-ring: 3px solid var(--brand);
+}
