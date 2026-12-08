@@ -379,6 +379,7 @@ const hi = {
   engineModeOnlineHint: "हमेशा ऑनलाइन सेवा का उपयोग (गुणवत्ता जाँच)",
   engineModeLocalHint: "कोई ऑनलाइन कॉल नहीं — पूरी तरह फ़ोन पर",
   engineLocalBanner: "सिर्फ़ फ़ोन मोड · कोई ऑनलाइन कॉल नहीं",
+  voiceWaitMoment: "एक सेकंड…",
 } as const;
 
 export type StringKey = keyof typeof hi;
@@ -735,6 +736,7 @@ const hinglish: Record<StringKey, string> = {
   engineModeOnlineHint: "Hamesha online seva ka upyog (quality test)",
   engineModeLocalHint: "Koi online call nahi — poori tarah phone par",
   engineLocalBanner: "Local only mode · koi online call nahi",
+  voiceWaitMoment: "Ek second…",
 };
 
 const en: Record<StringKey, string> = {
@@ -1089,6 +1091,7 @@ const en: Record<StringKey, string> = {
   engineModeOnlineHint: "Always use online APIs to test online quality",
   engineModeLocalHint: "No API calls at all — works like airplane mode",
   engineLocalBanner: "Local only mode · no online API calls",
+  voiceWaitMoment: "One moment…",
 };
 
 const DICT: Record<Lang, Record<StringKey, string>> = { hi, hinglish, en };

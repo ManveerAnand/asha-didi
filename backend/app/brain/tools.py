@@ -812,14 +812,60 @@ class Turn:
         schedule, reply = schedule_reply(self.transcript, period)
         self.state.pop("awaiting_next_house", None)
         self.say(reply, {"type": "show_today", "today": schedule})
-        return schedule
+        return {
+            "date": schedule["date"],
+            "progress": schedule.get("progress"),
+            "items": [
+                {
+                    "name": item["name"],
+                    "name_hi": item["name_hi"],
+                    "urgency": item.get("urgency"),
+                    "kind": item.get("kind"),
+                    "reason": item.get("reason_text"),
+                    "reason_hi": item.get("reason_speech"),
+                    "why": item.get("why_text"),
+                    "why_hi": item.get("why_speech"),
+                    "rupees_at_stake": item.get("rupees_at_stake"),
+                    "done_today": item.get("done_today"),
+                }
+                for item in schedule["items"][:10]
+            ],
+        }
 
     def get_hisaab(self, month=None):
         summary = routes.hisaab(month)
         self.state.pop("awaiting_next_house", None)
         reply = pair(summary["stuck_text"], summary["stuck_speech"]) if asks_stuck_money(self.transcript) else summary
         self.say(reply, {"type": "show_hisaab", "hisaab": summary})
-        return {key: value for key, value in summary.items() if key not in ("lines", "pending_followup")}
+        pending = summary.get("pending_followup") or []
+        by_household: dict[str, dict] = {}
+        for item in pending:
+            key = item["name"]
+            entry = by_household.setdefault(key, {"name": item["name"], "name_hi": item["name_hi"], "amount": 0})
+            entry["amount"] += item["amount"]
+        top_stuck = max(by_household.values(), key=lambda x: x["amount"], default=None)
+        return {
+            "month": summary["month"],
+            "earned": summary["earned"],
+            "approved": summary["approved"],
+            "awaiting_anm": summary["awaiting_anm"],
+            "pending_followup_total": summary["pending_followup_total"],
+            "routine_monthly": summary["routine_monthly"],
+            "top_stuck": top_stuck,
+            "stuck_items": [
+                {
+                    "name": item["name"],
+                    "name_hi": item["name_hi"],
+                    "amount": item["amount"],
+                    "condition": item.get("condition"),
+                    "condition_hi": item.get("condition_hi"),
+                    "reason": item.get("reason_text"),
+                    "reason_hi": item.get("reason_speech"),
+                    "due_date": item.get("due_date"),
+                }
+                for item in pending[:8]
+            ],
+        }
 
     def resume_draft_after_query(self):
         if not self.draft or self.draft_dirty or not any(

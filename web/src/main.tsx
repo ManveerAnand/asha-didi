@@ -863,9 +863,16 @@ function App() {
       setLastReply("");
       const previous = saving ? await api.household(target) : null;
       let response: ConversationReply;
+      // Show & play a short "ek second…" cue ONLY if the model takes > 1.5 s.
+      const waitTimer = window.setTimeout(() => {
+        if (epoch !== voiceEpoch.current) return;
+        setVoiceMessage(t("voiceWaitMoment", undefined, langRef.current));
+        void speakOffline("एक सेकंड");
+      }, 1500);
       try {
         response = await converse(startHousehold ? null : sessionId.current, transcript, screen, selectedHousehold, guided || undefined);
       } catch (error) {
+        window.clearTimeout(waitTimer);
         if (!previous && !guided && error instanceof ApiError && (error.status === 429 || error.status === 503 || error.status === 0)) {
           // Never show 429 or try-later walls: degrade silently to the local rules brain + stitched Bulbul clips.
           setBrain("rules");
@@ -891,7 +898,10 @@ function App() {
         const checkMsg = t("draftCheckSaved", undefined, langRef.current);
         setFailure({ text: checkMsg, retry: () => void run(check, checkMsg) });
         return;
+      } finally {
+        window.clearTimeout(waitTimer);
       }
+      setVoiceMessage("");
       if (epoch !== voiceEpoch.current) return;
       const openedDraft = response.actions.find((action) => action.type === "show_draft");
       const beneficiary = openedDraft?.draft.fields.beneficiary_id;
@@ -924,9 +934,14 @@ function App() {
       setTypingSeed("");
       const expect = response.expect_reply && !(stage === 3 && confirmed);
       setExpectReply(expect);
-      setPrompt(expect ? nextPrompt(response, langRef.current) : "");
+      setPrompt(expect && !response.silent ? nextPrompt(response, langRef.current) : "");
       const readToday = applyReply(response);
-      void say(response.reply, expect || (selectedHousehold !== undefined && beneficiary === selectedHousehold), epoch, readToday, stage === 2);
+      if (response.silent || !response.reply.speech.trim()) {
+        // Stay completely quiet (fillers, side-talk, half-sentence, or "ruko"/"chup").
+        if (expect && navigator.onLine && !isLocalOnlyMode()) void capture(true);
+      } else {
+        void say(response.reply, expect || (selectedHousehold !== undefined && beneficiary === selectedHousehold), epoch, readToday, stage === 2);
+      }
     }, isSample ? t("sampleFailed", undefined, langRef.current) : undefined);
   }
 

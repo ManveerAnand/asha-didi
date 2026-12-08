@@ -27,13 +27,16 @@ def client(monkeypatch, tmp_path):
         yield api
 
 
-def turn(client, transcript, previous=None, screen="home"):
+def turn(client, transcript, previous=None, screen="home", engine_mode="auto"):
     response = client.post("/api/converse", json={
-        "session_id": previous["session_id"] if previous else None, "transcript": transcript, "screen": screen,
+        "session_id": previous["session_id"] if previous else None, "transcript": transcript,
+        "screen": screen, "engine_mode": engine_mode,
     })
     assert response.status_code == 200, response.text
     data = response.json()
-    assert set(data) == {"session_id", "reply", "actions", "expect_reply", "brain"}
+    assert {"session_id", "reply", "actions", "expect_reply", "brain"} <= set(data) <= {
+        "session_id", "reply", "actions", "expect_reply", "brain", "silent",
+    }
     assert set(data["reply"]) == {"text", "speech"}
     # Tone: "didi" at most once in any reply, across every conversation these tests drive.
     assert data["reply"]["text"].lower().count("didi") <= 1 and data["reply"]["speech"].count("दीदी") <= 1, data["reply"]
@@ -567,15 +570,16 @@ def test_no_cancel_today_and_hisaab_run_without_provider(client, monkeypatch):
     corrected = turn(client, "rukko", draft, "draft")
     assert corrected["expect_reply"] and "kya badalna" in corrected["reply"]["text"].lower()
     assert action(turn(client, "cancel", corrected, "draft"), "cancelled")
-    assert action(turn(client, "aaj kahan jaana hai"), "show_today")
-    assert action(turn(client, "mera hisaab"), "show_hisaab")
+    # In local-only mode, today/hisaab questions stay strictly on deterministic rules (0 LLM calls).
+    assert action(turn(client, "aaj kahan jaana hai", engine_mode="local"), "show_today")
+    assert action(turn(client, "mera hisaab", engine_mode="local"), "show_hisaab")
     assert requests == []
 
 
 @pytest.mark.parametrize("question", ["paisa kahan atka hai", "pending kyun hai", "पैसा कहाँ अटका है"])
 def test_stuck_money_question_explains_each_pending_amount(client, monkeypatch, question):
     requests = mock_provider(monkeypatch, [])
-    reply = turn(client, question)
+    reply = turn(client, question, engine_mode="local")
     assert action(reply, "show_hisaab")["hisaab"]["pending_followup_total"] == 1500
     assert reply["reply"]["text"].startswith(
         "₹1,500 atka hai. Ritu Kumari ke bachche ka day-28 visit baaki hai, ₹250 atka hai."
@@ -663,7 +667,7 @@ def test_clarifications_escalate_and_filler_does_not_count(client, monkeypatch, 
     assert first["expect_reply"]
     assert first["reply"]["text"].startswith("Samjhi nahi.") and "kiske ghar" in first["reply"]["text"].lower()
     filler = turn(client, "haan to... matlab", first)
-    assert filler["reply"]["text"] == "Ji, boliye."
+    assert filler.get("silent") is True and filler["reply"] == {"text": "", "speech": ""}
     assert filler["expect_reply"] and not filler["actions"]
     second = turn(client, "xyzzy", filler)
     assert "Jaise" in second["reply"]["text"] and "Rekha Kumari" in second["reply"]["text"]
@@ -687,7 +691,7 @@ def test_keyless_clear_reply_recovers_after_touch_fallback(client, monkeypatch):
     assert third["reply"]["text"] == "Neeche likh bhi sakti hain."
     assert not third["expect_reply"]
     fourth = turn(client, "matlab woh", third, "draft")
-    assert fourth["reply"]["text"] == "Ji, boliye." and fourth["expect_reply"]
+    assert fourth.get("silent") is True and fourth["reply"] == {"text": "", "speech": ""} and fourth["expect_reply"]
     fifth = turn(client, "aaj koi dikkat nahi, sab theek hai", fourth, "draft")
     draft = action(fifth, "show_draft")["draft"]
     assert draft["draft_id"] == action(first, "show_draft")["draft"]["draft_id"]
@@ -925,7 +929,7 @@ def test_pause_split_narration_is_one_visit(client, monkeypatch, configured):
     opened = action(beginning, "show_draft")["draft"]
     assert "visit_details" in opened["missing"]
     pause = turn(client, "woh... matlab...", beginning, "draft")
-    assert pause["reply"]["text"] == "Ji, boliye." and pause["expect_reply"]
+    assert pause.get("silent") is True and pause["reply"] == {"text": "", "speech": ""} and pause["expect_reply"]
     update = turn(client, "...chhatha mahina BP zyada", pause, "draft")
     draft = action(update, "show_draft")["draft"]
     assert draft["draft_id"] == opened["draft_id"]
@@ -1105,7 +1109,10 @@ def test_new_entry_asks_once_then_adds_from_the_answer(client):
 
 
 def test_hold_and_help_phrases(client):
-    assert turn(client, "ek minute ruko")["reply"]["text"] == "Theek hai, jab tayyar hon tab boliye."
+    hold = turn(client, "ek minute ruko")
+    assert hold.get("silent") is True and hold["reply"] == {"text": "", "speech": ""} and not hold["expect_reply"]
+    quiet = turn(client, "chup")
+    assert quiet.get("silent") is True and quiet["reply"] == {"text": "", "speech": ""} and not quiet["expect_reply"]
     assert "naya ghar jodo" in turn(client, "mujhe nahi pata kya bolna hai")["reply"]["text"]
 
 

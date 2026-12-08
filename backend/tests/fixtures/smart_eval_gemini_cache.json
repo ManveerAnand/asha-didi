@@ -1,0 +1,4220 @@
+{
+  "s01:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_hisaab",
+                    "args": {},
+                    "id": "call_2878110103090896669"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3uapcq4Wf/ombp1bEwVBjb2VUfeDsv+hemZcDVsbmLY9lQPxiyLOoTA/KtJ4dsSUgfVZEzqxdSoLowxNCkfAgjDQVc391YI8fIzN/qLAEQoqA7gvNP/3/DCoRcukNgCUZBJTchAbXcfQYxFktoyUGeCVmZahs05l2j735ZSaGf2R7Mi+yOxIJH2Nd7DUteNuJjT8GeWBCmmluBojmg="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3443,
+          "candidatesTokenCount": 12,
+          "totalTokenCount": 3455,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3443
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "tsAXa43MFqvLqfkPx7-voAc"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Aapne abhi tak ₹1,675 kamaye hain aur ANM ke paas ₹675 aane baaki hain. Pooja Devi ka ₹300 sabse zyada atka hai kyunki unka Copper-T follow-up baaki hai.\", \"speech\": \"आपने अभी तक एक हजार छह सौ पचहत्तर रुपये कमाए हैं और ए एन एम के पास छः सौ पचहत्तर रुपये आने बाकी हैं। पूजा देवी का तीन सौ रुपये सबसे ज्यादा अटका है क्योंकि उनका कॉपर-टी फ़ॉलो-अप बाकी है।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3vGyvF6JpkTz76vzTZW1cBldOyuYoON4LGrYQZtVXcAz2VjqO67w1N3Li383wCh3AlZFeErgLcvpKftsg4P7vLSI2/ZZXRzOq5/tJ9/JgUvZeL++7EhIXuHA24i3dC7KNGYWl2BCIJ9T9OC20rFR5d5GyssWq5FNlUkD0E69EmFUzMxNCLM2SkIO5jiJI0PRHVlRYAQE0V8orMMznc="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4493,
+          "candidatesTokenCount": 125,
+          "totalTokenCount": 4618,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4493
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "t8AXa6OpEo3i3LUP-O294Qw"
+      }
+    }
+  ],
+  "s02:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_hisaab",
+                    "args": {},
+                    "id": "call_13207592546450394306"
+                  },
+                  "thoughtSignature": "EqMBCqABAVjVB3vZb5cqJPmTSUVo6H0JEBZEBCYphyVwtwWWwDmtv666dnEOmFg11dGSscc0cgibe3uM1zBmRm+gV6iabDT2hh2wAP6yP3SAds6BjEbveBJ9PNJF1U0TtnqVUsGJJI/ZMOZ5EnXQG0Tyaz61vLUi5B03xEzaMNdGnFDkEDiYAwrswwdeve7f0vjZlyD0PFU6nrBI4QO8l3337Rxbzg=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3440,
+          "candidatesTokenCount": 12,
+          "totalTokenCount": 3452,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3440
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "usAXa-KlCKym694P4PiD0Ao"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Aapne is mahine ₹1675 kama liye hain aur ₹1500 atke hain. Pooja Devi ke sabse zyada ₹300 atke hain kyunki unka Copper-T follow-up baaki hai.\", \"speech\": \"आपने इस महीने सोलह सौ पचहत्तर रुपये कमा लिए हैं और पंद्रह सौ रुपये अटके हैं। पूजा देवी के सबसे ज्यादा तीन सौ रुपये अटके हैं क्योंकि उनका कॉपर-टी फ़ॉलो-अप बाकी है।\"}",
+                  "thoughtSignature": "EqMBCqABAVjVB3uF0q2UGvrKCXkpKtA2eefxKnqHcFTn6FGD6vO/EA9HeVmBOBKdZONkmcaLqGi+7GEbhHaEYqFSz0o8K4ZMlOdQKpLOGkr7VVi+pUkf+Crxgirjn4LtaY/oduA44KyXpcQv1HBPOEIw9CPQ6uWRodRZgjn8W6QtH8Sk9sjC88eEbIjwANVMVRgjjHSn+/KSlWOJLdAIAJaLrIbMIw=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4490,
+          "candidatesTokenCount": 110,
+          "totalTokenCount": 4600,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4490
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "usAXa4jiPJvxz7sPjJ-GmQc"
+      }
+    }
+  ],
+  "s03:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_hisaab",
+                    "args": {},
+                    "id": "call_14793071972704855533"
+                  },
+                  "thoughtSignature": "EqMBCqABAVjVB3tI0/cpuPIWJ0GvwuWm6IqoEhx83FRoDBVsg/oaB7kuKvIVzJdNGvpC53Lz99wSV2FdaVcprwFcG9b3vW7VHxyg48Db87PFWZqyq/jTvQTForoXMYcaVZoN4eZaoR/0jt4iW8CqxPPVaH/hOoDwzEqEtOTo1KP+JZEsJ98LKawntOOpiMCy20HUhMSQdsTrfTp46hvwYduAY7OQcA=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3440,
+          "candidatesTokenCount": 12,
+          "totalTokenCount": 3452,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3440
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "vMAXa-_kPO6N694P76mruAk"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "```json\n{\n  \"text\": \"Pooja Devi ka ₹300 Copper-T follow-up baaki hone ki wajah se atka hai.\",\n  \"speech\": \"पूजा देवी का तीन सौ रुपये कॉपर-टी फ़ॉलो-अप बाकी होने की वजह से अटका है।\"\n}\n```",
+                  "thoughtSignature": "EqMBCqABAVjVB3v/91DBepgd9MiReautIZghnOUvxb8orfhEgXEG02lmS4/gHoc+Hklo2tqE3yeLbAz65TV/5GRmLMCQeVqzAOPkEuPpgmJdu9vbBApdEjyAth2+Kmf8/5L4CffMnwfoZW0RH6qsQkX6FAN7edH1B9r4c+tFFowqn3yNvzmfeqI55x2QWHPDdzJfaj8kc+KyYNPljgjBgwDFgblRlA=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4490,
+          "candidatesTokenCount": 69,
+          "totalTokenCount": 4559,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4490
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "vsAXa5TxO-qy694P25S5sAs"
+      }
+    }
+  ],
+  "s04:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_hisaab",
+                    "args": {},
+                    "id": "call_16080752765824587659"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3vwepIAQNpPKXSvVDljllQxE3BA39IhlctRBh4UlTIDz0VuJG8SPMETpSOdJkg23bJv3uUpR5SyZaaMn2M45xDylCTrDYupk8aIJ7DdXcbqNNEQjvHaSO1LiF1qsRVMosS4EqT31zIvHEIdpphW0FMgb7kVQG37uyiTRQ8mot8LO4FIA7HEdlgTnrBd3HVSxIim/u1vQJKOtYwh/4s="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3441,
+          "candidatesTokenCount": 12,
+          "totalTokenCount": 3453,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3441
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "wMAXa43DOq2yg8UP6JWJgAE"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Pooja Devi ka ₹300 Copper-T follow-up baaki hone ki wajah se atka hai. Total ₹1675 earn hua hai aur ₹1500 baaki hai.\", \"speech\": \"पूजा देवी का तीन सौ रुपये कॉपर-टी फ़ॉलो-अप बाकी होने की वजह से अटका है। कुल सोलह सौ पचहत्तर रुपये कमाए हैं और पंद्रह सौ रुपये बाकी हैं।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3sZy8egmvFUtwDgPSeHidud3qRG/YzWgy46FwpOcpCNUepoCiNmJ7/DxJ3Yy4beMoUqE6Nh5BabbQXpvpqNcvJ9xoQ1oSELFNfNvyDVXaQwPt+fMjwBJ4LJPF0JHgSADMHwshfgfHV7nDf4u3ZLOkIwLRobKBbiyKflw7SNAzOB7Hty85WLuT35E57vSCA8NomYyaFxI7DmRWnT/sU="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4491,
+          "candidatesTokenCount": 97,
+          "totalTokenCount": 4588,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4491
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "wcAXa8nvKM-o694Pu9CKGA"
+      }
+    }
+  ],
+  "s05:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_hisaab",
+                    "args": {},
+                    "id": "call_10530146441731508316"
+                  },
+                  "thoughtSignature": "EqMBCqABAVjVB3vounpmjrb44Hn3uwd/xHtTnOtEJucceQ9JC636cI0PzY3g50PUbPLsCfcf9MCwX5mLZmXE/zqmM3sqNiH2IbOjGXINFOHpKjMARJD6iZeltedm1JfVip4Bulh0x5rzxUM7eVixrzzmCNC7VMGsx4PIIrcyrW0hN1uBJzt5Yc9q11UZHL8yUk8mq1x/CiFzfbxTAxIMmcedswx72w=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3443,
+          "candidatesTokenCount": 12,
+          "totalTokenCount": 3455,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3443
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "xMAXa-S3BO6z694PoqG3sAY"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Rani Kumari ka ₹250 isliye atka hai kyunki unke bachche ka day-21 visit abhi baaki hai.\", \"speech\": \"रानी कुमारी का दो सौ पचास रुपये इसलिए अटका है क्योंकि उनके बच्चे की इक्कीसवें दिन की विज़िट अभी बाकी है।\"}",
+                  "thoughtSignature": "EqMBCqABAVjVB3toPUocSYuKGUC30h0ZI1T8xWMtXO0sBo4TnnFlL2l5fKy74bTnow3dNa3+dX0E3IG3t69dcs5DoaOhGYJCVe5Xxy3dxXhbAcS+Q+4nVfOTONQ4l/k7ckbnu+fx1s0hxMN52UaRXDjn+fY81s0e5Llg8sGBU02AbBc96q3ulPQJLUAs2tizNWWVfuQt4F+MOfP0DBFVMXsqfXa24g=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4493,
+          "candidatesTokenCount": 67,
+          "totalTokenCount": 4560,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4493
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "xMAXa4WSOKym694P4PiD0Ao"
+      }
+    }
+  ],
+  "s06:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_hisaab",
+                    "args": {},
+                    "id": "call_6010654707035521035"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3uI+JAkvvBJvtYZ2hWBeuo1aF/jRmhgA3JZNCqAp8vgvt9lJ054dMrYWEBJjSqAsS+7ijRHsO/NncREp5NzFYN53JorF/hvHLuFRo/10/SLZQ99D5XlYX019gSiHGcHkFcrZ9wfqRSt+bQ1nHgWuaGVL45wYB7Ezy7C4KK8AosR9Q+VQijfQLSMPCO8IL/Vev8gNpuOGbrHA2QZIXE="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3442,
+          "candidatesTokenCount": 12,
+          "totalTokenCount": 3454,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3442
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "xsAXa7nNMtPTmNMP9Ny0kQ0"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Is mahine aapne ₹1,675 kamaye hain aur ₹1,500 atke hain. Pooja Devi ke ₹300 sabse zyada ruke hain.\", \"speech\": \"इस महीने आपने एक हजार छह सौ पचहत्तर रुपये कमाए हैं और एक हजार पाँच सौ रुपये अटके हैं। पूजा देवी के तीन सौ रुपये सबसे ज्यादा रुके हैं।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3t0ctfc8Rzb9Ks8Zut+DFedbXdD8EQH084JdUKcPGxuSHy87U5DEbDcS71IAe89zjgVkf0Y0OR7fck/aFILjNxc87X9JxdrEOMEXdMBkuXShzJOlHmrtgMzkfhyz+eOGNOOZ2T88s9IXcA2OcIPPW7ufQXZNHoulgZCOyROUc+9470laRQYFSldX02Ho+Cx2V/UpLkhWo+95ENQJF0="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4492,
+          "candidatesTokenCount": 83,
+          "totalTokenCount": 4575,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4492
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "x8AXa7SQK5y6qfkP16vekAw"
+      }
+    }
+  ],
+  "s07:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_hisaab",
+                    "args": {},
+                    "id": "call_4313639239224843157"
+                  },
+                  "thoughtSignature": "EqMBCqABAVjVB3skq4NOuqpb5IWWRq46iYB2oMJz4qxPQtgOvVK6LjvBgtUc0ev0AIO2tnW53XP6GHPm+7AomaZH0x9jA3C6MEckUTdd++8T6c1GRa2vEYbpNnaL8DKckpKaJ/f49xK62XC8PKC2pIiVbixW6Kxhpv/de3ZF596F3ScCk2dKbf9Hcrrau6sPPgYdErHu7lbuw652CO1rrxI2AFHQ7g=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3438,
+          "candidatesTokenCount": 12,
+          "totalTokenCount": 3450,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3438
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "ysAXa4uPA8Sz694PyceD6Ag"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Aapke total ₹1675 kamaye gaye hain aur ₹1500 atke hain. Sabse zyada ₹300 Pooja Devi ke paas atke hain.\", \"speech\": \"आपके कुल एक हजार छह सौ पचहत्तर रुपये कमाए गए हैं और पन्द्रह सौ रुपये अटके हैं। सबसे ज्यादा तीन सौ रुपये पूजा देवी के पास अटके हैं।\"}",
+                  "thoughtSignature": "EqMBCqABAVjVB3u2A1gXoRKma9fd1vE3YMLCx4l4psBm8fiEcQ6h85mb6wAFB5DuB4uI6+2Z7eX51mA5skd1Z8ibILQufzDpGrbEyxUtISVLunuo5p+pbyBpJGESOn3N516+SC380mjHCtYVB+ZKbe61tEcg9iyHyXekbSFN2q5kQdNpUqUTFp/81y3ZZFqhb7WnBX6yYufdzAr9QNX3sWgxCIxvZw=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4488,
+          "candidatesTokenCount": 86,
+          "totalTokenCount": 4574,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4488
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "ysAXa8KuKPPx4t4P5_uGyQM"
+      }
+    }
+  ],
+  "s08:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_hisaab",
+                    "args": {},
+                    "id": "call_11210986146681171280"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3uEsCQUKinaRWt90H9BvOnS604weBpGkKZuHM+YNhxXhv8I1I1Vqc7TbnjXnxdeVxRo0pVsCKOGb5hfgnvH4gzFZk4xY8qki1ciaMGHIVWl74RNLuXgmKIyT67ooY3UCoJATKkxb9E6DC8FE0LEe7cWyRSvM382Qxjj1VTO+8R/afq6jKYSK5Rb+DT2ulTQawmTzYy9j9CuTSRLjC8="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3443,
+          "candidatesTokenCount": 12,
+          "totalTokenCount": 3455,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3443
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "zMAXa5iEJYDj4t4PoIKFgAE"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Pooja Devi ka ₹300 aur Ritu Kumari, Rani Kumari, Seema Devi, Geeta Devi, Sunita Devi, Manju Devi ka ₹1,500 pending hai.\", \"speech\": \"पूजा देवी का तीन सौ रुपये और ऋतु कुमारी, रानी कुमारी, सीमा देवी, गीता देवी, सुनीता देवी, मंजू देवी का पंद्रह सौ रुपये पेंडिंग है।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3u/XWCVnN6qNa/BC6KA5HS+gv1jlDMreQ4lqXZ8NL72q9g4TzSd1fsJmCGatTDwEuaXphhl4LWE7dmQW/eleLavMVuZFcV3t3lnAzKrooHNY3HMcDU0sLtk6iei3lFMJ/UyRRc9PxAjixrZDopM0RE5N4MgOYZ6CoqMGx1nh2MXYv3kbyjXWscmTMdpvgrHB98Z9XS5oDKhQ9z48PI="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4493,
+          "candidatesTokenCount": 87,
+          "totalTokenCount": 4580,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4493
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "zcAXa6jJNpGj694PzYrA6Qk"
+      }
+    }
+  ],
+  "s09:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_hisaab",
+                    "args": {},
+                    "id": "call_73580760515341060"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3tW65vftpFxD+AjovLkAvEZht7D1zUStCd1mOVLYjfy03TYIUfDkXz34jMUwZPaV28K93So6s7QxZ3l9Mhg6qcTAO/9C7iJiIFPmibbyLQ1j5KRmZ1eZRrX44UTrajSkYPu6YhbxFlnu5T+H5uckYK8w3TmAC6pd7mQQsCfw7E1LjT+MWN8iyEISUkvTFnChc9bxYzBhGvC5KGCsRU="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3446,
+          "candidatesTokenCount": 12,
+          "totalTokenCount": 3458,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3446
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "z8AXa5_wL4OG3LUPoufL8Q8"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\\\"text\\\": \\\"ANM ke paas ₹675 approve hone baaki hain.\\\", \\\"speech\\\": \\\"एएनएम के पास छह सौ पचहत्तर रुपये अप्रूव होने बाकी हैं।\\\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3vq8Imh0LmgujC0XYGVGY8vMVUhTO6qbk/BepXTu8th0TF2oRU+xENW05SoBUhCQll93u/cp7wyqXfapV3XTAsRPzJuBovnpolsR3wgMhnaDrRo1elxBysCbyJRvWy0npBfpU7N5SLlTweKI6uEbl+sxJ/GqUTsm4LVnF9ktgxKKMCdGzJB+WxL1eejstlJ7i2tzoYVQvmFK09mRUw="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4496,
+          "candidatesTokenCount": 44,
+          "totalTokenCount": 4540,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4496
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "0MAXa4zHIs-I3LUPsOWF0AM"
+      }
+    }
+  ],
+  "s10:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_hisaab",
+                    "args": {
+                      "month": "2026-12"
+                    },
+                    "id": "call_1925117713781125149"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3tvDYs2Vdbq0zzJmSFH+PZqK0Fa0cqmaJ+iEJrAOULhh2HBZdRo8HOXj3qFCy6ws+9OdapxnuRDnuaHMN2jkCSf5GYER/7urk/QsJXlwSTGW3m5e96GiDURDBfq2RG2/TaLjNI84tgJXD5d/B4ung/7FP29DStisiqtEXF/ryz10vZ3TpLEOGSSxTiqpKgPTsUsGlloL6pc2eVloYs="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3446,
+          "candidatesTokenCount": 24,
+          "totalTokenCount": 3470,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3446
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "0sAXa_q4KNCXz7sPk43awQs"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Is mahine aapne ₹1,675 kama liye hain aur ₹1,500 atke hain. Pooja Devi ke ₹300 sabse zyada atke hain kyunki unka Copper-T follow-up baaki hai.\", \"speech\": \"\\u0907\\u0938 \\u092e\\u0939\\u0940\\u0928\\u0947 \\u0906\\u092a\\u0928\\u0947 \\u0915\\u0941\\u0932 \\u090f\\u0915 \\u0939\\u091c\\u093e\\u0930 \\u091b\\u0939 \\u0938\\u094c \\u092a\\u091a\\u0939\\u0924\\u094d\\u0924\\u0930 \\u0930\\u0941\\u092a\\u092f\\u0947 \\u0915\\u092e\\u093e \\u0932\\u093f\\u090f \\u0939\\u0948\\u0902 \\u0914\\u0930 \\u090f\\u0915 \\u0939\\u091c\\u093e\\u0930 \\u092a\\u093e\\u0901\\u091a \\u0938\\u094c \\u0930\\u0941\\u092a\\u092f\\u0947 \\u0905\\u091f\\u0915\\u0947 \\u0939\\u0948\\u0902\\u0964 \\u092a\\u0942\\u091c\\u093e \\u0926\\u0947\\u0935\\u0940 \\u0915\\u0947 \\u0924\\u0940\\u0928 \\u0938\\u094c \\u0930\\u0941\\u092a\\u092f\\u0947 \\u0938\\u092c\\u0938\\u0947 \\u091c\\u093c\\u094d\\u092f\\u093e\\u0926\\u093e \\u0905\\u091f\\u0915\\u0947 \\u0939\\u0948\\u0902 \\u0915\\u094d\\u092f\\u094b\\u0902\\u0915\\u093f \\u0909\\u0928\\u0915\\u093e \\u0915\\u0949\\u092a\\u0930-\\u091f\\u0940 \\u092b\\u093c\\u0949\\u0932\\u094b-\\u0905\\u092a \\u092c\\u093e\\u0915\\u0940 \\u0939\\u0948\\u0964\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3vTJTCO5ZDlUyoSpqrRrRFqYY6OM4pEmYAufmClRVx06XswR7Ko0HhWK4GB72DHg4vMhGg5CmQW+43R3ckWHL0MdjFxGsPFJ6rdl1VREs23PZqdAniu88hTUpbTh4pgP5iJxiQOpTISOQK5+MorZzsQOpZvGb/HRMUUUOpI2ycxZLzCTyW+2cdIQ0weVnphni2PHlDQOmbIs9g1oM8="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4508,
+          "candidatesTokenCount": 907,
+          "totalTokenCount": 5415,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4508
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "08AXa_WOM96Q694PnuGDuAk"
+      }
+    }
+  ],
+  "s11:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_hisaab",
+                    "args": {},
+                    "id": "call_11123160464010024538"
+                  },
+                  "thoughtSignature": "EqMBCqABAVjVB3sQoIDss58EzOYerBHuI11/nbkz/origpxlCQsI5AMUZzVaREtBnFOfyWSNQysB+yeMFtC69Pus3Rm+3iGGRui903TMgjpJtgYuqmiu6P14b9rgNZUBEtp4T+QQ1pQMQd/JJyTQTFpysoIzdJ7+fiukIZ1Y5bWUGDlzVbk/6A+/j15HhAkXY8aP+dDMM5z2Qx0dNSUJb5y31rbvrQ=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3441,
+          "candidatesTokenCount": 12,
+          "totalTokenCount": 3453,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3441
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "2MAXa7SzBbu1juMP29S0gQ8"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Total ₹2175 is stuck right now. Pooja Devi has the most at ₹300 stuck because her Copper-T follow-up is pending.\", \"speech\": \"कुल दो हजार एक सौ पचहत्तर रुपये अटके हैं। पूजा देवी के तीन सौ रुपये सबसे ज्यादा अटके हैं क्योंकि उनका कॉपर-टी फ़ॉलो-अप बाकी है।\"}",
+                  "thoughtSignature": "EqMBCqABAVjVB3vvIrpCqavAPsMlQ/0dNT1/BptPtX3ud/f4P0VTzxV/fEMN8Vnm+L1cMquPaPmI2A+tlKF5r09Rkwd/CrszhSfeQQFkpkJZEiWhY3URllGvEbzmZ6bpEUr2G0Z6ZhvcX/zqkoXahQL/K1ZYlARgo/FSsA9vFAZNPpgMAsNudb67KveqBFwjLyKbpIczJ7CVee2ynj+XDPw/wjNvuQ=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4491,
+          "candidatesTokenCount": 81,
+          "totalTokenCount": 4572,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4491
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "2cAXa6KdBcmI3LUPwMKE2AQ"
+      }
+    }
+  ],
+  "s12:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_hisaab",
+                    "args": {},
+                    "id": "call_17955344955610671774"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3sdrxk1xejLhNMap1dkZoZdrzPqzlX04c0eTNZc2I/60/P+gckIkGtvJQ+R99kGNbozhmK50MLKu/LyhI9wOCsWTJIwUxTuT+PvrVH9jdVykdB9DxtqN9vEbaFCNzetGrpjtQ450EZBX3jVOsB4cpw0y7N+w1xx7g1a8yRvfwgErtEtB6W0OSj8v2dwyusO+HmH4xC6VVz/uY+QR1M="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3445,
+          "candidatesTokenCount": 12,
+          "totalTokenCount": 3457,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3445
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "28AXa9rsLsmI3LUPwMKE2AQ"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Pooja Devi ka sabse zyada ₹300 atka hai, Copper-T follow-up karne se milega.\", \"speech\": \"पूजा देवी का सबसे ज़्यादा तीन सौ रुपये अटका है, कॉपर-टी फ़ॉलो-अप करने से मिलेगा।\"}}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3vtcW8ip4RUpnOfuj49AhUhFjhuqttNWEGTwq8zt+mFXkqjnxQZSQ4QJ73Jgzc022KsZ+LZu2TOiyVWtuZ0ilQ9YBskGrSucaJKI9nRuOIhnDctx/lSlPhGaq1+fnKFI5p8qq9mcviPU1UpABZ+Um0y09DkagTqzf/+WiCnslNDeglihJZdh0wLKz/0c8YxJu3N1RVXT6QKvXF3HFE="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4495,
+          "candidatesTokenCount": 62,
+          "totalTokenCount": 4557,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4495
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "3MAXa_SNNYT5694P24KakQY"
+      }
+    }
+  ],
+  "s13:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_hhisAab",
+                    "args": {},
+                    "id": "call_13657669119309725658"
+                  },
+                  "thoughtSignature": "EqMBCqABAVjVB3s2OPIvN47SHwMhshD17Q5t8NeaLA+gdbYwlwQNYZzgefPlzkacSxxiy5NddArSvg2I2xgIhuxF913fqSBNTQFWn8Q2zhTZx9AmOEeA0Q+ZJAqk78aNTpsIu5uGFbqIyIDHh9mSfY+Cl/vsrEdJtVSVcjywkcI1JV9MZ0CXW8cdKwOQKzxTwP/259A9PNsZvF+zg0O+HbktFmokfw=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3444,
+          "candidatesTokenCount": 13,
+          "totalTokenCount": 3457,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3444
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "38AXa9jSDIeC3LUPl-OUiAg"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_hisaab",
+                    "args": {},
+                    "id": "call_13555080257745080080"
+                  },
+                  "thoughtSignature": "EqMBCqABAVjVB3vRIv4cVwsjHgKCC/1YeaSwc5MKfN9Ud+Sztr8VgcYuuw9hxML+z3sHlKgWPL7xcKkNpfHxyPGUgx4/d1Eq/kv+CPrzmgAXuXXudk+RlsvIDw2peU92ie3cLN1MAZEy9GinIIITZZTiI+p3Tbc+PVJeW8Fk+Ztp+MeMT9475zUXnXsN2fmewbhMRemnWLwH+4yVwAmsvxCZ5dAUrw=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3475,
+          "candidatesTokenCount": 12,
+          "totalTokenCount": 3487,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3475
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "38AXa5H5MeH6v_gPvpDh2Q8"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Pooja Devi ke Copper-T follow-up ki vajah se ₹300 atka hai, unka follow-up kijiye tab paisa milega.\", \"speech\": \"पूजा देवी के कॉपर-टी फ़ॉलो-अप की वजह से तीन सौ रुपये अटके हैं, उनका फ़ॉलो-अप कीजिए तब पैसा मिलेगा।\"}",
+                  "thoughtSignature": "EqMBCqABAVjVB3t/kzYoQFFmrLjKAAZu6GwrQnE+EyGsfXLHLJ/2FiD6pKuR/58NmkEeZ4v2o5bz4Rdua4g9z3QjAHPNIaZ2B5YlNnhnDLyOdyQl2jEU1jceWmx+gvbd5QGt3MPwfiMySlFYTyy+WbSN4Lglzy4mf/SWQEQRFqRpyPnBOrz071eynR2YDBSh+qKqooUpjCV35HteoxDgoAJOX9Fj8g=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4525,
+          "candidatesTokenCount": 79,
+          "totalTokenCount": 4604,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4525
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "4MAXa-uWJ5zm3LUP9PmU2AM"
+      }
+    }
+  ],
+  "s14:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_hisaab",
+                    "args": {},
+                    "id": "call_6316333528603247453"
+                  },
+                  "thoughtSignature": "EqMBCqABAVjVB3vvjYQvKnkjDJrFtjkV4FCxBZZSszZONLLrIoLotm51Y3L0wuEug0JTYCZRE+0hFu8giZCAUBoVvEgmU2bOM1ZwU3Sq91wKpfy/56REpNWUwUOOgxXXlqKtQgFAyhKe3RuGZw/QXn07xT1zZJmv4oGrzUxbfih4WEihZFn1sd2MQR6tE66NZBKiNMOoBgmodsgT51y4uSpNfDWVZw=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3439,
+          "candidatesTokenCount": 12,
+          "totalTokenCount": 3451,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3439
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "8sAXa-TADJjQg8UPkP3q0QE"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Aapka कुल incentive ₹1,675 earn hua hai aur ₹2,175 atka hua hai. Pooja Devi ka sabse zyada ₹300 atka hai kyunki unka Copper-T follow-up baaki hai.\", \"speech\": \"आपका कुल इंसेंटिव सोलह सौ पचहत्तर रुपये अर्न हुआ है और इक्कीस सौ पचहत्तर रुपये अटका हुआ है। पूजा देवी का सबसे ज़्यादा तीन सौ रुपये अटका है क्योंकि उनका कॉपर-टी फ़ॉलो-अप बाकी है।\"}",
+                  "thoughtSignature": "EqMBCqABAVjVB3v14f9LJ7Sqga8kp9Ltg9RTRrSWtma0dNO0QnIYWQpCHgnIPaWzL1JOnaUYbL7WpsSsIawKKGAd7aIi0hvLQuC6TtuxA+02wKNKvTzdVx2Mlrf5da2fC+XZyspvWU/2wFYQGV0cXYOPHGzco6JGPcT0ulP92kdsXv+pJW93YeFZOPbUEm4OULpWpo+I1zo6HvzzCAa+XGZjZQ8Vnw=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4489,
+          "candidatesTokenCount": 119,
+          "totalTokenCount": 4608,
+          "cachedContentTokenCount": 2012,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4489
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 2012
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "8sAXa8HiPN-vjuMP996PiQQ"
+      }
+    }
+  ],
+  "s15:0": [
+    {
+      "status": 429,
+      "body": {
+        "error": {
+          "code": 429,
+          "message": "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.5-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 48.859601123s.",
+          "status": "RESOURCE_EXHAUSTED",
+          "details": [
+            {
+              "@type": "type.googleapis.com/google.rpc.Help",
+              "links": [
+                {
+                  "description": "Learn more about Gemini API quotas",
+                  "url": "https://aistudio.google.com/docs/rate-limits"
+                }
+              ]
+            },
+            {
+              "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+              "violations": [
+                {
+                  "description": "Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.",
+                  "quotaMetric": "generativelanguage.googleapis.com/generate_content_free_tier_requests",
+                  "quotaId": "GenerateRequestsPerMinutePerProjectPerModel-FreeTier",
+                  "quotaDimensions": {
+                    "model": "gemini-3.5-flash-lite",
+                    "location": "global"
+                  },
+                  "quotaValue": "15"
+                }
+              ]
+            },
+            {
+              "@type": "type.googleapis.com/google.rpc.RetryInfo",
+              "retryDelay": "48s"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_hisaab",
+                    "args": {},
+                    "id": "call_7289759547595999692"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3u5g8Q5Oj/WJVj4SMsTLNixCSqBs8yt2b/N7Il37FVnbN/6kjUN8yHB+q6PBTJ54zY77wh+lkMlp8rHrvZpn0Ot3zD+xnuPD7joNllTfSdvWXrQ99C/LZx+uAc9Xss+M3U+iM1xGIzLB8gO26GcCC3L8Z9/SrucJffMnwRFQKWY80tcHDx12kMDTJjjEslk1GyUTwI5u3Xy1rRzNTs="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3444,
+          "candidatesTokenCount": 12,
+          "totalTokenCount": 3456,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3444
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "A8EXa8DXIfeK694Plcyb4QE"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Is mahine ₹1,675 mil gaye hain aur ₹1,500 atke hain. Pooja Devi ke ₹300 sabse zyada atke hain kyunki unka Copper-T follow-up baaki hai.\", \"speech\": \"इस महीने एक हजार छह सौ पचहत्तर रुपये मिल गए हैं और एक हजार पाँच सौ रुपये अटके हैं। पूजा देवी के तीन सौ रुपये सबसे ज्यादा अटके हैं क्योंकि उनका कॉपर-टी फॉलो-अप बाकी है।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3s2nxyKWsZdDxCapVzEfC3TBWDQ8rfBYWTAX7gIMsTYZnV+6BnMsfXtsrMqmf7sitlLNoR5/Ynd94lMB6H9LonjS6PZG9eN7CSDdlPvNxON68rCGlAFpUsgitddSywA5MzQvHxgbN9yRdkImD9qfSMBY8+uIVMTaDf5n1QVUfaL/X/dH/AIRHNdfqBHwiFj8lezrTXiSCA1cSvte5E="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4494,
+          "candidatesTokenCount": 107,
+          "totalTokenCount": 4601,
+          "cachedContentTokenCount": 2012,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4494
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 2012
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "BMEXa8SoJLLG694Py6qQ-Qk"
+      }
+    }
+  ],
+  "s16:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_today",
+                    "args": {
+                      "period": "today"
+                    },
+                    "id": "call_11410368495667314770"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3vKou7HUXbcARgjCajXovpiG+PmC9++OGFBwL8EKQgBBY/ZH0bbykzYXhnNiBZPynJ+eLEIZlGJ1+6ZTIN5fv8nrIfBQUNnHb+x1fLxBtedWcyuvldNCGETje43gKderj8HCNuec9nZoHqqCzCRd6s+8k1NMpG/NAL0lHDfMnR/3HH0dr/QqilLA3qyB2OxTQo5i4ffYE8wkMzvUUM="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3439,
+          "candidatesTokenCount": 16,
+          "totalTokenCount": 3455,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3439
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "F8EXa_23EpTIv_gPjL2m2AI"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Mamta Devi ka kal BP zyada tha, unhe sabse pehle dekhiye.\", \"speech\": \"ममता देवी का कल बीपी ज़्यादा था, उन्हें सबसे पहले देखिए।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3u/vcNsg8S1HCqW/MNeDYVNy2Gfiu//O6jGZ+GKzcS12NXZ70W98pFvPFY/lHjhVTs1dtf/zhQ9/H4Gpj5FvsJvVwuV74jBrH+HJ5IoqHqxN5djCNJoTWQTN1bwc8LS8Mn+MRhKdxtuhiktMTJ6XZpgxm73Odt21Z14l5Uz+vvNaxoGHsd/UMggAZDXPOjvqm/zv846jvNobyUhpN8="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4757,
+          "candidatesTokenCount": 44,
+          "totalTokenCount": 4801,
+          "cachedContentTokenCount": 2014,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4757
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 2014
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "GMEXa5GMKaLi694P7IKEoQM"
+      }
+    }
+  ],
+  "s17:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_today",
+                    "args": {
+                      "period": "today"
+                    },
+                    "id": "call_16245846893946629553"
+                  },
+                  "thoughtSignature": "EqMBCqABAVjVB3sVByrI+zK6wWmAdG12nueBjRvKbZbA5lpNJPaQoff1OO5P/tgYdMezwsTD0LDJ0cNcbBnu6OxeC2y5w4JESVCsQPFdR4ScyQtJTuZkTt9GaaPI4bUxoOKYZeI1UPFVISFaUNrUZyQHGU/CXgN3NJrT0xh9NWeSo2BIcvqi7a0Im2yDIwJ2YaM+D0Th6A27d5rGQ4vtifQHYi7kyw=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3444,
+          "candidatesTokenCount": 16,
+          "totalTokenCount": 3460,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3444
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "G8EXa8iiB4nL3LUPuvuB8AE"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Mamta Devi ka kal BP zyada tha, unhe sabse pehle dekh lijiye ji.\", \"speech\": \"ममता देवी का कल बीपी ज़्यादा था, उन्हें सबसे पहले देख लीजिए जी।\"}",
+                  "thoughtSignature": "EqMBCqABAVjVB3vhg4JV6HdUR9ZWwsPEVZqp3QpqfoYfwRweRyVL4QXnHMhOhkP1DWFBY/XS/R4XbnfOfmGjCMEpTLRrU8EyBL9lpOvtzJxmRIu8kJhYQp7oqGIUjbYiLXx05OR2plm0JKaqehUlK9yI7nqUWW6kdGQVcBSY7BQEOCTJ0CKurnNgnj+dAwbcuSTJR9drGb1caNQbjsvYB8sujzPaiw=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4762,
+          "candidatesTokenCount": 48,
+          "totalTokenCount": 4810,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4762
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "G8EXa5L9Mq2cjuMPqKSDiA8"
+      }
+    }
+  ],
+  "s18:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_today",
+                    "args": {
+                      "period": "today"
+                    },
+                    "id": "call_6256748440845733343"
+                  },
+                  "thoughtSignature": "EqMBCqABAVjVB3swo7O34SRR1Wz9VvXJXK13TLeR4MfuTctnzx7nVFlxBPIszT6kfK/KEnE4Fn4iFcIRdpfM6nccuaixHlg5SwfTDgyNo7k2/1a0OO5utzRpjCMTtcca+tY/cDs1p98/CP+XtbSeWH4xgvHVRjwkrUNuWViVaxOz/uQMRE0wnVmQrwHAaWZmDv4pexYdNU1pVS1/T9wr4EF1UL6Y2Q=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3440,
+          "candidatesTokenCount": 16,
+          "totalTokenCount": 3456,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3440
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "HsEXa4nOCJmbz7sPyqmCsAY"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Mamta ji ka kal BP zyada tha, toh unhe pehle dekhein. Phir Rekha ji ke yahan HBNC visit kijiye.\", \"speech\": \"ममता जी का कल बीपी ज़्यादा था, तो उन्हें पहले देखें। फिर रेखा जी के यहाँ एचबीएनसी विज़िट कीजिए।\"}",
+                  "thoughtSignature": "EqMBCqABAVjVB3t0wpnvmBRrgBsvadHN6jBFb2w2DdKFHa1rTKQox0scVUduR4nRroz8CcxIgd7NzSW32cgE0vTRO/fX0zyTGl/dWKDLU/7NvJY4i1d0bOz56r97etNXKGYeMsWC/uCKDaEZGJx1MKhE2LpXmWN+QmGzHuerfvx7zv8difxJxSD28cyecKcnSzIcKfIWf1ns00jr9AOSFvQLqM8YsQ=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4758,
+          "candidatesTokenCount": 71,
+          "totalTokenCount": 4829,
+          "cachedContentTokenCount": 2014,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4758
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 2014
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "HsEXa6OmK5Caz7sPp-OBgA4"
+      }
+    }
+  ],
+  "s19:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_today",
+                    "args": {
+                      "period": "today"
+                    },
+                    "id": "call_3532802737327930199"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3stcSNf8+lYSxxKm6uOq4atl/MDbkfiF3IhgnTFFWeXpnHxiP2p+evuJZZB+74XRraRYjHNGVlYy5crPStjcYOKXzbpPWxqiC6XFwYk2yi1Save7JBTYvw5OuO3aclig1ghlNhKPHaiLcVJIqIo0sHcMj228EM56j4N8VJ6YEjNDCahBWdkbThgVuXdr38lW+ODcncrnYO8nnCKazA="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3441,
+          "candidatesTokenCount": 16,
+          "totalTokenCount": 3457,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3441
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "IMEXa53IOOvh694PwfyckAg"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Mamta Devi ka BP kal zyada tha, unhe pehle dekhein. Phir Rekha Kumari aur Anjali ke yahan bhi jaana hai.\", \"speech\": \"ममता देवी का बीपी कल ज़्यादा था, उन्हें पहले देखिए। फिर रेखा कुमारी और अंजलि के यहाँ भी जाना है।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3uZpIXHDdsysNAF/0sr2Y3DcgdgwFb4KEDeLcySqtHBpzwhKSIRnke9xP6BCuue3Y78y3fOyR4vRBcQbFL4MCRigzflOQT56umBqdFjEQTkhzfgRNYCgY+RTeaDisdFtodkvYkPBq+MVhheyUJmAfodzUo8Ojjp7sNzWZ0VIUrFQ1ar5Qbs0ZkkqCenThahe2b86wvPYRgIn7Wa+iU="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4759,
+          "candidatesTokenCount": 68,
+          "totalTokenCount": 4827,
+          "cachedContentTokenCount": 2014,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4759
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 2014
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "IcEXa77mOb66mNMPy-zuyAc"
+      }
+    }
+  ],
+  "s20:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_today",
+                    "args": {
+                      "period": "today"
+                    },
+                    "id": "call_6986298094444262863"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3t4QmtM72vAnQw0l0Pci+Ak7PHamfsb2+4Iqd8FbXUlJkG2cy4WWanHiOL7YXCwSZJKsPSdlX2FHjStP2CUfWyBfNGWsMzTONPBphYA5gembiZ7+I6mdJH1hdw6e0bIUHHZmZVtLz0rDL7e1yLbsYZJ4wA4KfsgBnj+mn2z45UNHwvSvy52PaxsHBZ58eUPJhxKbtSJ+ypw4V53Hzw="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3442,
+          "candidatesTokenCount": 16,
+          "totalTokenCount": 3458,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3442
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "JMEXa9y0Go-n0r4Pwb-msAY"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{'text': 'Mamta Devi ji ka kal BP zyada tha, unhe aaj zaroor dekh lijiye.', 'speech': 'ममता देवी जी का कल बीपी ज़्यादा था, उन्हें आज ज़रूर देख लीजिए।'}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3tiI9U5WcWnxbC6TR82aO131LCTOLC56kyQHnG66KU3wpKgOuVEYiKiT10Yt4uKHGjxL3cK6GvG7FNlAJ6iokC8dhN7RqSV9lXyZQ4ZfFY9g1RfaG4LTHYQ55k9+yTXSXy4dBmPRDNviimNDS+1oI/Ffb26TSSER96EoAxkMvL7ievPVy5SRauIHB7qKtwyp6DxQauZ7KFohhNBW4Q="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4760,
+          "candidatesTokenCount": 48,
+          "totalTokenCount": 4808,
+          "cachedContentTokenCount": 2014,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4760
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 2014
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "JcEXa8fsAsHdg8UP8IS88Qw"
+      }
+    }
+  ],
+  "s21:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_today",
+                    "args": {
+                      "period": "vaccines_this_week"
+                    },
+                    "id": "call_12683609219121059626"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3uEUVKSBFgb/574PBWmg7tw7k0T4psfqtkMawwA7BMb9t6txGtBVqBXVTeqie8boEZZ0KgG1Cm3FdqC44tSxUGfDpkoC3iEljRGGcx46aPg7sehaFBYs9tYycm2MnCxj3Lqk11GLftfbYdGdiNBpBlI9JsYC1ZrrLWa22u6RC1dTTp5oQzJV3nCuHbLcUvxNR2betazOoLlUujMszI="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3443,
+          "candidatesTokenCount": 21,
+          "totalTokenCount": 3464,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3443
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "J8EXa_DLE_nu694PvvyrWA"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Is hafte Anjali aur Khushi ko teeka lagna hai ji.\", \"speech\": \"इस हफ्ते अंजलि और खुशी को टीका लगना है जी।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3ur+NvA/X0NbuKA611yo77Cgjhf8QDunTLLMR2YXIP9Msf9WSttH0qLPWaNhr1pg8pqSxavZoazbsMYdjj8FMfPoI5xKeoMjw1ute/xMMJ0qdZC+uVnG7hECnC14TiSbrjkQ2DoGivu/qqUynnNfVeTN9F3imHdTd6PH/sfavTaif7aK0PEmE9WrJS7t6pMD6zE4o8dY/a4yMALNL8="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4766,
+          "candidatesTokenCount": 37,
+          "totalTokenCount": 4803,
+          "cachedContentTokenCount": 2014,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4766
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 2014
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "J8EXa63zNtawmNMPyPOj-Aw"
+      }
+    }
+  ],
+  "s22:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_today",
+                    "args": {
+                      "period": "vaccines_this_week"
+                    },
+                    "id": "call_7890055131526233326"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3u8LMSIPwUCjlfpxd41AfsOET8cd1LtqxjTbO9DrikLoynwi36bR0n4c/+Wlfzo5uwFv1YowV+tU6zLGhOyvu+DH3x84T1aGS/QjZJLd7lJhW/FF67OZPoPjB2vBPKC50Z1eVdk2vN6w/R6mguFnXhHn8Rr6y90sBuV0K70mhNp69Mo8UxJfWKSUffuxqD1FiV6d9hM+npx+NVwPO4="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3439,
+          "candidatesTokenCount": 21,
+          "totalTokenCount": 3460,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3439
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "KcEXa46gOOqy694P25S5sAs"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Anjali and Khushi are due for vaccination today.\", \"speech\": \"\\अंजलि जी और खुशी जी को आज टीका लगना है।\\\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3v9dtTJ0DTNcdy3VJO3sADvTMaXjQo7aE0RR5jcDeJqucp0pNogb25umkjkITO5g56CtoGwICCNTNyAf/VfYcyQuc9rJUcK9rEQWWvGpbPnUKpNfQzbJl9cv9040L/MGlWsV18kB91HnGxV+oLVjBTKyQYSORbCeb+KT3ef6pI5lRiq7uGoBrFyJXZkZ2ah/OIcAE8UxfSkbCPI/xM="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4762,
+          "candidatesTokenCount": 33,
+          "totalTokenCount": 4795,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4762
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "KsEXa4yfM8vq4t4P6revyAI"
+      }
+    }
+  ],
+  "s23:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_today",
+                    "args": {
+                      "period": "tomorrow"
+                    },
+                    "id": "call_6334685913475976397"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3v+HUHMDG8bMTzvrnpgx0HLWQGwCKTyeVBd46wzNEkVeWdDpkFML99Hko69ZvHlzh3WCjqqqB6QKY4LDOCu3kNDmqCQNJTGh/wA83+/hqdC0Pvc9iaIBWakmvuzZp5C9iTrb32/aJyjnqDTVv6HGlzwIadqWLAHK89VWbAJBnJ2YxVQnyG+jTHd48YDHlbKL70Rmfbjd0wCu+kden8="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3439,
+          "candidatesTokenCount": 16,
+          "totalTokenCount": 3455,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3439
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "LMEXa4uTObqzz7sPuYXgiAc"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Kal aapko Mamta Devi ji, Rekha Kumari ji aur Anjali ji ke yahan jaana hoga.\", \"speech\": \"कल आपको ममता देवी जी, रेखा कुमारी जी और अंजलि जी के यहाँ जाना होगा।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3vUbKScIkzU5//7VtNkV/9tKNkh13N2t6KtTxLnNVWG43CMg0h1XqXjbx2p1pO407rAqK9PoeXdl3dZWgtlQMejR2jYK3aWriDcjbHJYaGA1r+ErWHp0Pxc3TXYb/M5YXtwDAyeafQQOlv0IhyIXrA3R1Bx+oXZkL0QOR29MjTrR5mJp7LWyYfhfqKVOXnlpbbVOOWg7xnDAQxWFvA="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4568,
+          "candidatesTokenCount": 50,
+          "totalTokenCount": 4618,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4568
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "LcEXa5n8Oeqy694P25S5sAs"
+      }
+    }
+  ],
+  "s24:0": [
+    {
+      "status": 429,
+      "body": {
+        "error": {
+          "code": 429,
+          "message": "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.5-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 48.758870944s.",
+          "status": "RESOURCE_EXHAUSTED",
+          "details": [
+            {
+              "@type": "type.googleapis.com/google.rpc.Help",
+              "links": [
+                {
+                  "description": "Learn more about Gemini API quotas",
+                  "url": "https://aistudio.google.com/docs/rate-limits"
+                }
+              ]
+            },
+            {
+              "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+              "violations": [
+                {
+                  "description": "Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.",
+                  "quotaMetric": "generativelanguage.googleapis.com/generate_content_free_tier_requests",
+                  "quotaId": "GenerateRequestsPerMinutePerProjectPerModel-FreeTier",
+                  "quotaDimensions": {
+                    "location": "global",
+                    "model": "gemini-3.5-flash-lite"
+                  },
+                  "quotaValue": "15"
+                }
+              ]
+            },
+            {
+              "@type": "type.googleapis.com/google.rpc.RetryInfo",
+              "retryDelay": "48s"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_today",
+                    "args": {
+                      "period": "today"
+                    },
+                    "id": "call_9437749850120210765"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3uZiZzuUthhn8zjXyGlhHYkFIOLQ7kinT75rkekVbF1c76IR6QlyMlGqODn7NVgYjXP7N1lp/B0+ncfuv5KSuKItN0EVMw04WCvfPYDUZXhh6JbgKv6LaRPp++VNLtMVNgx0cYRHeA3v+vYZBro0IjbGzM+oYTrl+s5GPoAde2jvfZ58uZEHihl2bnYfZfp1Xs2kHtt/8QwCy1y0l4="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3441,
+          "candidatesTokenCount": 16,
+          "totalTokenCount": 3457,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3441
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "P8EXa6L8MsK5694P1ZyBqQc"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Mamta ji ka BP kal zyada tha, unhe aaj pehle dekhein. Phir Rekha ji aur Anjali ji ki baari hai.\", \"speech\": \"ममता जी का बीपी कल ज़्यादा था, उन्हें आज पहले देखें। फिर रेखा जी और अंजलि जी की बारी है।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3tIBjUwJzO1KXW8i066rcLUQWTImLMHTt54iOfkZtCOxCEIe/YUiCzWCjacP2MVQnSryIbLLr7ze4VjkQZ+67qR2aGLlnqGRcOn8fAOllw+PW6iDb81caOzcfofeSuyLDM23p/EBxXuVq5kuvG82i4Ey8Rq86HK++SMtP3xPGOFZlijgrjS08t7t8QML29VcZ2cgg5k4jfX+/JJ7cM="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4759,
+          "candidatesTokenCount": 67,
+          "totalTokenCount": 4826,
+          "cachedContentTokenCount": 2014,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4759
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 2014
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "QMEXa7OKNOqy694P4ZS5sAs"
+      }
+    }
+  ],
+  "s25:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_today",
+                    "args": {
+                      "period": "today"
+                    },
+                    "id": "call_15427931187277502841"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3vHT42DWx/iNLXjNRt/mTDAluqWiRdaHBXZpRRP+qWLmU+i57PTrfx6XWmHHKLWMCOmwaoat08pbyAb3fNE3yagPPehxa6Tcv1hEAjp5I+cG/c3jb7c/+UyMGPHg8Duc3oZ8V4N0op2LgFzRv7/dDF+si449E8+mAzEhl4GY17vw9EtXoCzIxEIw71DF51aZnON4kLDOdnw1HNANrg="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3440,
+          "candidatesTokenCount": 16,
+          "totalTokenCount": 3456,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3440
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "VMEXa4elN9Oq694P4YqkiAI"
+      }
+    }
+  ],
+  "s26:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_today",
+                    "args": {
+                      "period": "today"
+                    },
+                    "id": "call_17845666912506055279"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3upOgmiFi0hwxNxC+3Gp3LGe1LWgSCh+sH64/Ba4ZDsFEywNfPEnGLU6CcA6YXg5vDCfF98SGmDwIJT9xNdrLhDiDUrcsYqB6Lu/hgf19boqPiklX59uYTIMhKHf95P+uS951FL5vNPHaQI+OH6cUI+dwAbwLSEGqaI08I+G0Haa2e5Qx+NsvqaKvzKD2jriE/jyC5ZmMuIzSEymHc="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3440,
+          "candidatesTokenCount": 16,
+          "totalTokenCount": 3456,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3440
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "WsEXa7KKLdXe694PmILeoAo"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Mamta ji ka BP kal zyada tha, unhe pehle dekhein. Phir Rekha ji aur Anjali ji ki visit bhi baaki hai.\", \"speech\": \"ममता जी का बीपी कल ज़्यादा था, उन्हें पहले देखिए। फिर रेखा जी और अंजलि जी की विज़िट भी बाकी है।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3swtKvD4rHOVJd2hpw+j1Etfiq6GxmK9FKP/zmk1jor5AsBanoptea7XcqeyNP1qDF9ZtWenzfBQyWjMoeoN1fSDqYkwhVwnSmDQPJRvNgk6HiQSfshbM+DpyNVR3HP90CTfxBWHZd1ssoLt8hgko9aVhfRYR9s525AwVcAUUHPrOKNnI0dfg4pazROr7QKi6l+u8QOs8GsZlaArP0="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4758,
+          "candidatesTokenCount": 71,
+          "totalTokenCount": 4829,
+          "cachedContentTokenCount": 2014,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4758
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 2014
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "W8EXa9nHI7qzz7sPuYXgiAc"
+      }
+    }
+  ],
+  "s27:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_today",
+                    "args": {
+                      "period": "today"
+                    },
+                    "id": "call_17718345938442369506"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3voOjicslLj+mK5/e0TbAnlmTFfBMDpUDnrUsA8fQ0i7mt1FT6qHERqNdpOSQGfJX3qTonX6SzFGAR/jAeZMOdtlHMp4KwZqHy91GTsDmCI055pdhoWuUhiQ2wZV4R2jc3rFvejx+xwwAugR31i/DbLwt4USeYq/ZduA8GdZ4ZHvuXe35MI2ER/pvvDloW8s0Kg2Lpe0hqB5goqvrY="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3442,
+          "candidatesTokenCount": 16,
+          "totalTokenCount": 3458,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3442
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "XcEXa_C6JqLi694P7IKEoQM"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Haan ji, Mamta Devi ka BP kal zyada tha, unhe aaj zaroor dekh lijiye.\", \"speech\": \"हाँ जी, ममता देवी का बीपी कल ज़्यादा था, उन्हें आज ज़रूर देख लीजिए।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3sOaQki9dcTS0261h67iJs+rVDPXXvX/voqYIjKhKjJdG7+/+f8APR8OOsMVT924f2HBtRQ1nF5ItYo6wHAA+wm771sFlVTqnzB8L6IqcEE6j9uYs4XfQPFlwUQNrYuqmxV528Ol4GLbgcSYU6HGa6fHZ7AGcQk4s9tInPGJmLQ+iv97u4eAtFD+2YLfAk1hThVuKKaIlluqWZLt98="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4760,
+          "candidatesTokenCount": 51,
+          "totalTokenCount": 4811,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4760
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "XsEXa8uVJJCq3LUP4qqKsAw"
+      }
+    }
+  ],
+  "s28:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_today",
+                    "args": {
+                      "period": "today"
+                    },
+                    "id": "call_6929875663858850005"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3tBrYGqnq8SA3iAZ7U5OYh+996aJ9oyrJxMZ2bKTJINgecQAIeHLvrF/+A9dyVWVpq1Rl5KzaHbKgFw8GFdrK0xd3YOw2Jq8JvifEgwaF/9u5bcg0IjLGJ/I9bkblOqnof65APL77on+lCD8lkujlFDqIYXQJACqDzW9CJsYtrgc0fxbKloeYNd4ciqEv6zQ05MQZusjsmeQDPjSYY="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3439,
+          "candidatesTokenCount": 16,
+          "totalTokenCount": 3455,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3439
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "YMEXa8W5OMSz694PyceD6Ag"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Mamta ji ka BP kal zyada tha, unhe pehle dekhein. Rekha ji aur Anjali ji ke yahan bhi visit karni hai.\", \"speech\": \"ममता जी का बीपी कल ज़्यादा था, उन्हें पहले देखें। रेखा जी और अंजलि जी के यहाँ भी विज़िट करनी है।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3uf3BX1xYHfLYM6TYELmNSrPObbcSVR+iNPAfSq2a4xqUfwTBIOjsJpJ5HecRCFJBjbrvcWjlYOsIzWC4HfYpZ+uXdPyDLab+oqQKcs5vOVzmBaw8tQF0KC5Euyh8qO+Bg5XV1t0/rrKN6W2TM0g2uFwytpXy1+Z+AVecLds0A3unibIzG5b3rWSiZdssGhpNjSKw1C7QyWjUGsEoE="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4757,
+          "candidatesTokenCount": 71,
+          "totalTokenCount": 4828,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4757
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "YsEXa7i5A56Dg8UPvIblOQ"
+      }
+    }
+  ],
+  "s29:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_today",
+                    "args": {
+                      "period": "today"
+                    },
+                    "id": "call_9323200591010390317"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3v3BoLtj/9hphKhUdU8oOH2x1+fOT3oqR+uF93n3S4dTkEs5rKu/JZI0IB9ILVuZMGUHzIQ1ppbaM0ir4H/ueWh1UtrRyY9a3KElKBm5nQU8YrLQ1qurOIAdIXKOzCEwvQfeP35zVEddfWy5ABQXMFo6kqW/X5bck1IhvI7ZiEVRgoZlKXQj/VlaKFAZviic7f6QF9SPYJHXC6qnTw="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3442,
+          "candidatesTokenCount": 16,
+          "totalTokenCount": 3458,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3442
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "ZMEXa73zGeiz694Ph4bLqAg"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Sunita Devi (Ramesh) and Lalita Devi have ANC visits due, and Mamta Devi needs a BP recheck today.\", \"speech\": \"सुनीता देवी (रमेश) और ललिता देवी की एएनसी विज़िट है, और ममता देवी का बीपी दोबारा देखना है जी।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3vG8REeoT5d/N2nY/9bEi34aJDFX9WRndEn6FvkEjPdE7HQ/T7lbFFM2zf9mxmPIgfLxKtjmzuiAC3hdpgM4sAXbz80IsKbrAoNHVI2Tj8tkCfHSofATGttx3/+RjSvDyqPKHbqCOVG5oraAVAJjxLUq8eAPilq/DSG6EIYJ5HqpWt7kwM8MnuEc/pFcynD5kN+5uO8oWSoRFhcpEo="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4760,
+          "candidatesTokenCount": 69,
+          "totalTokenCount": 4829,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4760
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "ZcEXa6PeD9C3694PvaiysAo"
+      }
+    }
+  ],
+  "s30:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_today",
+                    "args": {
+                      "period": "today"
+                    },
+                    "id": "call_17284413318559536300"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3u7jG65AO6r5FwcCZm/E55OA0QE0XQtL7P+QAqXePWfkjLVdsK43fzKuwBPlAlN7LR1v1UlaPPV4yO46vKA1/JD3Z1+lGWbI7+231AGHOzGG1oqPwH9iZgcHb90Kay6QcmcsFNZXvZhKrdDGfyWZ/SM/STBRpY/QDKDnxRTONgQ15ZoqWti/LtacJCedh+h4cL3taZ8Jw0flx3g71k="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3442,
+          "candidatesTokenCount": 16,
+          "totalTokenCount": 3458,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3442
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "Z8EXa8bFM4mL694PrqO5-QI"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Sabse pehle Mamta Devi ke ghar chalte hain, kal unka BP zyada tha.\", \"speech\": \"सबसे पहले ममता देवी के घर चलते हैं, कल उनका बीपी ज़्यादा था।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3syOIAaSxCAprIUhLpylTozbjJL9GoprfMD0oQe0rENGJcwvbQjaRVdCDHg/19jtuilIEYFemVjUCkoiViw3CQGG4E7k+1v674esqxIdXFTcC7PZ3fOL4l8hYczxKmWsex5RXsee+nAXGZ6LKVwWfYgjjf3XLskjIiGGQew5qILoH74m0xXgNhUqkIkEuHHKJUp/KWPWnK4ltnYUHM="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4760,
+          "candidatesTokenCount": 46,
+          "totalTokenCount": 4806,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4760
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "aMEXa7nWIemjz7sPiIeHiAQ"
+      }
+    }
+  ],
+  "s31:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_household",
+                    "args": {
+                      "id": 6,
+                      "question": "month"
+                    },
+                    "id": "call_11371830009052301354"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3vA8T42O8G6RflOKeyDIfwetTM8CyxREkYXttRbZubgttLsly+eSz0LxM9qF9L07t6DLy7lcugDwZeic61yZDtS438hcNo2GyObZ9Mdl1Mp/O431mKjEBs5iBNgybDtv/k8umaZGUIeU1rF/TnCORBfYFaRhf8ZIJA4J9nKcRr/w6sOUpSAdEvPNj9U8C4+qLW6oKBlCSPX8eNCPKU="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3441,
+          "candidatesTokenCount": 20,
+          "totalTokenCount": 3461,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3441
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "asEXa9aGK77Zz7sPivuBgAI"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{'text': 'Lalita Devi 4 mahine ki garbhavati hain.', 'speech': 'ललिता देवी जी चार महीने की गर्भवती हैं।'}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3t7ldbAB7GOyoOjlWO70b0AlibdokOLeBXrhacWVqQM36fa0/e0QFsoZM7uR8aBcMQWomrsQjm0aDXulFt/EB1e2vSH8NzTchF/N2NpKx3VVe75PyF99GD9QIrWiJed5emFZ5eNkKaKY97sFJhjlxQL4BU2uCnh9ooVcbVyvDM+rW1wuq5rBABjeDhY5669ptRkclyEkvourMIe19Q="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3779,
+          "candidatesTokenCount": 34,
+          "totalTokenCount": 3813,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3779
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "a8EXa72_KInH694PzI69yAg"
+      }
+    }
+  ],
+  "s32:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_household",
+                    "args": {
+                      "question": "household",
+                      "id": 3
+                    },
+                    "id": "call_17841386491105791165"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3ulM5phJbBrSpkoqL2vpDYb2aBP0H8i5R6J8Rbs3Fn56N8SxSAmqdKCHPkWcBTZPSZBWfFrljRahf3Kf4AzRhfZwB3/HhypA7skidVxIYm4YHu5RT+f4DV2Y6DUCkqxjPstG2nCPcY9TEkZtd3yibqRPIRvMsUmXse3tpJa24lgHUXqkbH+QFo2ZCWABMMsQdNKnr6yOd1WZcAIUnE="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3442,
+          "candidatesTokenCount": 20,
+          "totalTokenCount": 3462,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3442
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "bcEXa4j1ItXEz7sP48e5yAo"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Rekha Kumari ji ka bachcha do din ka hai, aur aaj unka HBNC visit due hai.\", \"speech\": \"रेखा कुमारी जी का बच्चा दो दिन का है, और आज उनका एचबीएनसी विज़िट ड्यू है।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3v2dJj2cGZmOVRp2qCikegcyWAJaliIxDlF+JsDVRjZHIXPO4oI8PdHYw+NLxvhsakkqPT3YrfWixErOt7GOIcfbiOCsQhVyppm3Vu3T3UzSSK/oBlQEBOL6dzGtXXekxBRGkI6Mwf9of5ih+RG9i05vaVLKIZDsdKaYC4ZNb/V9xFdFP4EujY3oqXoJ2pCMZpdR17Taxxl5XZmbx8="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3803,
+          "candidatesTokenCount": 54,
+          "totalTokenCount": 3857,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3803
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "bsEXa9z2LLzd4-EP67iKIA"
+      }
+    }
+  ],
+  "s33:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_household",
+                    "args": {
+                      "id": 1,
+                      "question": "month"
+                    },
+                    "id": "call_9547002512001134367"
+                  },
+                  "thoughtSignature": "EqMBCqABAVjVB3u6EIUQouram5P0S9qW9ur8jbKdZ+1mu4wlNODEjVE0d55pp8JeTWQFU7C0Muj3vseErqbNx5CiMhfxgQH2rIBGkCwhG37KmJvRcMroU63nm6vKA8ipCUv5c8yBG/JViJvBjJ9hozki7PCt8TqVbR0wkakiKq+HiuMMtQuFYo5FFvxR8mM6jzgAqChJIE9KTqhZhrvlOC/weSDtGw=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3445,
+          "candidatesTokenCount": 20,
+          "totalTokenCount": 3465,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3445
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "f8EXa__bDruEz7sP291D"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Sunita Ramesh ji ka 7va mahina chal raha hai.\", \"speech\": \"सुनीता रमेश जी का सातवां महीना चल रहा है।\"}",
+                  "thoughtSignature": "EqMBCqABAVjVB3s4bdDqbsJmhKXz2EiqxxjIasDYfOxlVD8hi42v8Qc6E++KMGDazzX1KM772A4xDae108fSvqt0WZ9lBeSCvjntcrIHwLq09YtJ34XvXrju4+skQ5o9ms4lAmEp+7T33Gl7CSTQPhHlg7v0gIP5Gul6d8PSCeQmcR2XcW1lElY+Kf0BSyH4Lx7eiHO3WkAfQhHYFBIiqVBB29MQ0A=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3784,
+          "candidatesTokenCount": 36,
+          "totalTokenCount": 3820,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3784
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "f8EXa5jRNK2cjuMPqKSDiA8"
+      }
+    }
+  ],
+  "s34:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_household",
+                    "args": {
+                      "question": "followup",
+                      "id": 4
+                    },
+                    "id": "call_14862716205353265241"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3tfpSZwdKZct40eAhxDMEj8DTEMTRZ1qpf//ptQoRkEXi5+S3vyZOSxScrTk2A1B3cuUL5hXEFnpRd4VrNZFpY33z8ZdLwvz2jm0FOEx3Gp2hJ18K2qJRl4ni1VsKdtq8tXbRwOvMcWkI/bNz3I2OVPtxx1sC/sMQMTFVG2371yW80fPFrlESC0Rej/Dj6FnnaLs4xeoQU7UaSx4DQ="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3443,
+          "candidatesTokenCount": 21,
+          "totalTokenCount": 3464,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3443
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "gcEXa92YN8Xdg8UP6qahmQI"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Pooja ji ka Copper-T follow-up abhi baaki hai, is hafte mein kar lijiye.\", \"speech\": \"पूजा जी का कॉपर-टी फ़ॉलो-अप अभी बाकी है, इस हफ्ते में कर लीजिए।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3v0HSqoeoXFfRQF8g+KnxGTym8n/2Ax0PnmNwh9UV6t4MJW/eFcqJ820SRf5Z9FDl37XKWafv7tnj6FxM3R1dn4Adn/X2+8AT/jgYvYO7hzTw6m7FO13x6+s2NI2mXYpR9DBr0PZSFoxvlsDlBQ+k4UYggfCyXoK0xRRWV7SG+BVnpVW3oh2Tjzq6f/AC1upwfacGnDVw9Y25Yp4WY="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4066,
+          "candidatesTokenCount": 57,
+          "totalTokenCount": 4123,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4066
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "g8EXa6_rCNiQ3LUPntmKmAo"
+      }
+    }
+  ],
+  "s35:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_household",
+                    "args": {
+                      "question": "followup",
+                      "id": 10
+                    },
+                    "id": "call_6604144077376091077"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3sNW7PVBkg0GQzUT7lr/2m+8apZwHXvZwnFS9aAHr1+r2MhmZ77v2lJsEvK0sMdcWL2ZNlQN5EYzWNBmrH7ZSsjynHVKpRaJglfhcFO2GNtGLuA6txHadEWSo92pXPukMUceDfTlM7/4KKMTjY5qXOe3LFNWYw3Wnyzf5UGYTI2i/nqjoiOvyeIfuubFV03KDT/FWbRiYei5kUOX7E="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3445,
+          "candidatesTokenCount": 22,
+          "totalTokenCount": 3467,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3445
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "hcEXa8SgHJ2i694P4v3uoAk"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{'text': 'Mamta Devi ke pichle visit mein BP zyada tha aur sujan thi, isliye BP jaanch aur iron ki goli di gayi thi.', 'speech': 'ममता देवी के पिछले विजिट में बीपी ज़्यादा था और सूजन थी, इसलिए बीपी जाँच और आयरन की गोली दी गई थी।'}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3tdw1X7gQ/VyRXfbjs6CghXyle3Iw8z5ONEbjrXuEkCTGO60LM2kOmLumeffqGmYSP92q6x01WTjbkJZsT+FYmOQIckp6+o+HjaP3t/YDG81t1oVlv4ani/zB8lNjr57QVGT1OaFXZSMVNrxh2LSjprczqpoY30BrkJAMMH08fXPJmpEOtMzRxjSa/K2QDesvyhAkuTAjTOLNZqm8U="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4484,
+          "candidatesTokenCount": 68,
+          "totalTokenCount": 4552,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4484
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "hsEXa9jZFJvxz7sPjJ-GmQc"
+      }
+    }
+  ],
+  "s36:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_household",
+                    "args": {
+                      "question": "household",
+                      "id": 11
+                    },
+                    "id": "call_7415357322386330103"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3tKadqaFjYg8cTw+fsSGR2bBHzLLkUMPQBqwwcIEuWx5JGjOBKMUw//cr0IPSQJl+XxnRImf3zR8ys6LD0OAD7CmhTYPsLEo4AyT/05PHkFPSApgf/H4KFvF/DL1DPHNNaQrZeGnlcjZcYsGGEata10ssld26k5m+mL3XdfDZAG/VkO6rdsE0JdfgUKBPLr+zIFuRhiXLJcWpPL/BI="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3441,
+          "candidatesTokenCount": 21,
+          "totalTokenCount": 3462,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3441
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "iMEXa9D-Kt-vjuMP996PiQQ"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Rani Kumari ke newborn ka umr 18 din hai ji.\", \"speech\": \"रानी कुमारी जी के नवजात बच्चे की उम्र अठारह दिन है।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3skaPMSvpzTsBeWcaEZ9+05F0EegfVCl6evVjwUWTUiqUJWLSgD8bH5xAgBE3eobSz/dmdHQBUY9qm9kaCdEdhIprYw7AFe2/3G4dCTPonlfUR8XOIMBxHc8lLJcA6L7TjSS0VQfGIfQ0rQCBdHtKX3lfa5w47Tz6B+ywOzHQ9v64vEapswRBRWE7DseoAKxbo1uZBtIbtlyGH/uWI="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4341,
+          "candidatesTokenCount": 40,
+          "totalTokenCount": 4381,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4341
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "icEXa9mRKtes4t4P1KOOcA"
+      }
+    }
+  ],
+  "s37:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_household",
+                    "args": {
+                      "id": 5
+                    },
+                    "id": "call_15566663826814711548"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3sX2Wgsout8XFgtRSZiCytjUzrem6RohHws+i45BD+wku9IP754QzjB16kkv1JPxhnvXTgZjUq6UIv2PbBSNqd8n/kGlcCSsBIG7ofvwV6NxnJBjjFithLO2MPEBjCSMgwbiqYNyfgeOZha/t2yTZT8b/XFF1iqSP9Wwar34LBFa1BgyYq8KY7l3mTO1WHKwLifYUhRn4k6A2B8qWo="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3440,
+          "candidatesTokenCount": 14,
+          "totalTokenCount": 3454,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3440
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "i8EXa-yaMdGk694P6LqU0AI"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Yes, Anjali ji is due for a vaccine today.\", \"speech\": \"हाँ, अंजलि जी का आज टीका ड्यू है जी।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3sZXU6hr/5yY6yctVgsRevZwthlbDIDwMjour+9KTuV7j+WheuoZUmKUT7ASyGRH5isqowXuezJ0TAyq9GUzRWb4aI2dxLv5lP78oklmIOdu1khyat/PJ0BA8fSPxr1ngx53rMp4oIGa9yPSiYnnykq/F1DWhyfj/5WxOiXZZVJJ0cZ+/pB5IM1eT8zY+sYkWBa8vwNa5CZWTz7ZRU="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3783,
+          "candidatesTokenCount": 33,
+          "totalTokenCount": 3816,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3783
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "jMEXa7a_PIjCjuMPseLTuA4"
+      }
+    }
+  ],
+  "s38:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_household",
+                    "args": {
+                      "id": 8,
+                      "question": "month"
+                    },
+                    "id": "call_7611075209211332817"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3vC6juu+YDVr6lbYPgijGZ52L2l731QzpFr7GHXqQAz46ansXHBq1gkwMiaBMnBRWBdIOQxbexUXdAcEqOFNy7+pzh580s9zKIvt8ruU/34iaSdz7RUG+IZ58TOWGNLDP8QVbxk7sQ7h46OPkZ/V7VpoSvQjGHGIeHhLkOn57DZmriFtHyHyxJiImNtNw5mOhuFVRfvqKCdPdT3VPE="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3443,
+          "candidatesTokenCount": 20,
+          "totalTokenCount": 3463,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3443
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "j8EXa9rKO5q90r4Pk7um-AQ"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Kavita ji 8 mahine ki garbhawati hain.\", \"speech\": \"कविता जी आठ महीने की गर्भवती हैं।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3vkWxATF23Qpmofm/g4K/aJk1sD3II3Nehfk+fSqwbChEmMLG27coJb5gKW5OTDpwDrzFU5VPTYshaLiPrMntKLCsb/4sYPjPq52l6w6SN2qYjTpe13b+Xz8cG4oVcdDdklGYB1sqHCBfoWZBshYLP+nl8aTqqQ4MFkci8Bi3idJKshHBPVvytt4Dsvq82Tu+Thj3OoXWor6ftvgvM="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4246,
+          "candidatesTokenCount": 31,
+          "totalTokenCount": 4277,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4246
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "kMEXa-_XJcec3LUP2aOBoAk"
+      }
+    }
+  ],
+  "s39:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_household",
+                    "args": {
+                      "id": 7,
+                      "question": "household"
+                    },
+                    "id": "call_12270702529784096954"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3vWLGtUqItjwcFezGAIYJfTIzuMxKn0jhdhMq0yNgYgXUWCBuVjJXAR+0V1MDNWthoK4X81GKi1Ida0f3i0o7EP0TSIaJQ/JYhWeaFXDw17jFTfHen5kAJQrB9edY8nzTwRGncbnY06qU+wBPnVyRMYblbkWBJcEg411saplztfhPjJXd5kY9Oji5y6Deanzb2sgmTOvttzVBYpSZg="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3441,
+          "candidatesTokenCount": 20,
+          "totalTokenCount": 3461,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3441
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "ksEXa7PKOt-vjuMP996PiQQ"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Neelam Devi (Deepak ji ki patni) Purab tola mein hain, 5 mahine ki garbhawati hain aur agla ANC 6 January ko due hai.\", \"speech\": \"नीलम देवी, दीपक जी की पत्नी, पूरब टोला में हैं। पाँच महीने की गर्भवती हैं और अगली एएनसी छह जनवरी को है।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3sQaHisGTN5e93RI1lIO7c+x6SqnpE8uMqwIEyQeMhgOgwkgOdqgH2wNYUh0DCQNGuzCu6gzqy2zXtsNn4oJ7gmlrjBgOYzGZN9ySdbmOp8qCz1vEJykj3c+N0fenAlKm/Y2nfs6ggAZbdWFrzJK3tAP0+ZO/i/2t/u5Q5w2wlV5cHS9OmpaaQgcnbfqDRWycad2RSe+2NVB4qPhr8="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4161,
+          "candidatesTokenCount": 80,
+          "totalTokenCount": 4241,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4161
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "k8EXa9SWN6y5694Po4KxmA0"
+      }
+    }
+  ],
+  "s40:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_household",
+                    "args": {
+                      "question": "household",
+                      "id": 9
+                    },
+                    "id": "call_6505025369379571863"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3uxiDDRt0WHSOpZ/YVH7OY28Asr+KsoqEZ+QJZZFbki7H41yohoHTMcZkIoL8zCAIO0xGvfOKNeBwj2l6w3fckuaV/sTc9uhJXncE2kfAFHyBahhV20B1I8Vi81l3Pa4pDJLTd0vB8rglqnhXZfixjWhNjlI/6jABlNbkQbJry8tfnN+wvwIFN6gkfMDu9kFKz4tolz9SYp/tuWFnQ="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3441,
+          "candidatesTokenCount": 20,
+          "totalTokenCount": 3461,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3441
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "lcEXa83YMrbZ3LUP-dKfyA0"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Rekha Devi (Mukesh ji ki patni) 6 mahine ki pregnant hain. Agli ANC visit 4 January ko due hai.\", \"speech\": \"रेखा देवी (मुकेश जी की पत्नी) छह महीने की गर्भवती हैं। अगली ए एन सी विज़िट चार जनवरी को ड्यू है।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3uWDAq9biYt7MWSqIIBsSr/LycGXUwBLWx9OVkgyjYwOrNfppKf5Lvbtym7rupsAI1kKvGD0Dx8RD8hqB4BwLzc/Tgs40nQXJVnr1/vSjTKxFqOuGxw1WxqhKRA485J9Wvws1nFzqrlpaKSoxXtqdsFtpbAwAwh72fOs9WvI5JM32uTMbqKg4HxlB7cQfxx2pJg3paO0cUGvcufJ+k="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4153,
+          "candidatesTokenCount": 67,
+          "totalTokenCount": 4220,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4153
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "lsEXa7CSHZ-w694P2IzJuAk"
+      }
+    }
+  ],
+  "s41:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_household",
+                    "args": {
+                      "question": "household",
+                      "id": 13
+                    },
+                    "id": "call_8935130938178123632"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3tO4S/p/dVPuEbn83yEszje3C0j7B24+/gsXutxrED9rmoUU70LSY7J0nRKtQS7pykJ2/GtAZO7FDEqFpI2HXcXPG41QfvBkepThW8aYdpnkJi2rjlVCmG5KdqFnQZJV/tXcg8b7VMGIqKBh/uhHUWVjWOo4cYVdNdGAbPs0pcyg/CGbfw6x/oKQfsvyQTK38wk1tbrUBurU3shrzE="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3441,
+          "candidatesTokenCount": 21,
+          "totalTokenCount": 3462,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3441
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "p8EXa47-FeOAg8UPuNSumAQ"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Geeta Devi ji ka ghar Purab tola mein Paani tanki ke paas hai. Bachcha ab 32 din ka hai.\", \"speech\": \"गीता देवी जी का घर पूरब टोला में पानी टंकी के पास है। बच्चा अब बत्तीस दिन का है।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3s4qwqoN32aNZpRxVncofpsMdwjHxZLRA39gxaP3VkpTdTTJ18aHRlYNkH+483SV7UT9PD7sp5PyvIvpXV36VkTVIOCYZk/cu1tSbUn7D3QU/b4SXBoLDaQBCZf7ixOXRpOR1lyJ6enTDTBOBFTzhyS7OoxK7C/O20QsAFK+Zht4JIp56S/NcHMQXBhOOH3+lKdANKB3dtt3mz3lOU="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4361,
+          "candidatesTokenCount": 64,
+          "totalTokenCount": 4425,
+          "cachedContentTokenCount": 2011,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4361
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 2011
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "qMEXa57gGJmbz7sPyqmCsAY"
+      }
+    }
+  ],
+  "s42:0": [
+    {
+      "status": 429,
+      "body": {
+        "error": {
+          "code": 429,
+          "message": "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.5-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\nPlease retry in 47.010641079s.",
+          "status": "RESOURCE_EXHAUSTED",
+          "details": [
+            {
+              "@type": "type.googleapis.com/google.rpc.Help",
+              "links": [
+                {
+                  "description": "Learn more about Gemini API quotas",
+                  "url": "https://aistudio.google.com/docs/rate-limits"
+                }
+              ]
+            },
+            {
+              "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+              "violations": [
+                {
+                  "description": "Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.",
+                  "quotaMetric": "generativelanguage.googleapis.com/generate_content_free_tier_requests",
+                  "quotaId": "GenerateRequestsPerMinutePerProjectPerModel-FreeTier",
+                  "quotaDimensions": {
+                    "location": "global",
+                    "model": "gemini-3.5-flash-lite"
+                  },
+                  "quotaValue": "15"
+                }
+              ]
+            },
+            {
+              "@type": "type.googleapis.com/google.rpc.RetryInfo",
+              "retryDelay": "47s"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "get_household",
+                    "args": {
+                      "id": 4,
+                      "question": "month"
+                    },
+                    "id": "call_17579516033313491839"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3tTW73pV+WpI/11DV8kmxkkuaNkg71mwLO93z6/WdVrHOQStJdG+l9rFLc8oSqUxkDTUriL2ShTwU59S7YFbTiQ64GwNpb+vhzSMGTuy0Ifhjy3537GyvHJcxNboG3GDRcmWqvJSOdYN48jTeg3EfI+CdokWHC0QjWoUR/8Vv7r3M2jn2O+mul/BdNrzqSINik2O6kGNVYAMdtyHwU="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3445,
+          "candidatesTokenCount": 20,
+          "totalTokenCount": 3465,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3445
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "ucEXa7nSJ4uv694P9ueI8Ak"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Pooja ji ka Copper-T follow-up abhi baaki hai ji.\", \"speech\": \"पूजा जी का कॉपर-टी फ़ॉलो-अप अभी बाकी है जी।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3v/MV7TSWS2DDSYeOPOb1LEXm3XOV78fWltNXTMncwpPZZKGEXXsOolyeIHTsh1pLBora2gASidwRlKGlP5mjxZEBMWy4DzsIl0PQUYfz2gEJnu01s95Wf8Mo/Ff3h446BYDZLyXbleFAr9EUgU8rPWpxx4vIyh1bBE1KI0TH5nuVOs0cagO2QIFSlOR+c+riZsh8N76PF0Vw7nnvk="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4067,
+          "candidatesTokenCount": 44,
+          "totalTokenCount": 4111,
+          "cachedContentTokenCount": 2008,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4067
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 2008
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "usEXa6WhJuKw0r4PuJqloAg"
+      }
+    }
+  ],
+  "s43:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "upsert_draft",
+                    "args": {
+                      "fields": {
+                        "beneficiary_id": 6,
+                        "beneficiary_name": "Lalita Devi",
+                        "pregnancy_month": 4,
+                        "services_given": [
+                          "ifa_tablets",
+                          "bp_check"
+                        ],
+                        "visit_type": "ANC"
+                      }
+                    },
+                    "id": "call_8446575485302140291"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3s2C37cwfXExi2DCX95o6vpBCyNUA6yWGqvB1bEK4qtd6RiuvtyV/jicXLpD+QgmfAETITUXP4Y1NN12HybZteG2456DKUXMOLbQcSEFOvf2H0TLe5TBs2NGhmHLN0sXEUowhkVKLWsjPYgPiQBZVU0hNTl+3+g5Cav+x8NhrB6urgBhGmea3qtycTLPcOSWkWEf9jD6sRAYc06AdY="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3449,
+          "candidatesTokenCount": 63,
+          "totalTokenCount": 3512,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3449
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "v8EXa__RFM-o694PnNCKGA"
+      }
+    }
+  ],
+  "s44:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "upsert_draft",
+                    "args": {
+                      "fields": {
+                        "symptoms": [
+                          "high_bp",
+                          "swelling"
+                        ],
+                        "visit_type": "ANC",
+                        "beneficiary_name": "Mamta Devi",
+                        "beneficiary_id": 10,
+                        "services_given": [
+                          "bp_check"
+                        ]
+                      }
+                    },
+                    "id": "call_11697088926586623977"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3vBbakTIzIDqH9/UdyI6mV+XALG6MfG9P7h+HMqmE+2Lz5OQWwkPLNAOCwXS23nkTOmoNE/6jX7aYUb1ftI7eB2mW47CTGWjyz9GYBYJ5TnILYHStC4nxyeiBGO9kQXFMTS/6/rlLun11l8yxWXRYXd9Abb+0VoJ0KfvD+kA7NFsg3pcl34fDEcX86trGA293UZwGgw32TgKpNKbt4="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3454,
+          "candidatesTokenCount": 64,
+          "totalTokenCount": 3518,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3454
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "wcEXa4rWG7uEz7sP291D"
+      }
+    }
+  ],
+  "s45:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "find_households",
+                    "args": {
+                      "query": "Rekha"
+                    },
+                    "id": "call_8500183054945017028"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3splG3K8XxpVpVykTREkMybJ/2pPecWif3/huzB386YHKLK6yzL7Bei8sb7GtZK+g2Zcf6Dek4dRUAJ253Q1fOzKAC2x27Qq8NrZzJM9okz1oI0iPeNPQ/2/V3LkdWRXqYQNJ0SbC8pQdhxqLWir3V2Hw1SWsBuHgoqVTKKaQzaOrmSX6pQJzZZ+TYIaNRrou29RCo3o+Uual0okXU="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3451,
+          "candidatesTokenCount": 18,
+          "totalTokenCount": 3469,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3451
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "w8EXa_j7M8L6g8UP7cmg0Q0"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "upsert_draft",
+                    "args": {
+                      "fields": {
+                        "services_given": [
+                          "weight_check"
+                        ],
+                        "beneficiary_id": 3,
+                        "visit_type": "HBNC",
+                        "beneficiary_name": "Rekha Kumari",
+                        "child_age_days": 3
+                      }
+                    },
+                    "id": "call_4815357197693870332"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3tXhrd+WjKSk+ppbRXX2+Nw1OfSbYjh4fGTTKtnz5q+LZbfDCIjrcUQg4hjapjDJyrrXqHpYXQM4riF0FYjiNHmQTTtwmZEBRHN7mTjwbxI/9mfSxIZm4dEwWaPFZnmKJmt2tAXs3VgqEUnv5P/tC/9MpdzAgoQxci9lZ1ewDB/EEkwWMkpn2+aDXYBKT04DdcV+wNUGh/xk9LzyoY="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3759,
+          "candidatesTokenCount": 58,
+          "totalTokenCount": 3817,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3759
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "xMEXa4uwH63RjuMPkbCFsQc"
+      }
+    }
+  ],
+  "s46:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "upsert_draft",
+                    "args": {
+                      "fields": {
+                        "symptoms": [
+                          "fever"
+                        ],
+                        "beneficiary_id": 11,
+                        "visit_type": "HBNC",
+                        "beneficiary_name": "Rani Kumari"
+                      }
+                    },
+                    "id": "call_10274496624322581564"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3tllCv5e9YmxieQPPwC26NDI+Th1nEuR+5HAHGSYZIR2QCXOr2DX6vz79oZeNK/GFAi6fLn17jNkhqCUjekirRhpvd6Zq8JfsFqV1f5wTI1NRlGlbuI2NhIkpt7M7VBZBPE/E0auodWxP3vvilqKTdBbX2hjfrt+h+Jn6lKxCngsf3ZclO9TDYjS/AxMP837E8KgKT9HijqjVnSDV8="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3444,
+          "candidatesTokenCount": 49,
+          "totalTokenCount": 3493,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3444
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "xsEXa7mRI57N3LUP87i7QQ"
+      }
+    }
+  ],
+  "s46:1": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "upsert_draft",
+                    "args": {
+                      "fields": {
+                        "symptoms": [
+                          "fever"
+                        ]
+                      }
+                    },
+                    "id": "call_12264618548021600155"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3v88ba1FTABLCPBttAJjIiAMZOtQTstzLEYzogqmIRYspOt7zIZO2m2/q7/sSewl6b1JSELWS0cFgxT846bA4Q8P0VZFMHjtwj7WGg5glgEN4stOb3zg4/HK01eJlHEM5PQ7DVYkBF3vzo0TqIUw4C03Ro+8EMqmzUbIEvSTGJ+7xk1UWDskglmBtYkZoq0yY0Dio+pSs7JEemd7Js="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3870,
+          "candidatesTokenCount": 22,
+          "totalTokenCount": 3892,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3870
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "x8EXa4_wNYHZjNAP_ICGgAY"
+      }
+    }
+  ],
+  "s47:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "upsert_draft",
+                    "args": {
+                      "fields": {
+                        "visit_type": "ANC",
+                        "beneficiary_name": "Sunita Devi",
+                        "symptoms": [
+                          "headache",
+                          "swelling"
+                        ],
+                        "beneficiary_id": 1,
+                        "pregnancy_month": 7
+                      }
+                    },
+                    "id": "call_5317581306671610644"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3vqr2dD6gXum9zXa4zfoC6QeZbGVYcErpHuwhX41oO3UuMxpkuW3fcCpIa5W9oZiOOrnHGio+DqRT+CgDrEJfxbWlvp1HERVxjTb2ee6KXg/3dsnwp+QTXVVHiekE+1P7LZeQiysiSK71hP95z7rtPfQGediuV7XxE4HB/vMnFsASc6OBL7fc1uH3lKrMLyqg8VzALuOdukh2fT7fI="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3450,
+          "candidatesTokenCount": 58,
+          "totalTokenCount": 3508,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3450
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "ycEXa4e_Iu-Rz7sPgL_SoAg"
+      }
+    }
+  ],
+  "s47:1": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "upsert_draft",
+                    "args": {
+                      "fields": {
+                        "pregnancy_month": 8
+                      }
+                    },
+                    "id": "call_17136400441758664242"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3t9d/g8nZU11AJBY6vAQHIspzc/qVqKqwsIFpgdMupp7Kln4aJWKUatBEJ0XzscmiNGNOyaxlz9CnDWiUXvudH7Sn9g8BwYFb6b+R1wdq2laRTjwOPIs8C4d+CQgeGu6ORVFn93/rRtsev302nTeS+cW94O22nyT7suH4b7+1w7lzBMNWo5te7n+f3MW+3+Q/R5WPn11R6DS4gnGo0="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3877,
+          "candidatesTokenCount": 19,
+          "totalTokenCount": 3896,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3877
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "ysEXa9uFJLiwz7sP6OvOkAM"
+      }
+    }
+  ],
+  "s48:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "```json\n{\"text\": \"Anjali ji ko"
+                },
+                {
+                  "text": " kaun sa vaccine diya hai, bataiye?\", \"speech\": \"अंजलि जी को कौन सा टीका दिया है, बताइए?\"}\n```",
+                  "thoughtSignature": "EqMBCqABAVjVB3sOlaZ5ZSVH2R+f2Ou18S0i/RECt5rS+SebZ69qes/Voo5Rst2ou9XNdtebIMjnp2xSfObbr7FderIy4kRqH4fdRqph4UXy83fytOZ4vjMbWS5VuG1gesy5F6rKtXbAAsNKBT73JlwFHv8+wq5b2QyJK+3LNRpTsYWkEs2WU+BpL0Z2WAwnDTNQf9U4r1omGAeK3hWOnLqlLd+oEA=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3440,
+          "candidatesTokenCount": 39,
+          "totalTokenCount": 3479,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3440
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "zcEXa4nFCpCPz7sP-ebAkAU"
+      }
+    }
+  ],
+  "s49:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "find_households",
+                    "args": {
+                      "query": "Sangeeta Devi"
+                    },
+                    "id": "call_13770031822561338544"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3vjfU3LYYuejH6tZlbw+kolaWCv6uSFs9hyPrcHk2a+T+X1wzKkilzOSElwTbK0g4KsvhxK5R2fLlNlrn+44VC4ulNRPnkXKXSQqu3yu/JwGy5Lt7QtEowwSJKDOzkoVWRZ6AzWcS6fcKu3zPdhv4IInrFeqQ+srO9IM7CbE8sVzRH4XCq5dwfD+6MeSjs1o1PTdYAqT5HhiSV+BdE="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3443,
+          "candidatesTokenCount": 20,
+          "totalTokenCount": 3463,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3443
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "z8EXa_fVOouv694Pj-iI8Ak"
+      }
+    },
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "upsert_draft",
+                    "args": {
+                      "fields": {
+                        "beneficiary_name": "Sangeeta Devi",
+                        "beneficiary_id": 18,
+                        "services_given": [
+                          "fp_counselling"
+                        ],
+                        "visit_type": "FP_REFERRAL"
+                      }
+                    },
+                    "id": "call_7537673878191697480"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3sLFZErhpmEKNmk68oz8c37KC4R85SsGeig1QKaOvn8YMnmABOxjiONcyllCFyv37hx8yU5NA1xsnWqFwaJWIQCDYlJHS5Ep7N7lQR4wpBmyOsE7z5G7zGf3Y4UBGxWzTbACBpX1iX5VTRqKz4SBwpBgFGD5/+lMhV/Su+12axCGCuhfNEu1aa1sg77LNLzUQqqbR0RkJ2Rc59MFZw="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3601,
+          "candidatesTokenCount": 56,
+          "totalTokenCount": 3657,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3601
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "0cEXa5uTDqLi694P7IKEoQM"
+      }
+    }
+  ],
+  "s50:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "upsert_draft",
+                    "args": {
+                      "fields": {
+                        "beneficiary_name": "Rahul",
+                        "beneficiary_id": 15,
+                        "visit_type": "HBNC"
+                      }
+                    },
+                    "id": "call_10361783090142631312"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3vT9q3yeQEiH5+QCw8SK+SGWoROVUaKOH8X8HphMQfP7bHdVpBWMb/62egGKcrFgZa2KAmdIdMmU4QnARH4Kg5XyBGVY8nklWMmF3zUhqAWNUstVFtENo+DxSWbgZaJ/SzCq/RBWESMyyEBxrWa4SX1jk0ZI6MD3+wJh4woKej8C7G2FqsvIQCxQ+eWVjaNRmYxCLK7bBfCepvf7x4="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3444,
+          "candidatesTokenCount": 39,
+          "totalTokenCount": 3483,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3444
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "08EXa4CLEeCx694P_Y_zkQk"
+      }
+    }
+  ],
+  "s51:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "upsert_draft",
+                    "args": {
+                      "fields": {
+                        "visit_type": "ANC",
+                        "beneficiary_name": "Kavita Kumari",
+                        "beneficiary_id": 8,
+                        "symptoms": [
+                          "bleeding"
+                        ],
+                        "pregnancy_month": 8
+                      }
+                    },
+                    "id": "call_17261884098212750565"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3vonJCVS0GM5ffyDVJQG7U7JN5++vuj+y25zRBAqPmjvm/PUqR0AOI6m2cgY8qe946ODna3DAz+igY98RWEGFnxKSC2KJXaee9Aut/TYLVtaKhHMVxo9ugU4gl1wWuGJUjjG+0/SH16TkgApzNzZ8a3W+o9UUudQbNq+2HIky64wvVYIkAxKeR+myD/9fok0w1QdqtMNPcDZVTaRms="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3444,
+          "candidatesTokenCount": 54,
+          "totalTokenCount": 3498,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3444
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "1cEXa9H1Ea2QmNMPwu-1wAo"
+      }
+    }
+  ],
+  "s52:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "upsert_draft",
+                    "args": {
+                      "fields": {
+                        "beneficiary_id": 6,
+                        "beneficiary_name": "Lalita Devi",
+                        "services_given": [
+                          "bp_check"
+                        ],
+                        "symptoms": [
+                          "high_bp"
+                        ],
+                        "pregnancy_month": 4,
+                        "visit_type": "ANC"
+                      }
+                    },
+                    "id": "call_8368730636148588556"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3u7LJ5cWS6JMOMFvDa9Y3kUxlald1WcBRZEJNgZAYXX9qG/Fz/2SozXzbRFi35u80M4tYnES4snCvT83bI4egAaEP8ywkuP51qGcGwHnC11ihCfOHAYfwCb/lwfm0pqgcVsX17G0X69rxZX1h9B7A0Z+MZ/dAnj1N1K2Kra03HWjJ6wNzpt7giFa0tx6GL2cXqza9qgpLAgfULRtdY="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3450,
+          "candidatesTokenCount": 65,
+          "totalTokenCount": 3515,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3450
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "AcMXa8fbIoa0z7sP-sybqAE"
+      }
+    }
+  ],
+  "s59:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "{\"text\": \"Bahut garmi hai ji, thoda aaram kar lijiye.\", \"speech\": \"बहुत गर्मी है जी, थोड़ा आराम कर लीजिए।\"}",
+                  "thoughtSignature": "EqQBCqEBAVjVB3sD1GE0LW/Wmtvm9BcjjT13MYvxhHAZgfd9TjKtq6sZqkjf38nqyXyXXivAGiwRJhu5U07+J/Jv1enyyih6H02wcQYBTxpp/cLF/+MHCDJg7Yp28GrSs93uga3E9L/WtmSL16OYXi+wpeVcMszLsx3mfFrH03xgGBEznjRfBC3Bm16aIWl3onBCdzv7Cts4XojB5PDipqhIdX8AbpY="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3445,
+          "candidatesTokenCount": 35,
+          "totalTokenCount": 3480,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3445
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "38EXa-yHOcvG4-EPjaav2AY"
+      }
+    }
+  ],
+  "s60:0": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "```json\n{\"text\": \"Haan ji, internet nahi hone par bhi aap visit darj kar sakti hain, network aate hi yeh apne aap save ho jayega.\", \"speech\": \"हाँ जी, इंटरनेट नहीं होने पर भी आप विज़िट दर्ज कर सकती हैं, नेटवर्क आते ही यह अपने आप सेव हो जाएगा।\"}\n```",
+                  "thoughtSignature": "EqQBCqEBAVjVB3t09ca3V0MY1FDUN6AB17GmQY//kd1UMeyvwoFrA44eyRZqgxOmQGFXDCKE+6l2v9QdWkgAi7wKwOHnqq0Vv1x79jB2SFkTcThDPX0bhYPBXmBGx5Q4JtgYPCUOpydZCRLro9pSCv4KQ9kcdVZ+ro8qMnCIJb/hcyDJYB02s0WEcet0UM/ni5EouH3fERfCqC33JTLbP8urVcCjSq8="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3443,
+          "candidatesTokenCount": 70,
+          "totalTokenCount": 3513,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3443
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "4sEXa6SVEqWh4t4Pjv2HyAE"
+      }
+    }
+  ],
+  "s52:1": [
+    {
+      "status": 200,
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "upsert_draft",
+                    "args": {
+                      "fields": {
+                        "beneficiary_id": 6,
+                        "referral_made": false,
+                        "symptoms": [],
+                        "beneficiary_name": "Lalita Devi",
+                        "services_given": [
+                          "bp_check"
+                        ],
+                        "pregnancy_month": 4,
+                        "visit_type": "ANC"
+                      }
+                    },
+                    "id": "call_15798543142590239488"
+                  },
+                  "thoughtSignature": "EqQBCqEBAVjVB3t3owqgDitCeBGBoOsWxruksVmPC5PIPFyo4LZyIx2VVMYcCiWQ4IwM1bUNWjIyoH8zkIG2JuzptiDJkTN9WH2tLkrI8AbE+nkUJV3TPPpaKOgFB1IsY/xEeR85OZOhttFL8XVCbDCHtLjkdzum0Ss4KIsrgMjNuEmRyrVDLSXKBkacs4YKxBHk7kaautIuFecfkxJYuNAhk9qwRc4="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3899,
+          "candidatesTokenCount": 67,
+          "totalTokenCount": 3966,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3899
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-3.5-flash-lite",
+        "responseId": "AsMXa-mUK-fE4t4Pori7iQg"
+      }
+    }
+  ]
+}

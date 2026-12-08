@@ -181,6 +181,7 @@ export interface ConversationReply {
   actions: ConversationAction[];
   expect_reply: boolean;
   brain: Brain;
+  silent?: boolean;
 }
 
 export interface ClaimWithVisit extends Line {

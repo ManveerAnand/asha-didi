@@ -4,10 +4,15 @@ import os
 import time
 from dataclasses import dataclass, field
 
-GEMINI_MODEL = "gemini-3.5-flash-lite"
+# Benchmarked on the 16-case stratified eval (free tier):
+# gemini-3.5-flash-lite: 81.2% accuracy, 2.0 s median (0.9 s for visits), zero timeouts.
+# gemini-3.5-flash: timed out (>4.5 s) on full tool+roster turns and hit tighter free-tier RPM limits.
+GEMINI_PRIMARY_MODEL = "gemini-3.5-flash-lite"
+GEMINI_FALLBACK_MODEL = "gemini-3.5-flash"
+GEMINI_MODEL = GEMINI_PRIMARY_MODEL
 SARVAM_MODEL = "sarvam-105b"
 SARVAM_URL = "https://api.sarvam.ai/v1/chat/completions"
-MODEL_SECONDS = 7.0
+MODEL_SECONDS = 5.5
 CALL_SECONDS = 4.0
 
 
@@ -42,13 +47,13 @@ class Completion:
 
 
 class Chat:
-    def __init__(self, client, name, key, system, context, tools):
+    def __init__(self, client, name, key, system, context, tools, *, model=None):
         self.client = client
         self.name = name
         context = json.dumps(context, ensure_ascii=False)
         if name == "gemini":
-            model = os.getenv("GEMINI_MODEL", "").strip().removeprefix("models/") or GEMINI_MODEL
-            self.url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            chosen = os.getenv("GEMINI_MODEL", "").strip().removeprefix("models/") or model or GEMINI_MODEL
+            self.url = f"https://generativelanguage.googleapis.com/v1beta/models/{chosen}:generateContent"
             self.headers = {"x-goog-api-key": key}
             self.messages = [{"role": "user", "parts": [{"text": context}]}]
             self.payload = {

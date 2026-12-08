@@ -80,12 +80,62 @@ _VISIT_CUES = "|".join((
 ))
 
 
+_SIDE_TALK = (
+    "beta ruko|beti ruko|chai le aao|chai lao|paani lao|pani lao|paani le aao|darwaza band|chup raho beta|"
+    "andar jao|abhi aati hoon|aa rahi hoon ruko|bachche ko pakdo|"
+    "बेटा रुको|बेटी रुको|चाय लाओ|चाय ले आओ|पानी लाओ|पानी ले आओ|दरवाज़ा बंद|दरवाजा बंद|"
+    "चुप रहो बेटा|अंदर जाओ|अभी आती हूँ|आ रही हूँ रुको|बच्चे को पकड़ो"
+)
+_NOISE_TAGS = frozenset({"[cough]", "(cough)", "cough", "ahem", "hmm", "hmmm", "uh", "um", "अं", "ह्म्म", "हम्म"})
+
+
 def is_filler(transcript: str) -> bool:
+    stripped = transcript.strip().casefold()
+    if stripped in _NOISE_TAGS:
+        return True
     tokens = {lex.normalize_token(word) for word in lex.tokenize(transcript) if word != "|"}
     noise = _EXCLAIM | _COPULA
     return (not tokens or tokens <= noise
             or (bool(tokens & _FILLERS) and tokens <= _FILLERS | _FILLER_ASSENT | _COURTESY | noise)
             or (bool(tokens & _EXCLAIM) and tokens <= noise | _COURTESY))
+
+
+def is_side_talk(transcript: str) -> bool:
+    """Detect brief side remarks to family members so Didi stays silent instead of interrupting."""
+    words = lex.tokenize(transcript)
+    if not words:
+        return False
+    return lex.contains(words, _SIDE_TALK)
+
+
+def is_incomplete_thought(transcript: str) -> bool:
+    """Detect trailing unfinished half-sentences ('Lalita ji ke yahan...') while she is still thinking."""
+    stripped = transcript.strip()
+    if not stripped.endswith(("...", "…")):
+        return False
+    words = lex.tokenize(stripped)
+    # If clinical facts, numbers, or a question are already present, do NOT treat as incomplete.
+    if "?" in stripped or any(ch.isdigit() for ch in stripped):
+        return False
+    if symptoms_in(words)[1]:
+        return False
+    for forms in lex.SERVICES.values():
+        if lex.contains(words, forms):
+            return False
+    tokens = [w for w in words if w != "|"]
+    return len(tokens) <= 5
+
+
+def is_silent_turn(transcript: str, *, draft_open: bool = False, expecting_answer: bool = False) -> bool:
+    """True when Didi should stay completely silent (fillers, coughs, side talk, half-sentences)."""
+    if is_filler(transcript) or is_side_talk(transcript) or is_incomplete_thought(transcript):
+        return True
+    # Bare "haan" / "हाँ" with no open draft or pending question is a thinking breath, not a command.
+    if not draft_open and not expecting_answer:
+        tokens = {lex.normalize_token(w) for w in lex.tokenize(transcript) if w != "|"}
+        if tokens and tokens <= _FILLER_ASSENT:
+            return True
+    return False
 
 
 def is_no_symptoms(transcript: str) -> bool:

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from app import routes
 from app.db import connect
 from app.nlu import lexicon as lex
-from app.nlu.intent import classify
+from app.nlu.intent import classify, is_side_talk
 
 from .tools import hi_name, household_question, number, pair
 
@@ -46,7 +46,13 @@ HELP = (
 )
 HOLD = (
     "ek minute|ek min|ek second|ek sec|ruko|ruk jao|rukiye|thoda ruko|zara ruko|jara ruko|wait|hold on|"
-    "एक मिनट|एक सेकंड|रुको|रुक जाओ|रुकिए|थोड़ा रुको|ज़रा रुको|जरा रुको"
+    "chup|chup raho|chup ho jao|shant|stop talking|be quiet|quiet|"
+    "एक मिनट|एक सेकंड|रुको|रुक जाओ|रुकिए|थोड़ा रुको|ज़रा रुको|जरा रुको|चुप|चुप रहो|चुप हो जाओ|शांत|ठहरो"
+)
+HOLD_WORDS = lex.normalized_set(
+    "ek min minute sec second ruko ruk jao rukiye thoda zara jara wait hold on "
+    "chup raho ho shant stop talking be quiet please thahro "
+    "एक मिनट सेकंड रुको रुक जाओ रुकिए थोड़ा ज़रा जरा चुप रहो हो शांत ठहरो प्लीज़"
 )
 # Words that may surround an opener without turning it into a request ("hello didi, kaise ho aap?").
 SMALL = lex.normalized_set(
@@ -74,7 +80,7 @@ def kind(transcript, households=()):
         return None
     if lex.contains(words, HELP):
         return "help"
-    if lex.contains(words, HOLD) and len(tokens) <= 5:
+    if lex.contains(words, HOLD) and len(tokens) <= 5 and not is_side_talk(transcript) and not any(ch.isdigit() for ch in transcript) and tokens <= HOLD_WORDS | SMALL:
         return "hold"
     how = lex.contains(words, HOW_ARE_YOU)
     if how or (tokens & GREETING and tokens <= GREETING | SMALL):
@@ -137,7 +143,8 @@ def join(*parts):
 
 def reply(turn, found, now=None):
     if found == "hold":
-        turn.say(pair("Theek hai, jab tayyar hon tab boliye.", "ठीक है, जब तैयार हों तब बोलिए।"), expect_reply=True)
+        # Respond to "ruko" / "ek minute" / "chup" by going quiet and waiting.
+        turn.say_silent(expect_reply=False)
         return
     if found in {"thanks", "goodbye", "help"}:
         if found == "help":
