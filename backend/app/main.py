@@ -1,3 +1,4 @@
+import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
-from app import workspace
+from app import security, workspace
 from app.db import create_tables, workspace as current_workspace
 from app.offline import router as offline_router
 from app.routes import router
@@ -50,6 +51,49 @@ app.include_router(offline_router)
 
 
 @app.middleware("http")
+async def security_and_limits(request: Request, call_next):
+    req_id = security.clean_request_id(request.headers.get("x-request-id"))
+    token = security.request_id_var.set(req_id)
+    try:
+        # Enforce HTTP Content-Length cap before parsing large payloads.
+        raw_len = request.headers.get("content-length")
+        if raw_len and raw_len.isdigit():
+            limit = security.max_body_bytes(request.url.path)
+            if int(raw_len) > limit:
+                security.log_event("request_too_large", level=logging.WARNING, path=request.url.path, limit=limit)
+                resp = JSONResponse({"error": "request too large"}, status_code=413)
+                for k, v in security.SECURITY_HEADERS.items():
+                    resp.headers[k] = v
+                resp.headers["X-Request-ID"] = req_id
+                return resp
+
+        # In-process rate limit on costly AI/voice endpoints.
+        retry_after = security.rate_limit_check(request)
+        if retry_after is not None:
+            resp = JSONResponse(
+                {
+                    "error": "rate_limited",
+                    "text": "Bahut jaldi-jaldi request aa rahi hain. Thoda ruk kar phir koshish kijiye.",
+                    "speech": "बहुत जल्दी-जल्दी अनुरोध आ रहे हैं। थोड़ा रुक कर फिर कोशिश कीजिए।",
+                },
+                status_code=429,
+                headers={"Retry-After": str(retry_after)},
+            )
+            for k, v in security.SECURITY_HEADERS.items():
+                resp.headers[k] = v
+            resp.headers["X-Request-ID"] = req_id
+            return resp
+
+        response = await call_next(request)
+        for k, v in security.SECURITY_HEADERS.items():
+            response.headers.setdefault(k, v)
+        response.headers["X-Request-ID"] = req_id
+        return response
+    finally:
+        security.request_id_var.reset(token)
+
+
+@app.middleware("http")
 async def demo_workspace(request: Request, call_next):
     path = request.url.path
     if workspace.single_file() or not path.startswith("/api/") or path.startswith(NO_WORKSPACE):
@@ -65,8 +109,8 @@ async def demo_workspace(request: Request, call_next):
         response = await call_next(request)
     finally:
         current_workspace.reset(token)
-    if fresh:
-        response.set_cookie(workspace.COOKIE, ws, max_age=workspace.IDLE_SECONDS, samesite="lax")
+    if fresh and request.method != "DELETE":
+        response.set_cookie(workspace.COOKIE, ws, max_age=workspace.retention_seconds(), samesite="lax")
     return response
 
 try:
@@ -94,6 +138,20 @@ async def http_error(request: Request, exc: HTTPException):
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
     return JSONResponse({"error": "invalid request"}, status_code=422)
+
+
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception):
+    security.log_event("unhandled_error", level=logging.ERROR, path=request.url.path, exc=type(exc).__name__)
+    return JSONResponse(
+        {
+            "error": "internal server error",
+            "request_id": security.request_id_var.get(),
+            "text": "Kuch takneeki samasya aa gayi. Kripaya dobara koshish kijiye.",
+            "speech": "कुछ तकनीकी समस्या आ गई। कृपया दोबारा कोशिश कीजिए।",
+        },
+        status_code=500,
+    )
 
 
 class SPAFiles(StaticFiles):

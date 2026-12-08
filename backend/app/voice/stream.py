@@ -122,8 +122,8 @@ class Session:
             await self.send({"type": "speech_end", "turn": turn_id})
         except asyncio.CancelledError:
             raise
-        except Exception:
-            logger.warning("duplex TTS failed", exc_info=True)
+        except Exception as exc:
+            logger.warning("duplex TTS failed: %s", type(exc).__name__)
             await self.drop_tts()
             await self.send({"type": "speech_end", "turn": turn_id, "error": "tts"})
 

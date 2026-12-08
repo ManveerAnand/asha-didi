@@ -11,7 +11,7 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app import routes as visits
+from app import routes as visits, security
 from app.db import connect
 
 from .agent import converse_turn
@@ -147,18 +147,35 @@ async def converse(payload: ConverseInput):
         return result
     except TimeoutError as exc:
         budget.fallback_reason = "server_deadline"
-        raise HTTPException(503, "conversation deadline exceeded") from exc
+        raise HTTPException(503, {
+            "error": "conversation deadline exceeded",
+            "text": "Abhi server vyast hai. Kripaya dobara koshish kijiye.",
+            "speech": "अभी सर्वर व्यस्त है। कृपया दोबारा कोशिश कीजिए।",
+        }) from exc
     except sqlite3.OperationalError as exc:
         if exc.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT:
             budget.fallback_reason = "server_deadline"
-            raise HTTPException(503, "conversation deadline exceeded") from exc
+            raise HTTPException(503, {
+                "error": "conversation deadline exceeded",
+                "text": "Abhi server vyast hai. Kripaya dobara koshish kijiye.",
+                "speech": "अभी सर्वर व्यस्त है। कृपया दोबारा कोशिश कीजिए।",
+            }) from exc
         if exc.sqlite_errorcode not in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
             raise
         budget.fallback_reason = "database_busy"
-        raise HTTPException(503, "conversation is busy") from exc
+        raise HTTPException(503, {
+            "error": "conversation is busy",
+            "text": "Abhi server vyast hai. Kripaya dobara koshish kijiye.",
+            "speech": "अभी सर्वर व्यस्त है। कृपया दोबारा कोशिश कीजिए।",
+        }) from exc
     finally:
-        logger.info("converse brain=%s rounds=%d total_ms=%d fallback_reason=%s",
-                    brain, budget.rounds, (time.monotonic() - budget.started) * 1000, budget.fallback_reason)
+        security.log_event(
+            "converse",
+            brain=brain,
+            rounds=budget.rounds,
+            total_ms=round((time.monotonic() - budget.started) * 1000),
+            fallback_reason=budget.fallback_reason,
+        )
 
 
 async def run_conversation(payload, budget):

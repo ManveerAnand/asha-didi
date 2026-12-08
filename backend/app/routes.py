@@ -5,13 +5,14 @@ from html import escape
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app import claims, danger, workspace
 from app.db import connect, workspace as current_workspace
 from app.nlu.readings import OTHER
+from app.security import require_anm_pin
 
 
 router = APIRouter(prefix="/api")
@@ -81,11 +82,11 @@ Services = list[Literal[
 
 
 class TranscriptInput(BaseModel):
-    transcript: str
+    transcript: str = Field(max_length=3000)
 
 
 class CorrectionInput(BaseModel):
-    utterance: str
+    utterance: str = Field(max_length=3000)
 
 
 class ConfirmInput(BaseModel):
@@ -93,7 +94,7 @@ class ConfirmInput(BaseModel):
 
 
 class SyncInput(BaseModel):
-    client_id: str = Field(min_length=1)
+    client_id: str = Field(min_length=1, max_length=64)
     household_id: int
     visit_type: VisitType
     symptoms: Symptoms
@@ -102,7 +103,7 @@ class SyncInput(BaseModel):
 
 
 class QueryInput(BaseModel):
-    note: str
+    note: str = Field(min_length=1, max_length=500)
 
 
 class HouseholdInput(BaseModel):
@@ -955,7 +956,7 @@ def hisaab(month: str | None = None):
         return claims.month_summary(db, month_or_current(month), date.today())
 
 
-@router.get("/anm/claims")
+@router.get("/anm/claims", dependencies=[Depends(require_anm_pin)])
 def anm_claims(month: str | None = None):
     with connect(write=True) as db:
         claims.refresh(db, date.today())
@@ -981,12 +982,12 @@ def review_line(line_id, status, note=None):
         return claims.get_line(db, line_id)
 
 
-@router.post("/anm/claims/{line_id}/approve")
+@router.post("/anm/claims/{line_id}/approve", dependencies=[Depends(require_anm_pin)])
 def approve_line(line_id: int):
     return review_line(line_id, "approved")
 
 
-@router.post("/anm/claims/{line_id}/query")
+@router.post("/anm/claims/{line_id}/query", dependencies=[Depends(require_anm_pin)])
 def query_line(line_id: int, payload: QueryInput):
     return review_line(line_id, "queried", payload.note)
 
@@ -1033,3 +1034,19 @@ def claim_form(month: str | None = None):
 def reset_workspace():
     workspace.reset(current_workspace.get())
     return {"ok": True}
+
+
+@router.delete("/workspace")
+def delete_workspace(response: Response):
+    """Permanently erase data for the current workspace (DPDP right to erasure)."""
+    ws = current_workspace.get()
+    if ws and not workspace.single_file():
+        workspace.delete(ws)
+    else:
+        with connect(write=True) as db:
+            for table in ("claim_lines", "alerts", "visits", "drafts", "households"):
+                db.execute(f"DELETE FROM {table}")
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions'").fetchone():
+                db.execute("DELETE FROM sessions")
+    response.delete_cookie(workspace.COOKIE)
+    return {"ok": True, "deleted": True}

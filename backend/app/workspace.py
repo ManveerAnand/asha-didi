@@ -38,9 +38,27 @@ def new_id():
     return secrets.token_hex(8)
 
 
+def retention_seconds() -> int:
+    raw = os.getenv("DATA_RETENTION_DAYS", "").strip()
+    if not raw:
+        return IDLE_SECONDS
+    try:
+        days = float(raw)
+        if days > 0:
+            return int(days * 24 * 60 * 60)
+    except ValueError:
+        pass
+    return IDLE_SECONDS
+
+
 def _files(ws):
     path = db_path(ws)
-    return [path, path.with_name(path.name + "-journal"), path.with_name(path.name + "-wal")]
+    return [
+        path,
+        path.with_name(path.name + "-journal"),
+        path.with_name(path.name + "-wal"),
+        path.with_name(path.name + "-shm"),
+    ]
 
 
 def _init(ws):
@@ -78,9 +96,18 @@ def reset(ws):
         _init(ws)
 
 
+def delete(ws):
+    """Permanently delete a visitor workspace database without re-seeding (DPDP right to erasure)."""
+    with _lock:
+        for file in _files(ws):
+            file.unlink(missing_ok=True)
+        _ready.discard(ws)
+
+
 def sweep(now=None, keep=None):
-    """Delete workspaces idle for a day, then the oldest beyond the cap."""
+    """Delete workspaces idle beyond retention window, then the oldest beyond the cap."""
     now = now or time.time()
+    ttl = retention_seconds()
     with _lock:
         files = []
         for path in directory().glob("*.db"):
@@ -89,7 +116,7 @@ def sweep(now=None, keep=None):
             except FileNotFoundError:
                 continue
         files.sort()
-        live = [(mtime, path) for mtime, path in files if now - mtime <= IDLE_SECONDS or path.stem == keep]
+        live = [(mtime, path) for mtime, path in files if now - mtime <= ttl or path.stem == keep]
         doomed = [path for mtime, path in files if (mtime, path) not in live]
         extra = len(live) - MAX_WORKSPACES
         doomed += [path for _, path in live if path.stem != keep][:max(0, extra)]
