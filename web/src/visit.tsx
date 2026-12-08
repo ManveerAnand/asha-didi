@@ -52,11 +52,11 @@ export function Sheet({ title, subtitle, onClose, locked, short, children }: {
   </dialog>;
 }
 
-export function TranscriptForm({ onSubmit, disabled, correction = false, initialText = "" }: {
-  onSubmit: (transcript: string) => void; disabled: boolean; correction?: boolean; initialText?: string;
+export function TranscriptForm({ onSubmit, disabled, correction = false, fieldHint = "", initialText = "" }: {
+  onSubmit: (transcript: string) => void; disabled: boolean; correction?: boolean; fieldHint?: string; initialText?: string;
 }) {
   const [text, setText] = useState(initialText);
-  useEffect(() => { if (initialText) setText(initialText); }, [initialText]);
+  useEffect(() => { setText(initialText); }, [initialText]);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (text.trim()) onSubmit(text.trim());
@@ -64,8 +64,9 @@ export function TranscriptForm({ onSubmit, disabled, correction = false, initial
 
   return <form className="transcript-form" onSubmit={submit}>
     <label htmlFor="visit-text">{correction ? t("formWriteChange") : t("formWriteVisit")}</label>
+    {fieldHint && <p className="field-edit-chip" role="status"><Icon name="edit" size={15} /> {fieldHint}</p>}
     <small id="visit-example">{correction ? t("formExampleChange") : t("formExampleVisit")}</small>
-    <textarea id="visit-text" aria-describedby="visit-example" value={text} onChange={(event) => setText(event.target.value)} rows={2} maxLength={3000} />
+    <textarea id="visit-text" aria-describedby="visit-example" value={text} onChange={(event) => setText(event.target.value)} rows={2} maxLength={3000} autoFocus />
     <button type="submit" className="button button--ink" disabled={disabled || !text.trim()}>
       {correction ? t("formSubmitChange") : t("formSubmitVisit")} <Icon name="arrow" />
     </button>
@@ -100,10 +101,15 @@ export function Readback({ draft, households = [], review, onEditField }: {
     {review && <p className="draft-question">{t("draftHeading")}</p>}
     <div className="readback-header">
       <div className="tile-icon"><Icon name={visitType?.icon ?? "home"} size={28} /></div>
-      <div>
+      <div className="readback-title">
         <h2 key={name} className="changed-field">{name}</h2>
         {visitType && <p key={fields.visit_type} className="changed-field readback-type">{visitType.label}</p>}
       </div>
+      {onEditField && <button type="button" className="icon-button readback-edit-btn"
+        aria-label={t("draftEditFieldAria", { field: name })}
+        onClick={() => onEditField(name)}>
+        <Icon name="edit" size={20} />
+      </button>}
     </div>
     {age !== null && <div className="detail-block">
       {chip(`${age} ${unit}`, `${unit}-${age}`)}

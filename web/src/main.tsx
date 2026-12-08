@@ -181,6 +181,7 @@ function App() {
   const [highlighted, setHighlighted] = useState(false);
   const [sheet, setSheet] = useState<InputSheet | null>(null);
   const [typingSeed, setTypingSeed] = useState("");
+  const [editFieldHint, setEditFieldHint] = useState("");
   const [sampleTurn, setSampleTurn] = useState<string | null>(null);
   const [panels, setPanels] = useState<ConversationPanel[]>([]);
   const [expectReply, setExpectReply] = useState(false);
@@ -280,6 +281,7 @@ function App() {
     setFailure(null);
     setSheet(null);
     setTypingSeed("");
+    setEditFieldHint("");
     setOfflineTurn(null);
     setOfflineForm(null);
   }
@@ -931,8 +933,9 @@ function App() {
   });
 
   const failureNotice = failure && <Notice onRetry={failure.retry}>{failure.text}</Notice>;
-  const openType = (seed = "") => {
+  const openType = (seed = "", fieldHint = "") => {
     setTypingSeed(seed);
+    setEditFieldHint(fieldHint);
     if (!desktop) openSheet("typing");
     else {
       stopVoice();
@@ -997,7 +1000,7 @@ function App() {
   const surface = <>
     {(page === "draft" || page === "result") && <ConversationCards panels={panels} households={households} expectReply={expectReply}
       reviewing={phase === "speaking"} prompt={prompt} busy={busy || !online}
-      onTurn={submit} onType={() => openType()} onEditField={(field) => openType(`${field} `)} onDone={goHome} />}
+      onTurn={submit} onType={() => openType()} onEditField={(field) => openType("", field)} onDone={goHome} />}
     {page === "household" && householdId !== null && <Suspense fallback={null}><HouseholdScreen key={householdId} id={householdId}
       added={householdAdded === householdId}
       offline={!online} busy={busy} onStart={(household) =>
@@ -1105,7 +1108,7 @@ function App() {
           <small>{t("debugSummary", { brain: brain ? brainNames[brain] : "…", voice: voiceModes[mode] })}</small>
         </details>}
       </div>}
-      {sheet === "typing" && <TranscriptForm correction={page === "draft"} initialText={typingSeed} onSubmit={submit} disabled={busy || !online} />}
+      {sheet === "typing" && <TranscriptForm correction={page === "draft"} fieldHint={editFieldHint} initialText={typingSeed} onSubmit={submit} disabled={busy || !online} />}
       {sheet === "offline" && offlineTurn && <OfflineReview draft={offlineTurn.draft} households={households} transcript={offlineTurn.transcript}
         listening={phase === "listening" || phase === "opening"} partial={partial} busy={busy}
         onYes={confirmOffline} onChange={changeOffline} onMic={tapMic} />}

@@ -59,7 +59,7 @@ export function ConversationCards({ panels, households, expectReply, busy, revie
               </p>}
               <div className="answer-actions">
                 <button type="button" className="button button--gold" data-tour="confirm"
-                  disabled={busy || reviewing || !!panel.draft.missing.length || !!panel.draft.candidates.length}
+                  disabled={busy || !!panel.draft.missing.length || !!panel.draft.candidates.length}
                   onClick={() => onTurn("haan darj karo")}>
                   <Icon name="check" /> {t("draftConfirm")}
                 </button>

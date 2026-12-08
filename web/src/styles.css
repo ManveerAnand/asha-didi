@@ -494,6 +494,20 @@ svg { flex: none; vertical-align: middle; }
 
 .readback { padding: var(--space-4); }
 .readback-header { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.readback-title { flex: 1; min-width: 0; }
+.readback-edit-btn { flex: none; }
+.field-edit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
 .readback h2 { font-size: var(--text-xl); }
 .readback-type { color: var(--ink-secondary); font-weight: 600; font-size: var(--text-sm); }
 .draft-question { font-size: var(--text-md); font-weight: 700; margin-bottom: var(--space-3); color: var(--brand); }

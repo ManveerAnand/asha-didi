@@ -73,6 +73,8 @@ export function VoiceOrb({ phase, offline }: { phase: VoicePhase; offline: boole
   return <span ref={orb} className="voice-orb" aria-hidden="true">
     <span className="voice-orb-ring" />
     <span className="voice-orb-ring voice-orb-ring--outer" />
-    <span className="voice-orb-core"><Icon name={offline ? "offline" : phase === "speaking" ? "speaker" : "mic"} size={31} /></span>
+    <span className="voice-orb-core">
+      <Icon name={phase === "listening" ? "stop" : phase === "speaking" ? "speaker" : offline ? "offline" : "mic"} size={30} />
+    </span>
   </span>;
 }
