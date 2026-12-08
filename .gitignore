@@ -7,3 +7,6 @@ web/dist/
 .venv/
 tts-cache/
 workspaces/
+
+# Personal study pack (not part of the product)
+study/
