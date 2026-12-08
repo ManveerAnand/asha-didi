@@ -892,8 +892,9 @@ function speechText(text: string): string {
   return text.normalize("NFC")
     .replace(/₹\s*(\p{Nd}[\p{Nd},]*(?:\.\p{Nd}+)?)/gu, "$1 रुपये")
     .replace(/\s*₹/g, " रुपये")
+    .replace(/ए\s*\.?\s*एन\s*\.?\s*एम\.?|एएनएम(?:\s+दीदी)?/g, "सुपरवाइज़र")
     .replace(/\b(PHC|ANM|BP)\b/gi, (abbr) => ({
-      PHC: "पी एच सी", ANM: "ए एन एम", BP: "बी पी",
+      PHC: "पी एच सी", ANM: "सुपरवाइज़र", BP: "बी पी",
     })[abbr.toUpperCase()] ?? abbr)
     .replace(/\s+/g, " ")
     .trim();

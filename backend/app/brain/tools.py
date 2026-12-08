@@ -17,6 +17,7 @@ from app.nlu.speech import (
     _SYMPTOM_LABELS, READBACK_ASK, child_age, correction_confirmation,
     detect_readback_parts, enforce_single_question, strip_readback_closer, unclear_reply,
 )
+from .grounding import normalize_glossary_reply, render_hisaab_reply
 
 
 CATEGORIES = {
@@ -423,9 +424,10 @@ class Turn:
         self.filler = False
         self.unclear = False
         self.silent = False
+        self.tool_results = []
 
     def say(self, reply, action=None, *, expect_reply=False, unclear=False, silent=False):
-        self.reply = pair(reply["text"], reply["speech"])
+        self.reply = normalize_glossary_reply(pair(reply["text"], reply["speech"]))
         self.silent = silent
         self.expect_reply = expect_reply or unclear or (not silent and any("?" in value for value in self.reply.values()))
         self.unclear = unclear
@@ -812,9 +814,14 @@ class Turn:
         schedule, reply = schedule_reply(self.transcript, period)
         self.state.pop("awaiting_next_house", None)
         self.say(reply, {"type": "show_today", "today": schedule})
+        pending_items = [item for item in schedule["items"] if not item.get("done_today")]
+        vaccine_items = [item for item in schedule["items"] if item.get("kind") == "IMMUNISATION"]
         return {
             "date": schedule["date"],
             "progress": schedule.get("progress"),
+            "total_count": len(schedule["items"]),
+            "pending_count": len(pending_items),
+            "vaccine_count": len(vaccine_items),
             "items": [
                 {
                     "name": item["name"],
@@ -835,7 +842,9 @@ class Turn:
     def get_hisaab(self, month=None):
         summary = routes.hisaab(month)
         self.state.pop("awaiting_next_house", None)
-        reply = pair(summary["stuck_text"], summary["stuck_speech"]) if asks_stuck_money(self.transcript) else summary
+        matches = lookup_matches(self.transcript, self.households) if self.transcript else []
+        matched = matches[0] if len(matches) == 1 else None
+        reply = render_hisaab_reply(summary, self.transcript, self.households, matched_household=matched)
         self.say(reply, {"type": "show_hisaab", "hisaab": summary})
         pending = summary.get("pending_followup") or []
         by_household: dict[str, dict] = {}
@@ -850,6 +859,7 @@ class Turn:
             "approved": summary["approved"],
             "awaiting_anm": summary["awaiting_anm"],
             "pending_followup_total": summary["pending_followup_total"],
+            "stuck_count": len(pending),
             "routine_monthly": summary["routine_monthly"],
             "top_stuck": top_stuck,
             "stuck_items": [
@@ -966,7 +976,10 @@ class Turn:
                             "error": "household identity is ambiguous"}
                 if matches and matches[0]["id"] != args["id"]:
                     raise ValueError("household id does not match the user's description")
-            return getattr(self, name)(**args)
+            result = getattr(self, name)(**args)
+            if isinstance(result, dict) and "error" not in result:
+                self.tool_results.append({"tool": name, "result": result})
+            return result
         except (ValueError, HTTPException) as exc:
             return {"error": str(exc)}
 

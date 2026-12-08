@@ -580,12 +580,17 @@ def test_no_cancel_today_and_hisaab_run_without_provider(client, monkeypatch):
 def test_stuck_money_question_explains_each_pending_amount(client, monkeypatch, question):
     requests = mock_provider(monkeypatch, [])
     reply = turn(client, question, engine_mode="local")
-    assert action(reply, "show_hisaab")["hisaab"]["pending_followup_total"] == 1500
-    assert reply["reply"]["text"].startswith(
-        "₹1,500 atka hai. Ritu Kumari ke bachche ka day-28 visit baaki hai, ₹250 atka hai."
-    )
-    assert reply["reply"]["text"].endswith("Aur 4 claim baaki, list screen par hai.")
-    assert "ऋतु कुमारी के बच्चे की अट्ठाईसवें दिन की विज़िट बाकी है" in reply["reply"]["speech"]
+    hisaab = action(reply, "show_hisaab")["hisaab"]
+    assert hisaab["earned"] == 1675
+    assert hisaab["awaiting_anm"] == 675
+    assert hisaab["pending_followup_total"] == 1500
+    assert "₹1,675" in reply["reply"]["text"]
+    assert "₹1,500" in reply["reply"]["text"]
+    assert "₹675" in reply["reply"]["text"]
+    assert "Supervisor" in reply["reply"]["text"]
+    assert "Pooja Devi" in reply["reply"]["text"] and "₹300" in reply["reply"]["text"]
+    assert "सुपरवाइज़र" in reply["reply"]["speech"]
+    assert "ए एन एम" not in reply["reply"]["speech"]
     assert not any(char.isdecimal() for char in reply["reply"]["speech"])
     assert requests == []
 

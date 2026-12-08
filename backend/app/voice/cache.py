@@ -13,7 +13,8 @@ from . import sarvam
 BUNDLED_DIR = Path(__file__).resolve().parents[1] / "data" / "speech"
 MAX_RUNTIME_FILES = 500
 MEDIA_TYPES = {".mp3": "audio/mpeg", ".wav": "audio/wav"}
-_ABBREVIATIONS = {"PHC": "पी एच सी", "ANM": "ए एन एम", "BP": "बी पी"}
+_ABBREVIATIONS = {"PHC": "पी एच सी", "ANM": "सुपरवाइज़र", "BP": "बी पी"}
+_SPELLED_ANM_RE = re.compile(r"ए\s*\.?\s*एन\s*\.?\s*एम\.?|एएनएम(?:\s+दीदी)?")
 
 
 def normalize_text(text):
@@ -21,6 +22,7 @@ def normalize_text(text):
     text = unicodedata.normalize("NFC", text)
     text = re.sub(r"₹\s*(\d[\d,]*(?:\.\d+)?)", r"\1 रुपये", text)
     text = re.sub(r"\s*₹", " रुपये", text)
+    text = _SPELLED_ANM_RE.sub("सुपरवाइज़र", text)
     text = re.sub(r"(?<![A-Za-z0-9_])(PHC|ANM|BP)(?![A-Za-z0-9_])",
                   lambda match: _ABBREVIATIONS[match[0].upper()], text, flags=re.IGNORECASE)
     return " ".join(text.split())

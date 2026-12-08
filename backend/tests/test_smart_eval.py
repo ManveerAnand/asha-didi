@@ -182,12 +182,18 @@ def test_questions_go_to_llm_in_auto_and_rules_in_local(tmp_path, monkeypatch):
         assert any(a["type"] == "show_hisaab" for a in local_resp["actions"])
         assert len(calls) == 0
 
-        # Auto mode: question goes to LLM, calls get_hisaab tool, and synthesises warm Hindi reply!
+        # Auto mode: question goes to LLM, calls get_hisaab tool, and renders exact code-grounded totals!
         auto_resp = client.post("/api/converse", json={"transcript": "kitne paise baaki hain abhi?", "engine_mode": "auto"}).json()
         assert auto_resp["brain"] == "gemini"
         assert any(a["type"] == "show_hisaab" for a in auto_resp["actions"])
-        assert len(calls) == 2
-        assert "तीन सौ" in auto_resp["reply"]["speech"]
+        # Money replies are code-rendered directly after get_hisaab (1 LLM call; never model-invented numbers).
+        assert len(calls) == 1
+        assert "₹1,675" in auto_resp["reply"]["text"]
+        assert "₹1,500" in auto_resp["reply"]["text"]
+        assert "एक हज़ार छह सौ पचहत्तर" in auto_resp["reply"]["speech"]
+        assert "एक हज़ार पाँच सौ" in auto_resp["reply"]["speech"]
+        assert "सुपरवाइज़र" in auto_resp["reply"]["speech"]
+        assert "ए एन एम" not in auto_resp["reply"]["speech"]
 
 
 def test_parse_model_reply_keeps_sensible_hindi_and_blocks_unsafe():

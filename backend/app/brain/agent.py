@@ -34,6 +34,7 @@ from app.nlu.lexicon import contains, normalize_token, tokenize
 from app.nlu.speech import enforce_single_question, unclear_reply
 
 from . import llm, smalltalk
+from .grounding import normalize_glossary_reply, validate_tool_grounded_reply
 from .rules_brain import ADD, ASK, PRONOUN_REF, is_work_query, parse_household, pending_turn, rule_extract, rules_turn, select_household
 from .tools import (
     DRAFT_STATE_KEYS, IDENTITY, TOOLS, Turn, find_matches, has_recent_readback, household_question, identity_query,
@@ -96,6 +97,7 @@ GROUNDED ANSWERS TO QUESTIONS:
 - Questions about visits due today, tomorrow, "what next / aage kya karna hai", or vaccines need get_today.
 - Questions about a specific woman/child, pregnancy month, or follow-up need get_household.
 - After calling get_hisaab, get_today, or get_household, use ONLY the exact numbers and facts returned by the tool — NEVER invent a figure.
+- Always refer to the supervisor as "सुपरवाइज़र" in Hindi speech (Roman: "Supervisor") to match the UI glossary — never spell out "ए एन एम" or "ANM".
 - State what, why, and what next concisely in warm Hindi. For stuck money, name the household, exact ₹ amount, why it is stuck, and what unlocks it. For totals, state earned and stuck amounts and who has the most stuck.
 - For warm off-script chat (e.g. feeling tired or asking how offline mode works), reply warmly in 1 short Hindi sentence without calling a tool and WITHOUT using the word "didi" / "दीदी".
 
@@ -163,7 +165,7 @@ def parse_model_reply(raw, *, wrote: bool = False):
         if candidate.get("silent") is True:
             return {"silent": True}
         if isinstance(candidate.get("text"), str) and isinstance(candidate.get("speech"), str):
-            reply = pair(candidate["text"].strip(), candidate["speech"].strip())
+            reply = normalize_glossary_reply(pair(candidate["text"].strip(), candidate["speech"].strip()))
             if reply in CLARIFICATIONS:
                 return reply
             if _is_safe_model_reply(reply, wrote=wrote):
@@ -174,7 +176,7 @@ def parse_model_reply(raw, *, wrote: bool = False):
         matched = next((reply for reply in CLARIFICATIONS if text in reply.values()), None)
         if matched:
             return matched
-        reply = pair(text, text)
+        reply = normalize_glossary_reply(pair(text, text))
         if _is_safe_model_reply(reply, wrote=wrote):
             return enforce_single_question(reply)
     return None
@@ -223,18 +225,19 @@ async def _run_model_with_client(client, turn, name, key, context, budget, *, ma
             raise
         if completion.calls:
             await asyncio.to_thread(chat.respond, completion, turn.dispatch)
-            # Write/draft actions use our deterministic natural readback, safety rules, and save confirmations.
-            is_write_or_draft = (
+            # Write/draft and money (show_hisaab) actions use deterministic code-rendered replies
+            # so safety rules, natural readbacks, and rupee figures NEVER come from model wording.
+            is_code_rendered = (
                 bool(turn.write)
                 or turn.draft_dirty
                 or bool(turn.state.get("new_household"))
                 or bool(turn.state.get("switch_visit"))
                 or (visit_statement and bool(turn.reply))
-                or any(a["type"] in {"show_draft", "disambiguate", "cancelled", "duplicate"} for a in turn.actions)
+                or any(a["type"] in {"show_draft", "show_hisaab", "disambiguate", "cancelled", "duplicate"} for a in turn.actions)
             )
-            if is_write_or_draft:
+            if is_code_rendered:
                 return True
-            # Read/query tools (get_hisaab, get_today, get_household): allow 1 synthesis round for natural Hindi Q&A.
+            # Read/query tools (get_today, get_household): allow 1 synthesis round validated against tool outputs.
             if turn.reply:
                 query_answered = True
                 if round_idx + 1 >= max_rounds or budget.remaining() < 0.7:
@@ -244,7 +247,9 @@ async def _run_model_with_client(client, turn, name, key, context, budget, *, ma
             parsed = parse_model_reply(completion.text, wrote=bool(turn.write))
             if (isinstance(parsed, dict) and "text" in parsed and "speech" in parsed
                     and parsed not in CLARIFICATIONS):
-                turn.reply = parsed
+                validated, _ = validate_tool_grounded_reply(parsed, turn.tool_results, fallback=turn.reply)
+                if validated:
+                    turn.reply = validated
             return True
         if turn.reply:
             return True
