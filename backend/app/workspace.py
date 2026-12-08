@@ -96,6 +96,12 @@ def _ensure_template() -> Path:
     return tpl
 
 
+def warm_template() -> Path:
+    """Pre-seed the template database on boot so a wiped disk always demos cleanly."""
+    with _lock:
+        return _ensure_template()
+
+
 def _init(ws):
     path = db_path(ws)
     if ws and not single_file():

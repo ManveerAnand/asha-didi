@@ -3,15 +3,11 @@ services:
     name: asha-didi
     runtime: docker
     region: singapore
-    plan: starter
+    plan: free
     branch: main
     # Deploys are triggered exclusively by GitHub Actions after CI passes on main.
     autoDeployTrigger: "off"
     healthCheckPath: /api/health
-    disk:
-      name: asha-data
-      mountPath: /data
-      sizeGB: 1
     envVars:
       - key: SARVAM_API_KEY
         sync: false

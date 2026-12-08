@@ -1,0 +1,33 @@
+# Free keep-alive for the public Render free-tier backup during the finale week (9-13 Dec).
+#
+# HOW TO DISABLE:
+#   Option 1 (fastest, no commit): GitHub repo -> Actions -> "Keep Render Backup Warm" -> "..." menu -> "Disable workflow".
+#   Option 2 (permanent): Delete this file (.github/workflows/keepalive.yml) or comment out the `schedule:` block below.
+
+name: Keep Render Backup Warm
+
+on:
+  schedule:
+    # Every 10 minutes on 9-13 December (UTC). Prevents 15-minute Render free spin-down.
+    - cron: "*/10 * 9-13 12 *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: render-keepalive
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    name: Ping Render /api/health
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping /api/health
+        env:
+          HEALTH_URL: ${{ vars.RENDER_HEALTH_URL || 'https://asha-didi.onrender.com/api/health' }}
+        run: |
+          status=$(curl --silent --show-error --max-time 60 --retry 1 --output /tmp/health.json --write-out "%{http_code}" "$HEALTH_URL")
+          echo "GET $HEALTH_URL -> HTTP $status"
+          test "$status" -eq 200

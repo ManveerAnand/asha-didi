@@ -111,3 +111,38 @@ def test_workspaces_use_wal_mode_and_template_copy(make_client, tmp_path):
     with sqlite3.connect(tmp_path / "wal-check.db") as conn:
         mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
     assert mode.lower() == "wal"
+
+
+def test_wiped_disk_reseeds_demo_on_boot(monkeypatch, tmp_path):
+    """Simulates a Render Free ephemeral disk wipe + fresh boot."""
+    monkeypatch.delenv("DB_PATH", raising=False)
+    monkeypatch.setenv("DB_DIR", str(tmp_path))
+    for key in ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "SARVAM_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    workspace._ready.clear()
+    workspace._template_stamp = None
+
+    # 1. First boot seeds template and creates a visitor workspace.
+    with TestClient(app, headers={"X-Demo-Workspace": "finale"}) as client:
+        assert (tmp_path / "_template.sqlite").is_file()
+        today_before = client.get("/api/today").json()
+        assert len(today_before["items"]) >= 5
+        households_before = client.get("/api/households").json()
+        assert len(households_before) == 20
+
+    # 2. Wipe entire DB_DIR (as on Render Free spin-down / container restart) and reset in-process state.
+    for path in list(tmp_path.iterdir()):
+        path.unlink()
+    assert list(tmp_path.iterdir()) == []
+    workspace._ready.clear()
+    workspace._template_stamp = None
+
+    # 3. Rebooting app re-creates template on lifespan startup and serves full demo data.
+    with TestClient(app, headers={"X-Demo-Workspace": "finale"}) as client:
+        assert (tmp_path / "_template.sqlite").is_file()
+        today = client.get("/api/today").json()
+        households = client.get("/api/households").json()
+        hisaab = client.get("/api/hisaab").json()
+        assert len(households) == 20
+        assert len(today["items"]) == len(today_before["items"])
+        assert hisaab["earned"] > 0

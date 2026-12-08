@@ -30,6 +30,7 @@ async def lifespan(app: FastAPI):
     else:
         workspace.directory().mkdir(parents=True, exist_ok=True)
         await run_in_threadpool(workspace.sweep)
+        await run_in_threadpool(workspace.warm_template)
     try:
         yield
     finally:
