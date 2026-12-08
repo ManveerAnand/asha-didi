@@ -621,6 +621,7 @@ function App() {
       setHouseholdAdded(null);
       const previous = activePage.current;
       const next = routeFromHash();
+      if (next === "hisaab" || next === "anm") setUndoEntry(null);
       const stage = tourStage.current;
       if (stage >= 0 && !(stage === 1 && (next === "household" || next === "home"))
         && !(stage === 4 && (next === "hisaab" || next === "home")) && !(stage === 5 && next === "anm")) {

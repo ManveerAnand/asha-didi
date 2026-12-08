@@ -1333,9 +1333,9 @@ export const formatShortDateCompact = (date: Date, lang = activeLang) =>
 export const formatMonthYear = (monthIso: string, lang = activeLang) =>
   new Date(`${monthIso}-01T00:00:00`).toLocaleDateString(localeOf(lang), { month: "long", year: "numeric" });
 export const formatTime = (date: Date | string, lang = activeLang) =>
-  (typeof date === "string" ? new Date(date) : date).toLocaleTimeString(localeOf(lang), { hour: "numeric", minute: "2-digit" });
+  (typeof date === "string" ? new Date(date) : date).toLocaleTimeString(localeOf(lang), { hour: "numeric", minute: "2-digit", hour12: lang !== "hi" });
 export const formatDateTime = (iso: string, lang = activeLang) =>
-  new Date(iso).toLocaleString(localeOf(lang), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  new Date(iso).toLocaleString(localeOf(lang), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: lang !== "hi" });
 
 export function formatWhatsappSummary(
   month: string,

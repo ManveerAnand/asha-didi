@@ -45,7 +45,8 @@ function TriageCard({ item, date, entering, index, done, featured, statusKey }: 
   const dotClass = done ? "done" : urgency;
   return <li className={`card triage-card triage-card--${dotClass}${entering ? " triage-card--enter" : ""}`}
     style={entering ? { animationDelay: `${Math.min(index, 7) * 45}ms` } : undefined}>
-    <a className="triage-link" data-tour="household" href={`#/ghar/${item.household_id}`}>
+    <a className="triage-link" data-tour="household" href={`#/ghar/${item.household_id}`}
+      aria-label={`${name} · ${t(done ? "statusDotDone" : statusKey)}`}>
       <span className="tile-icon"><Icon name={done ? "check" : urgent ? "warning" : info.icon} size={24} /></span>
       <div className="triage-card-body">
         <div className="triage-title-row">
