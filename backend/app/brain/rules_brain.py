@@ -9,7 +9,7 @@ from app.nlu import lexicon as lex
 from app.nlu.extract import _CATEGORY_VISIT, _result, apply_correction, extract
 from app.nlu.intent import classify, is_no_symptoms
 from app.nlu.numbers import DAY_UNITS, MONTH_UNITS, parse_number
-from app.nlu.speech import READBACK_ASK, question_for
+from app.nlu.speech import READBACK_ASK, READBACK_CLOSERS, question_for, strip_readback_closer, unclear_reply
 from app.nlu.symptoms import symptoms_in
 
 from .tools import (
@@ -20,8 +20,7 @@ from .tools import (
 
 
 # Only for a turn Didi really did not understand; missing fields get their own specific question.
-ASK = pair("Samjhi nahi. Kiske ghar ki baat hai? Kya aap ek baar phir se dohra sakti hain?",
-           "समझी नहीं। किसके घर की बात है? क्या आप एक बार फिर से दोहरा सकती हैं?")
+ASK = unclear_reply(index=0)
 ASK_SAVE = pair("Likh doon? Haan boliye, ya bataiye kya badalna hai.", "लिख दूँ? हाँ बोलिए, या बताइए क्या बदलना है।")
 ADD = (
     r"^\s*(?:didi[ ,]+|दीदी[ ,]+)?(?:ek\s+|एक\s+)?"
@@ -223,10 +222,14 @@ def rules_turn(turn, intent=None, *, skip_pending=False):
         updated = turn.stage_draft(_result(result["fields"], result["candidates"] or draft["candidates"],
                                           bool(result["low_confidence"]), draft["source"]))
         if not updated["missing"]:
-            for script, question, all_clear in (("text", READBACK_ASK[0], "Koi dikkat nahi."),
-                                                 ("speech", READBACK_ASK[1], "कोई दिक्कत नहीं।")):
-                for reply in (updated["readback"], turn.reply):
-                    reply[script] = f"{reply[script].removesuffix(question)}{all_clear} {question}"
+            base_rb = strip_readback_closer(updated["readback"])
+            closer_ro = updated["readback"]["text"][len(base_rb["text"]):].strip() or READBACK_CLOSERS[0][0]
+            closer_hi = updated["readback"]["speech"][len(base_rb["speech"]):].strip() or READBACK_CLOSERS[0][1]
+            updated["readback"] = pair(
+                f"{base_rb['text']} Koi dikkat nahi. {closer_ro}",
+                f"{base_rb['speech']} कोई दिक्कत नहीं। {closer_hi}",
+            )
+            turn.reply = pair(updated["readback"]["text"], updated["readback"]["speech"])
         return
     if not skip_pending and pending_turn(turn, intent):
         return
@@ -319,6 +322,6 @@ def rules_turn(turn, intent=None, *, skip_pending=False):
                 f"क्या आप {household['name_hi']} के घर की बात कर रही हैं, या किसी और घर की?",
             ), unclear=True)
             return
-        turn.say(ASK, unclear=True)
+        turn.say(unclear_reply(last_reply=turn.state.get("last_reply")), unclear=True)
     else:
-        turn.say(ASK, unclear=True)
+        turn.say(unclear_reply(last_reply=turn.state.get("last_reply")), unclear=True)

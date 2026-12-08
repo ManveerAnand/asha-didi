@@ -13,7 +13,10 @@ from app.nlu.extract import (VISIT_TYPES, _CATEGORY_VISIT, _beneficiary, _househ
 from app.nlu.numbers import DAY_UNITS, MONTH_UNITS, number_words_hi, number_words_roman, parse_number
 from app.nlu.intent import asks_stuck_money
 from app.nlu.readings import merge_readings, reading_symptoms
-from app.nlu.speech import _SYMPTOM_LABELS, READBACK_ASK, child_age
+from app.nlu.speech import (
+    _SYMPTOM_LABELS, READBACK_ASK, child_age, correction_confirmation,
+    detect_readback_parts, enforce_single_question, strip_readback_closer, unclear_reply,
+)
 
 
 CATEGORIES = {
@@ -383,8 +386,11 @@ _REPHRASES = (
     ("kaunsa mahina chal raha hai?", pair("Garbh ka kaunsa mahina chal raha hai, bataiye?", "गर्भ का कौन सा महीना चल रहा है, बताइए?")),
     ("kitne din ka hai?", pair("Bachche ka janm kitne din pehle hua tha?", "बच्चे का जन्म कितने दिन पहले हुआ था?")),
     ("Kaunsi visit thi?", pair("Is ghar mein kya jaanch ya seva di gayi?", "इस घर में क्या जाँच या सेवा दी गई?")),
+    ("kya jaanch ya seva di gayi?", pair("Is ghar mein kya kaam hua — jaanch, tika ya salah?", "इस घर में क्या काम हुआ — जाँच, टीका या सलाह?")),
     ("Likh doon?", pair("Kya yeh jaankari register mein darj kar doon?", "क्या यह जानकारी रजिस्टर में दर्ज कर दूँ?")),
-    ("Samjhi nahi.", pair("Maaf kijiye, awaaz saaf nahi aayi. Kiske ghar ki visit likhni hai?", "माफ़ कीजिए, आवाज़ साफ़ नहीं आई। किसके घर की विज़िट लिखनी है?")),
+    ("Yahi likh doon?", pair("Sahi hai na?", "सही है न?")),
+    ("Sahi hai na?", pair("Likh doon?", "लिख दूँ?")),
+    ("Samjhi nahi.", pair("Maaf kijiye, theek se samjhi nahi. Kiske ghar gayi thin?", "माफ़ कीजिए, ठीक से समझी नहीं। किसके घर गई थीं?")),
 )
 
 
@@ -416,21 +422,31 @@ class Turn:
         self.expect_reply = False
         self.filler = False
         self.unclear = False
+        self.silent = False
 
-    def say(self, reply, action=None, *, expect_reply=False, unclear=False):
+    def say(self, reply, action=None, *, expect_reply=False, unclear=False, silent=False):
         self.reply = pair(reply["text"], reply["speech"])
-        self.expect_reply = expect_reply or unclear or any("?" in value for value in self.reply.values())
+        self.silent = silent
+        self.expect_reply = expect_reply or unclear or (not silent and any("?" in value for value in self.reply.values()))
         self.unclear = unclear
         self.awaiting_confirmation = False
         self.readback_spoken = False
         if action:
             self.actions.append(action)
 
+    def say_silent(self, *, expect_reply=True):
+        self.reply = pair("", "")
+        self.silent = True
+        self.expect_reply = expect_reply
+        self.unclear = False
+        self.awaiting_confirmation = False
+        self.readback_spoken = False
+
     def review_draft(self, *, introduction=None, question=None, unclear=False):
         reply = self.draft["readback"]
         if question:
-            reply = pair(f"{reply['text'].removesuffix(' ' + READBACK_ASK[0])} {question['text']}",
-                         f"{reply['speech'].removesuffix(' ' + READBACK_ASK[1])} {question['speech']}")
+            base = strip_readback_closer(reply)
+            reply = pair(f"{base['text']} {question['text']}", f"{base['speech']} {question['speech']}")
         if introduction:
             reply = pair(f"{introduction['text']} {reply['text']}", f"{introduction['speech']} {reply['speech']}")
         if not unclear and reply in (self.state.get("last_reply"), self.state.get("last_base_reply")):
@@ -483,19 +499,19 @@ class Turn:
         return pair(f"Jaise {', '.join(text)} boliye.", f"जैसे {', '.join(speech)} बोलिए।")
 
     def finish_reply(self):
-        if not self.reply:
+        if not self.reply or self.silent:
             return
         previous = self.state.get("last_reply")
         if self.filler:
-            if self.reply == previous:
-                self.reply = pair("Ji, sun rahi hoon.", "जी, सुन रही हूँ।")
             return
         original = self.reply
         repeats = 0
         if self.unclear and (self.state.get("last_reply_unclear") or original == self.state.get("last_base_reply")):
             repeats = (self.state.get("reply_repeats", 0) + 1) % 3
             if repeats == 0:
-                self.reply = pair(f"Phir se bataiye. {original['text']}", f"फिर से बताइए। {original['speech']}")
+                idx = self.state.get("unclear_cycle", 0) + 1
+                self.state["unclear_cycle"] = idx
+                self.reply = unclear_reply(last_reply=original, index=idx)
             elif repeats == 1:
                 self.reply = self.examples()
             elif isinstance(self.state.get("duplicate"), dict):
@@ -511,9 +527,13 @@ class Turn:
                 self.readback_spoken = False
         elif original == previous:
             self.reply = rephrase_question(original)
+        if not any(a["type"] == "disambiguate" for a in self.actions) and not self.state.get("opening_question"):
+            self.reply = enforce_single_question(self.reply)
         self.state["reply_repeats"] = repeats
         self.state["last_base_reply"] = original
         self.state["last_reply_unclear"] = self.unclear
+        if "?" in self.reply["text"]:
+            self.state["last_question"] = self.reply
 
     def start_household_visit(self, matches):
         if len(matches) > 1:
@@ -583,6 +603,7 @@ class Turn:
         return True
 
     def stage_draft(self, result, *, first_question=None):
+        prior_draft = self.draft
         narrated = (self.state.get("draft_utterances") or [self.draft["transcript"]]) if self.draft else []
         narrated = [*narrated, self.transcript][-12:]
         fields = grounded_referral(result["fields"], narrated)
@@ -597,6 +618,9 @@ class Turn:
             {"draft_id": self.draft["draft_id"] if self.draft else uuid4().hex,
              "transcript": self.draft["transcript"] if self.draft else self.transcript, **result},
             self.households,
+            last_opener=self.state.get("last_readback_opener"),
+            last_closer=self.state.get("last_readback_closer"),
+            last_question=self.state.get("last_question"),
         )
         self.draft_dirty = True
         self.state["draft_utterances"] = narrated
@@ -617,9 +641,26 @@ class Turn:
             ids = {h["id"] for h in result["candidates"]}
             question = disambiguation([h for h in self.households if h["id"] in ids])
             self.draft["question"] = question
+        # For a small single-field correction on an already-complete draft (with no new danger),
+        # confirm only the changed field instead of re-reading the entire visit aloud.
+        spoken_reply = self.draft["question"] or self.draft["readback"]
+        if (not self.draft["question"] and prior_draft and not prior_draft.get("missing")
+                and not self.draft["missing"] and not result["candidates"]):
+            short_corr = correction_confirmation(
+                prior_draft["fields"],
+                self.draft["fields"],
+                household,
+                last_closer=self.state.get("last_readback_closer"),
+            )
+            if short_corr:
+                spoken_reply = short_corr
+        op_hi, cl_hi = detect_readback_parts(spoken_reply)
+        if not self.draft["missing"]:
+            self.state["last_readback_opener"] = op_hi
+            if cl_hi:
+                self.state["last_readback_closer"] = cl_hi
         self.actions = [action for action in self.actions if action["type"] not in ("show_draft", "disambiguate")]
-        self.say(self.draft["question"] or self.draft["readback"],
-                 {"type": "show_draft", "draft": self.draft}, expect_reply=True)
+        self.say(spoken_reply, {"type": "show_draft", "draft": self.draft}, expect_reply=True)
         if result["candidates"]:
             self.clarify([h for h in self.households if h["id"] in ids], "draft")
             if self.fresh_narration:

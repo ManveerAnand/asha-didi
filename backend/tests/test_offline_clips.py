@@ -10,9 +10,10 @@ from app.routes import draft_details, prepare_draft
 from tests.test_nlu_parity import ROOT, UTTERANCES, village  # noqa: F401  (fixture)
 
 sys.path.insert(0, str(ROOT / "backend" / "scripts"))
-from bake_speech import OFFLINE_DIR, OFFLINE_LINES, offline_key  # noqa: E402
+from bake_speech import OFFLINE_DIR, OFFLINE_LINES, offline_key, offline_phrases, offline_speech  # noqa: E402
 
 CLIPS = json.loads((OFFLINE_DIR / "manifest.json").read_text(encoding="utf-8"))["clips"]
+PLANNED_CLIPS = set(CLIPS) | {phrase for text in offline_speech() for phrase in offline_phrases(text)}
 DIGITS = "शून्य एक दो तीन चार पाँच छह सात आठ नौ".split()
 
 
@@ -24,15 +25,15 @@ def spoken_numbers(text):
     return re.sub(r"\d+(?:\.\d+)?", words, text)
 
 
-def unspoken(speech):
-    """Words clipPlan() in web/src/voice/index.ts finds no baked clip for (greedy, longest phrase first)."""
+def unspoken(speech, vocabulary=CLIPS):
+    """Words clipPlan() in web/src/voice/index.ts finds no clip for (greedy, longest phrase first)."""
     missing = []
     for segment in re.split(r"[,।?!:]", speech):
         tokens = offline_key(spoken_numbers(segment)).split()
         i = 0
         while i < len(tokens):
             end = min(len(tokens), i + 14)
-            while end > i and " ".join(tokens[i:end]) not in CLIPS:
+            while end > i and " ".join(tokens[i:end]) not in vocabulary:
                 end -= 1
             if end == i:
                 missing.append(tokens[i])
@@ -54,12 +55,12 @@ def test_readbacks_and_offline_lines_are_covered_by_clips(village):  # noqa: F81
         draft = draft_details(prepare_draft(result["fields"], village, candidates=result["candidates"],
                                             missing=result["missing"], low_confidence=result["low_confidence"]), village)
         for spoken in (draft["readback"], draft["question"]):
-            if spoken and (missing := set(unspoken(spoken["speech"])) - names):
+            if spoken and (missing := set(unspoken(spoken["speech"], PLANNED_CLIPS)) - names):
                 gaps[spoken["speech"]] = sorted(missing)
     for line in json.loads(OFFLINE_LINES.read_text(encoding="utf-8")).values():
-        if missing := unspoken(f"तीन {line['speech']}"):
+        if missing := unspoken(f"तीन {line['speech']}", CLIPS):
             gaps[line["speech"]] = missing
     for rule in RULES:
-        if missing := set(unspoken(rule["speech"].format(name=""))):
+        if missing := set(unspoken(rule["speech"].format(name=""), CLIPS)):
             gaps[rule["speech"]] = sorted(missing)
-    assert not gaps, "re-run `python scripts/bake_speech.py --offline`:\n" + json.dumps(gaps, ensure_ascii=False, indent=1)
+    assert not gaps, "missing from bake_speech.offline_speech() / manifest:\n" + json.dumps(gaps, ensure_ascii=False, indent=1)

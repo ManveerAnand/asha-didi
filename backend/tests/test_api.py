@@ -191,7 +191,7 @@ def test_seed_stays_in_current_month_on_first_three_days(monkeypatch, tmp_path, 
 @pytest.mark.parametrize(
     ("name", "rule_ids", "amount", "claim_speech"),
     [
-        ("Sunita Devi", ["ANC-02"], 300, "विज़िट क्लेम में जुड़ गई।"),
+        ("Sunita Devi", ["ANC-02"], 300, "क्लेम भी जुड़ गया है।"),
         # HBNC pays once on day 45, so a day-3 visit only moves the claim forward.
         ("Rekha Kumari", ["HBNC-01", "HBNC-02"], 250, "रेखा कुमारी के बच्चे की सातवें दिन की विज़िट बाकी है।"),
     ],

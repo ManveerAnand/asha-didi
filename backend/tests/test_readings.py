@@ -35,7 +35,7 @@ def test_spoken_temperature_reaches_the_draft(client):
     draft = client.post("/api/visits/draft", json={"transcript": "Rekha ke bachche ko 103 bukhar hai"}).json()
     assert draft["fields"]["readings"] == {"temp_f": 103.0}
     assert "fever" in draft["fields"]["symptoms"]
-    assert "103 degree bukhar" in draft["readback"]["text"]
+    assert "bukhar 103 tha" in draft["readback"]["text"]
 
 
 @pytest.mark.parametrize("text, filler", [("अरे", True), ("हैं", True), ("arre didi", True),
@@ -60,7 +60,7 @@ def test_other_observations(text, found, denied):
 def test_other_observations_reach_the_saved_visit(client):
     draft = client.post("/api/visits/draft", json={"transcript": "Rekha ke bachche ko dast hai, ORS diya"}).json()
     assert draft["fields"]["other"] == ["diarrhoea", "ors_given"]
-    assert "dast aur ORS diya" in draft["readback"]["text"]
+    assert "Dast ho rahe hain, aur aapne ORS diya hai" in draft["readback"]["text"]
 
 
 @pytest.mark.parametrize("text, details", [

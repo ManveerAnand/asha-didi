@@ -85,7 +85,10 @@ def apply_write(db, turn, continuation):
     _, force = turn.write
     draft = turn.draft
     try:
-        result = visits.confirm_visit(db, draft["fields"], datetime.now(), draft["transcript"], force=force)
+        result = visits.confirm_visit(
+            db, draft["fields"], datetime.now(), draft["transcript"],
+            force=force, last_save_reply=turn.state.get("last_save_reply"),
+        )
     except HTTPException as exc:
         if exc.status_code == 409 and isinstance(exc.detail, dict) and exc.detail.get("error") == "duplicate":
             existing = visits.visit_from(db, exc.detail["existing_visit_id"])
@@ -101,6 +104,8 @@ def apply_write(db, turn, continuation):
         turn.state.pop(key, None)
     if saved_household_id is not None:
         turn.state["last_household_id"] = saved_household_id
+    if result.get("confirmation_reply"):
+        turn.state["last_save_reply"] = result["confirmation_reply"]
     action = {"type": "confirmed", "result": result}
     reply = pair(result["text"], result["speech"])
     if continuation:
@@ -115,9 +120,9 @@ def apply_write(db, turn, continuation):
         turn.readback_spoken = continuation.readback_spoken
         turn.brain = continuation.brain
         return
-    # Don't stack a question onto the save; the mic stays open and "agla ghar" or a name just works.
+    # After a save, give one short confirmation and stay quiet (no unsolicited mic reopen).
     turn.state["awaiting_next_house"] = True
-    turn.say(reply, action, expect_reply=True)
+    turn.say(reply, action, expect_reply=False)
 
 
 def save_household(turn, session_id, transcript, revision, budget):
@@ -198,8 +203,11 @@ async def run_conversation(payload, budget):
         next_state = {key: value for key, value in turn.state.items() if key not in DRAFT_STATE_KEYS}
         continuation = await converse_turn("agla ghar", "home", next_state, None, households, budget, allow_model=False)
     await asyncio.to_thread(store_turn, turn, continuation, household_add, session, session_id, transcript, budget)
-    return {"session_id": session_id, "reply": turn.reply, "actions": turn.actions,
-            "expect_reply": turn.expect_reply, "brain": turn.brain}
+    out = {"session_id": session_id, "reply": turn.reply, "actions": turn.actions,
+           "expect_reply": turn.expect_reply, "brain": turn.brain}
+    if turn.silent:
+        out["silent"] = True
+    return out
 
 
 def store_turn(turn, continuation, household_add, session, session_id, transcript, budget):

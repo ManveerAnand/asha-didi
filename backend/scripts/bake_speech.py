@@ -58,21 +58,101 @@ def offline_speech():
     """Every phrase an offline turn can say (see web/src/nlu/speech.ts and web/src/main.tsx)."""
     for line in json.loads(OFFLINE_LINES.read_text(encoding="utf-8")).values():
         yield line["speech"]
-    yield f"{nlu_speech.READBACK_LEAD[1]} वहाँ क्या हुआ? {nlu_speech.READBACK_ASK[1]}"
+    yield "वहाँ क्या हुआ?"
+    yield "एक सेकंड"
+    # Natural readback openers & rotated closers.
+    for _, op_hi in nlu_speech.READBACK_OPENERS:
+        if op_hi:
+            yield op_hi
+    for _, cl_hi in nlu_speech.READBACK_CLOSERS:
+        yield cl_hi
+    # Honorific, pronouns, and natural clause connectors cut cleanly for offline stitching.
+    yield from (
+        "जी", "का", "की", "के", "को", "और", "या", "भी", "वो", "आपने",
+        "उनका", "उनकी", "उनके", "उन्हें", "उसका", "उसकी", "उसे",
+        "आपने उन्हें", "आपने उसे", "आपने उनका", "आपने उसका", "आपने बच्चे को",
+        "तेज़ साँस ले रहा है", "बहुत सुस्त है", "वज़न भी लिया है", "भी लिया है",
+        "उनका बीपी", "बीपी", "बाय", "आया", "आया है", "था", "है", "हैं", "हुई है",
+        "बुखार", "माँ को बुखार", "तापमान", "डिग्री था", "माँ का तापमान",
+        "उसका वज़न", "उनका वज़न", "वज़न", "किलो है", "ढाई", "डेढ़", "साढ़े", "पॉइंट", "दशमलव",
+        "उनका एचबी", "एचबी",
+        "बच्चा दिन में", "बार दूध पी रहा है", "बार पेशाब कर रहा है", "सिर्फ़",
+        "माँ को दिन में", "पैड लग रहे हैं", "पैड भीग रहे हैं",
+        "साँस", "प्रति मिनट है",
+        "के बच्चे का आज", "बच्चे का आज", "दिन है",
+        "का बच्चा", "बच्चा", "दिन का है", "का है", "की उम्र", "के बच्चे की उम्र", "बच्चे की उम्र",
+        "टीकाकरण की जाँच है", "के यहाँ परिवार नियोजन की बात हुई है", "परिवार नियोजन की जाँच है",
+        "के घर की जाँच है", "कोई दिक्कत नहीं", "पीएचसी रेफ़र किया है", "पीएचसी रेफ़र भी किया है",
+        # Danger-first natural reason + action clauses
+        "ये ज़्यादा है", "ये तेज़ बुखार है", "ये बहुत कम है", "ये कम है", "ये तेज़ है",
+        "ये ख़तरे का संकेत है", "ख़तरे का संकेत है",
+        "उन्हें आज ही पीएचसी ले जाइए", "बच्चे को आज ही पीएचसी ले जाइए", "बच्चे को आज ही एसएनसीयू ले जाइए",
+        "उन्हें हर दो घंटे दूध पिलाने की सलाह दीजिए",
+        "गर्भावस्था में बीपी ज़्यादा होना ख़तरे का संकेत है",
+        "गर्भावस्था में खून आना ख़तरे का संकेत है",
+        "गर्भावस्था में दौरे पड़ना ख़तरे का संकेत है",
+        "गर्भावस्था में सूजन और सिर दर्द ख़तरे का संकेत है",
+        "गर्भावस्था में ये ख़तरे का संकेत है",
+        "गर्भावस्था में तेज़ बुखार ख़तरे का संकेत है",
+        "गर्भावस्था में पेट में तेज़ दर्द ख़तरे का संकेत है",
+        "प्रसव के बाद दौरे पड़ना ख़तरे का संकेत है",
+        "प्रसव के बाद तेज़ बुखार ख़तरे का संकेत है",
+        "नवजात को बुखार ख़तरे का संकेत है",
+        "दूध न पीना ख़तरे का संकेत है",
+        "तेज़ साँस लेना ख़तरे का संकेत है",
+        "बदन ठंडा होना ख़तरे का संकेत है",
+        "बच्चे का बहुत सुस्त होना ख़तरे का संकेत है",
+        "नाभि में संक्रमण ख़तरे का संकेत है",
+        "ये पीलापन ख़तरे का संकेत है",
+        "के बच्चे को", "के बच्चे का", "के बच्चे की", "बच्चे को", "बच्चे का", "बच्चे की",
+        "पेट में बच्चे की हलचल कम है", "बदबूदार स्राव और बुखार है", "पैरों में सूजन और सिर दर्द है",
+        "पैरों में सूजन और धुंधला दिख रहा है", "पीला पड़ गया है", "बदन ठंडा है", "वज़न बहुत कम है",
+        "पसली चल रही है", "नाभि में संक्रमण है",
+        # Short single-field correction fragments
+        "कर दिया", "कर दी", "भी जोड़ दिया", "जोड़ दिया", "हटा दिया", "माँ का बुखार", "बच्चे की उम्र",
+        "दूध", "बार कर दिया", "पेशाब", "पैड कर दिया",
+    )
+    # Ordinals for HBNC days.
+    for _, ord_hi in nlu_speech._DAY_ORDINALS.values():
+        yield ord_hi
+    # Pregnancy months (first mention "से गर्भवती हैं" & pronoun "की गर्भवती हैं").
+    for month in range(1, 10):
+        yield f"{number_words_hi(month)} महीने से गर्भवती हैं"
+        yield f"{number_words_hi(month)} महीने की गर्भवती हैं"
+        yield f"{number_words_hi(month)} महीने की गर्भवती"
+    # Natural symptom clauses (positive, bhi, negated).
+    for clause in nlu_speech._SYMPTOM_CLAUSES.values():
+        yield clause[1]
+        yield clause[3]
+        yield clause[5]
+    # Gender-agreed service clauses.
+    for _, _, item_hi, verb_hi, _, verb_bhi_hi in (
+        (g[0], g[1], g[2], g[4], g[5], g[6]) for g in nlu_speech._SERVICE_GRAMMAR.values()
+    ):
+        yield f"{item_hi} {verb_hi}"
+        yield f"{item_hi} {verb_bhi_hi}"
+        yield item_hi
+    # Natural other-observation clauses.
+    for clause in nlu_speech._OTHER_CLAUSES.values():
+        yield clause[1]
+        yield clause[3]
+    # Legacy labels & visit types.
     for labels in (nlu_speech._SYMPTOM_LABELS, nlu_speech._SERVICE_LABELS, nlu_speech._VISIT_LABELS):
         yield from (speech for _, speech in labels.values())
     yield from (speech for _, speech, _ in OTHER.values())
     yield "रेफ़र किया"
-    yield "और"
-    yield "या"
-    for month in range(1, 10):
-        yield f"{number_words_hi(month)} महीने की गर्भवती"
-    yield from ("दिन का बच्चा", "महीने का बच्चा", "साल का बच्चा", "साल", "महीने", "दशमलव")
+    yield from ("दिन का बच्चा", "महीने का बच्चा", "साल का बच्चा", "साल", "महीने", "दिन", "दशमलव")
     sample = {"temp_f": 101, "mother_temp_f": 101, "bp_sys": 150, "bp_dia": 100, "weight_kg": 52, "hb": 9,
               "pads_per_day": 3, "feeds_per_day": 8, "urine_per_day": 6, "rr": 40}
     yield from (speech for _, speech in reading_labels(sample) + reading_labels({"temp_f": 98}))
-    for field in ("beneficiary", "visit_type", "pregnancy_month", "child_age_days"):
-        yield question_for([field], [])["speech"]
+    # All varied missing-field questions, unclear replies, and save confirmations.
+    for variants in nlu_speech._QUESTION_VARIANTS.values():
+        yield from (speech for _, speech in variants)
+    yield from (speech for _, speech in nlu_speech.UNCLEAR_VARIANTS)
+    yield from (speech for _, speech in nlu_speech.SAVE_PLAIN_VARIANTS)
+    for _, kind_hi in nlu_speech._VISIT_KIND_PLAIN.values():
+        for _, tmpl in nlu_speech.SAVE_CLAIM_VARIANTS:
+            yield tmpl.format(kind_hi=kind_hi)
     yield from (rule["speech"] for rule in RULES)
     # Numbers 0-100 for months, days, readings ("एक सौ पचास" = "एक" + "सौ" + "पचास") and the sync count.
     yield from (number_words_hi(n) for n in range(101))

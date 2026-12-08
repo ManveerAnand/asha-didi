@@ -221,8 +221,8 @@ def test_intents(transcript, intent):
 def test_bilingual_readback(households):
     fields = extract("Sunita saat mahine sujan aur sir dard", households)["fields"]
     assert readback(fields, households[0]) == {
-        "text": "Maine likha: Sunita Devi, saat (7) mahine pregnant, sujan aur sir dard. Theek hai, likh doon?",
-        "speech": "मैंने लिखा: सुनीता देवी, सात महीने की गर्भवती, सूजन और सिर दर्द। ठीक है, लिख दूँ?",
+        "text": "Achha, Sunita ji ko pairon mein sujan aur sir dard hai. Garbhavastha mein sujan aur sir dard khatre ka sanket hai, unhe aaj hi PHC le jaiye. Aur wo saat (7) mahine ki garbhvati hain. Yahi likh doon?",
+        "speech": "अच्छा, सुनीता जी को पैरों में सूजन और सिर दर्द है। गर्भावस्था में सूजन और सिर दर्द ख़तरे का संकेत है, उन्हें आज ही पीएचसी ले जाइए। और वो सात महीने की गर्भवती हैं। यही लिख दूँ?",
     }
 
 
@@ -565,4 +565,4 @@ def test_child_age_uses_days_only_for_newborns():
     assert child_age(365) == ("ek saal", "एक साल")
     back = readback({"beneficiary_name": "Khushi", "visit_type": "IMMUNISATION", "child_age_days": 405,
                      "services_given": ["vaccine_given"]}, None)
-    assert "405" not in back["text"] and "ek saal ek mahine ka bachcha" in back["text"]
+    assert "405" not in back["text"] and "ek saal ek mahine" in back["text"]

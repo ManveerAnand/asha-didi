@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from app import claims, danger, workspace
 from app.db import connect, workspace as current_workspace
 from app.nlu.readings import OTHER
+from app.nlu.speech import save_confirmation as _save_confirmation
 from app.security import require_anm_pin
 
 
@@ -630,15 +631,23 @@ def intent(payload: TranscriptInput):
     return {"intent": classify(payload.transcript)}
 
 
-def draft_details(draft, households):
+def draft_details(draft, households, *, last_opener=None, last_closer=None, last_question=None, negated_symptoms=None):
     from app.nlu.speech import question_for, readback
 
     fields = draft["fields"]
     household = next((h for h in households if h["id"] == fields["beneficiary_id"]), None)
+    q_kwargs = {"last_question": last_question} if last_question is not None else {}
+    rb_kwargs = {
+        k: v for k, v in (
+            ("last_opener", last_opener),
+            ("last_closer", last_closer),
+            ("negated_symptoms", negated_symptoms),
+        ) if v is not None
+    }
     return {
         **draft,
-        "question": question_for(draft["missing"], draft["candidates"]),
-        "readback": readback(fields, household),
+        "question": question_for(draft["missing"], draft["candidates"], **q_kwargs),
+        "readback": readback(fields, household, **rb_kwargs),
     }
 
 
@@ -815,7 +824,7 @@ def alerts_from(db, visit_id):
     ]
 
 
-def confirm_visit(db, fields, recorded_at, transcript="", client_id=None, force=False):
+def confirm_visit(db, fields, recorded_at, transcript="", client_id=None, force=False, *, last_save_reply=None):
     household_id = fields.get("beneficiary_id")
     if household_id is None:
         raise HTTPException(409, "beneficiary unresolved")
@@ -873,15 +882,8 @@ def confirm_visit(db, fields, recorded_at, transcript="", client_id=None, force=
         household = record_delivery(db, household, visit)
     line_ids = claims.on_visit(db, visit, household, recorded_at.isoformat(timespec="seconds"))
     lines = [claims.get_line(db, line_id) for line_id in line_ids]
-    text = "Theek hai, likh liya."
-    speech = "ठीक है, लिख लिया।"
-    if any(line["status"] == "awaiting_anm" for line in lines):
-        text = f"Likh liya. {visit_type} visit claim mein jud gayi."
-        speech = f"लिख लिया। {VISIT_TYPE_HI[visit_type]} विज़िट क्लेम में जुड़ गई।"
-    elif lines:
-        line = lines[0]
-        text = f"Likh liya. {line['name']} {line['condition']}."
-        speech = f"लिख लिया। {line['name_hi']} {line['condition_hi']}।"
+    saved_reply = _save_confirmation(visit_type, lines, last_reply=last_save_reply)
+    text, speech = saved_reply["text"], saved_reply["speech"]
     return {
         "visit": visit,
         "alerts": alerts,
@@ -889,6 +891,7 @@ def confirm_visit(db, fields, recorded_at, transcript="", client_id=None, force=
         "earned_total": claims.month_summary(db, day[:7], visit_date)["earned"],
         "text": " ".join([*(alert["text"] for alert in alerts), text]),
         "speech": " ".join([*(alert["speech"] for alert in alerts), speech]),
+        "confirmation_reply": saved_reply,
     }
 
 
