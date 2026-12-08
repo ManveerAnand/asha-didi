@@ -285,21 +285,26 @@ def score_fields(expected: dict, got: dict) -> tuple[int, int, list[str]]:
     return hits, total, misses
 
 
-async def try_ensure_wavs(wav_dir: Path, sarvam_key: str) -> tuple[dict[str, Path], str]:
+async def try_ensure_wavs(wav_dir: Path) -> tuple[dict[str, Path], str]:
     wav_dir.mkdir(parents=True, exist_ok=True)
     paths: dict[str, Path] = {}
-    if not sarvam_key:
+    if not sarvam.configured_keys():
         return paths, "missing"
     for item in UTTERANCES:
         path = wav_dir / f"{item['id']}.wav"
         if not path.is_file() or path.stat().st_size < 1000:
-            try:
-                raw = await sarvam.synthesize(sarvam_key, item["speech"], "hi-IN")
-                path.write_bytes(resample_to_16k_mono(raw))
-            except sarvam.SarvamQuotaError:
-                return {}, "no_credits"
-            except Exception:
-                return {}, "unavailable"
+            while True:
+                active = sarvam.active_key()
+                if not active:
+                    return {}, "no_credits"
+                try:
+                    raw = await sarvam.synthesize(active, item["speech"], "hi-IN")
+                    path.write_bytes(resample_to_16k_mono(raw))
+                    break
+                except sarvam.SarvamQuotaError:
+                    continue
+                except Exception:
+                    return {}, "unavailable"
         paths[item["id"]] = path
     return paths, "ok"
 
@@ -358,10 +363,16 @@ async def run_duplex_typed(ws_id: str, transcript: str) -> tuple[float, dict] | 
 
 async def benchmark(wav_dir: Path, sentence_split: bool, use_gemini: bool) -> dict:
     env_file = load_env(ROOT / ".env")
-    sarvam_key = env_file.get("SARVAM_API_KEY", "").strip()
-    wavs, sarvam_probe = await try_ensure_wavs(wav_dir, sarvam_key)
+    for env_name in sarvam.KEY_ENV_VARS:
+        val = env_file.get(env_name, "").strip()
+        if val:
+            os.environ[env_name] = val
+    wavs, sarvam_probe = await try_ensure_wavs(wav_dir)
 
-    server_env = {"SARVAM_API_KEY": sarvam_key if sarvam_probe == "ok" else ""}
+    server_env = {
+        env_name: (env_file.get(env_name, "").strip() if sarvam_probe == "ok" else "")
+        for env_name in sarvam.KEY_ENV_VARS
+    }
     if use_gemini:
         server_env["GEMINI_API_KEY"] = env_file.get("GEMINI_API_KEY", "")
         server_env["GEMINI_API_KEY_2"] = env_file.get("GEMINI_API_KEY_2", "")

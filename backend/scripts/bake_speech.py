@@ -78,7 +78,20 @@ def offline_speech():
     yield from (number_words_hi(n) for n in range(101))
 
 
-def bake_offline(key, ffmpeg):
+async def _synthesize_strict(text: str) -> bytes:
+    """Synthesize using the active Sarvam key; fail over ONLY on confirmed SarvamQuotaError."""
+    while True:
+        active = sarvam.active_key()
+        if not active:
+            raise RuntimeError("All configured Sarvam keys are out of credits")
+        try:
+            return await sarvam.synthesize(active, cache.normalize_text(text), LANG)
+        except sarvam.SarvamQuotaError:
+            if not sarvam.active_key():
+                raise RuntimeError("All configured Sarvam keys are out of credits") from None
+
+
+def bake_offline(ffmpeg):
     phrases = sorted({phrase for text in offline_speech() for phrase in offline_phrases(text)})
     files = {phrase: f"{hashlib.sha1(phrase.encode('utf-8')).hexdigest()[:12]}.mp3" for phrase in phrases}
 
@@ -89,7 +102,7 @@ def bake_offline(key, ffmpeg):
             if path.is_file() and path.stat().st_size:
                 return
             async with limiter:
-                wav = await sarvam.synthesize(key, cache.normalize_text(phrase), LANG)
+                wav = await _synthesize_strict(phrase)
             # 48 kbps mono: half the bundled replies' bitrate, still clear for short phrases.
             mp3 = await asyncio.to_thread(lambda: subprocess.run(
                 [ffmpeg, "-v", "error", "-f", "wav", "-i", "pipe:0", "-ac", "1", "-codec:a", "libmp3lame",
@@ -180,7 +193,10 @@ def demo_speech():
         ["अंजलि को आज टीका लगाया", "हाँ"],
     ]
     with tempfile.TemporaryDirectory() as temp:
-        environment = {key: "" for key in ("SARVAM_API_KEY", "GEMINI_API_KEY", "GEMINI_API_KEY_2")}
+        environment = {
+            key: ""
+            for key in ("SARVAM_API_KEY", "SARVAM_API_KEY_2", "SARVAM_API_KEY_3", "GEMINI_API_KEY", "GEMINI_API_KEY_2")
+        }
         environment["DB_PATH"] = str(Path(temp) / "demo.db")
         with patch.dict(os.environ, environment), TestClient(app) as client:
             households = client.get("/api/households").json()
@@ -218,7 +234,7 @@ def bundled_speech():
     yield from demo_speech()
 
 
-async def bake(key, ffmpeg, entries, reference_dir, changed):
+async def bake(ffmpeg, entries, reference_dir, changed):
     limiter = asyncio.Semaphore(4)
     references = {"greet-day.mp3", f"{cache.cache_key('हाँ दीदी, बोलो।', LANG)}.mp3",
                   f"{cache.cache_key('किसके घर से आ रही हो? वहाँ क्या हुआ?', LANG)}.mp3"}
@@ -230,7 +246,7 @@ async def bake(key, ffmpeg, entries, reference_dir, changed):
         async with limiter:
             for attempt in range(3):
                 try:
-                    wav = await sarvam.synthesize(key, cache.normalize_text(text), LANG)
+                    wav = await _synthesize_strict(text)
                     break
                 except httpx.HTTPError as exc:
                     retryable = not isinstance(exc, httpx.HTTPStatusError) or exc.response.status_code in {429, 500, 502, 503, 504}
@@ -252,12 +268,16 @@ def main():
     parser.add_argument("--reference-dir", type=Path, help="Save three source WAVs for codec A/B measurements")
     parser.add_argument("--offline", action="store_true", help="Only bake the phrase clips for offline turns")
     args = parser.parse_args()
-    key = (dotenv_values(ROOT / ".env").get("SARVAM_API_KEY") or "").strip()
+    env_file = dotenv_values(ROOT / ".env")
+    for env_name in sarvam.KEY_ENV_VARS:
+        val = (env_file.get(env_name) or "").strip()
+        if val and not os.getenv(env_name):
+            os.environ[env_name] = val
     ffmpeg = shutil.which("ffmpeg")
-    if not key or not ffmpeg:
+    if not sarvam.active_key() or not ffmpeg:
         parser.error("A SARVAM_API_KEY in .env and ffmpeg on PATH are required")
     if args.offline:
-        bake_offline(key, ffmpeg)
+        bake_offline(ffmpeg)
         return
     tour = json.loads(TOUR_SOURCE.read_text(encoding="utf-8"))
     entries = {TOUR_DIR / f"{name}.mp3": text for name, text in tour.items()}
@@ -271,7 +291,7 @@ def main():
         if normalized:
             entries[cache.BUNDLED_DIR / f"{cache.cache_key(normalized, LANG)}.mp3"] = normalized
     print(f"Baking {len(tour)} tour files and {len(entries) - len(tour)} bundled replies.", flush=True)
-    asyncio.run(bake(key, ffmpeg, entries, args.reference_dir, changed))
+    asyncio.run(bake(ffmpeg, entries, args.reference_dir, changed))
     orphans = [path for path in cache.BUNDLED_DIR.glob("*.mp3") if path not in entries]
     for path in orphans:
         path.unlink()

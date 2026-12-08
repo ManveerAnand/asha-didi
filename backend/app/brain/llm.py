@@ -13,15 +13,15 @@ CALL_SECONDS = 4.0
 
 def providers():
     # GEMINI_API_KEY_2 (another free-tier account) is tried when the first key is rate-limited or slow.
+    # For Sarvam, only the single active non-exhausted key is yielded so backup credits are never burned accidentally.
     from app.voice import sarvam
 
-    for env in ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "SARVAM_API_KEY"):
+    for env in ("GEMINI_API_KEY", "GEMINI_API_KEY_2"):
         key = os.getenv(env, "").strip()
-        if not key:
-            continue
-        if env == "SARVAM_API_KEY" and sarvam.sarvam_status() == "no_credits":
-            continue
-        yield env.split("_")[0].lower(), key
+        if key:
+            yield "gemini", key
+    if (sarvam_key := sarvam.active_key()) is not None:
+        yield "sarvam", sarvam_key
 
 
 @dataclass
@@ -83,6 +83,11 @@ class Chat:
         budget.rounds += 1
         async with asyncio.timeout(remaining):
             response = await self.client.post(self.url, headers=self.headers, json=self.payload, timeout=remaining)
+        if self.name == "sarvam":
+            from app.voice import sarvam
+
+            if sarvam.is_quota_response(response.status_code, response.text):
+                sarvam.mark_no_credits(self.headers.get("api-subscription-key", ""), f"LLM HTTP {response.status_code}")
         response.raise_for_status()
         if self.name == "gemini":
             body = response.json()

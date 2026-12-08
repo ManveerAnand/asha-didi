@@ -202,6 +202,7 @@ def health():
         "sarvam": sarvam_state,
         "providers": {
             "sarvam": sarvam_state,
+            "sarvam_backup": len(sarvam.configured_keys()) > 1,
             "gemini": gemini_primary,
             "gemini_backup": gemini_backup,
             "rules": True,

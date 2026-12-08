@@ -204,41 +204,48 @@ class Session:
 @router.websocket("/voice/stream")
 async def voice_stream(client: WebSocket):
     await client.accept()
-    key = os.getenv("SARVAM_API_KEY", "").strip()
-    if not key:
+    if not sarvam.configured_keys():
         await client.close(4503, "key not set")
         return
-    if sarvam.sarvam_status() == "no_credits":
-        await client.close(4402, "sarvam no credits")
-        return
-    session = Session(client, key)
-    try:
-        async with websockets.connect(STT_URL.format(silence=SILENCE_MS), additional_headers=session.headers,
-                                      open_timeout=5) as stt:
-            await session.tts_socket()  # pre-opened so the first reply skips the ~0.4 s handshake
-            await session.send({"type": "ready"})
-            reader = asyncio.create_task(session.upstream(stt))
-            writer = asyncio.create_task(session.downstream(stt))
-            done, pending = await asyncio.wait({reader, writer}, return_when=asyncio.FIRST_COMPLETED)
-            for task in pending:
-                task.cancel()
-            for task in done:
-                task.result()
-    except (WebSocketDisconnect, asyncio.CancelledError):
-        pass
-    except Exception as exc:
-        status_code = getattr(getattr(exc, "response", None), "status_code", None)
-        body = str(exc)
-        if (status_code is not None and sarvam.is_quota_response(status_code, body)) or any(
-            marker in body.lower() for marker in ("insufficient_quota", "no credits", "402", "401", "403")
-        ):
-            sarvam.mark_no_credits(key, f"duplex WS {status_code or type(exc).__name__}")
-            with contextlib.suppress(Exception):
-                await client.close(4402, "sarvam no credits")
-        else:
+    while True:
+        key = sarvam.active_key()
+        if not key:
+            await client.close(4402, "sarvam no credits")
+            return
+        session = Session(client, key)
+        try:
+            async with websockets.connect(STT_URL.format(silence=SILENCE_MS), additional_headers=session.headers,
+                                          open_timeout=5) as stt:
+                await session.tts_socket()  # pre-opened so the first reply skips the ~0.4 s handshake
+                await session.send({"type": "ready"})
+                reader = asyncio.create_task(session.upstream(stt))
+                writer = asyncio.create_task(session.downstream(stt))
+                done, pending = await asyncio.wait({reader, writer}, return_when=asyncio.FIRST_COMPLETED)
+                for task in pending:
+                    task.cancel()
+                for task in done:
+                    task.result()
+            return
+        except (WebSocketDisconnect, asyncio.CancelledError):
+            return
+        except Exception as exc:
+            status_code = getattr(getattr(exc, "response", None), "status_code", None)
+            body = str(exc)
+            confirmed_quota = (
+                (status_code is not None and sarvam.is_quota_response(status_code, body))
+                or any(marker in body.lower() for marker in ("insufficient_quota", "no credits", "out of credits"))
+            )
+            if confirmed_quota:
+                sarvam.mark_no_credits(key, f"duplex WS {status_code or type(exc).__name__}")
+                if sarvam.active_key() is not None:
+                    continue
+                with contextlib.suppress(Exception):
+                    await client.close(4402, "sarvam no credits")
+                return
             logger.warning("duplex stream closed: %s", type(exc).__name__)
             with contextlib.suppress(Exception):
                 await client.close(1011, "voice stream unavailable")
-    finally:
-        await session.interrupt()
-        await session.drop_tts()
+            return
+        finally:
+            await session.interrupt()
+            await session.drop_tts()

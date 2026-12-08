@@ -97,3 +97,166 @@ def test_stt_auth_error_marks_no_credits(tmp_path, monkeypatch, status_code):
         resp = client.post("/api/stt", files={"audio": ("a.webm", b"abc", "audio/webm")})
         assert resp.status_code == 402
         assert client.get("/api/health").json()["sarvam"] == "no_credits"
+
+
+def _ok_stt_response(transcript="सविता देवी का बीपी सामान्य है"):
+    return httpx.Response(
+        200,
+        json={"transcript": transcript},
+        request=httpx.Request("POST", "https://api.sarvam.ai/speech-to-text"),
+    )
+
+
+def _ok_tts_response():
+    import base64
+    wav = b"RIFF\x24\x00\x00\x00WAVEfmt \x10\x00\x00\x00"
+    return httpx.Response(
+        200,
+        json={"audios": [base64.b64encode(wav).decode("ascii")]},
+        request=httpx.Request("POST", "https://api.sarvam.ai/text-to-speech"),
+    )
+
+
+def test_multikey_sticks_to_primary_and_never_touches_backup_when_healthy(tmp_path, monkeypatch):
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "mk-healthy.db"))
+    monkeypatch.setenv("TTS_CACHE_DIR", str(tmp_path / "tts"))
+    monkeypatch.setenv("SARVAM_API_KEY", "primary-key-aaa")
+    monkeypatch.setenv("SARVAM_API_KEY_2", "backup-key-bbb")
+
+    used_keys = []
+
+    async def fake_post(url, headers=None, **kwargs):
+        used_keys.append((headers or {}).get("api-subscription-key"))
+        return _ok_stt_response() if "speech-to-text" in url else _ok_tts_response()
+
+    fake_client = AsyncMock()
+    fake_client.is_closed = False
+    fake_client.post = AsyncMock(side_effect=fake_post)
+    monkeypatch.setattr(sarvam, "_http_client", lambda: fake_client)
+
+    with TestClient(app) as client:
+        health = client.get("/api/health").json()
+        assert health["sarvam"] == "ok"
+        assert health["providers"]["sarvam_backup"] is True
+
+        for _ in range(3):
+            resp = client.post("/api/stt", files={"audio": ("a.webm", b"abc", "audio/webm")})
+            assert resp.status_code == 200
+
+    assert used_keys == ["primary-key-aaa", "primary-key-aaa", "primary-key-aaa"]
+    assert "backup-key-bbb" not in used_keys
+    assert sarvam.active_key() == "primary-key-aaa"
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        httpx.Response(500, text="internal server error", request=httpx.Request("POST", "https://api.sarvam.ai/speech-to-text")),
+        httpx.Response(502, text="bad gateway", request=httpx.Request("POST", "https://api.sarvam.ai/speech-to-text")),
+        httpx.Response(503, text="service unavailable", request=httpx.Request("POST", "https://api.sarvam.ai/speech-to-text")),
+        httpx.Response(429, text='{"error":{"code":"rate_limit_exceeded","message":"Too many requests; rate quota exceeded"}}', request=httpx.Request("POST", "https://api.sarvam.ai/speech-to-text")),
+        httpx.TimeoutException("read timeout"),
+    ],
+)
+def test_multikey_never_fails_over_on_transient_errors_or_rate_limits(tmp_path, monkeypatch, failure):
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "mk-transient.db"))
+    monkeypatch.setenv("TTS_CACHE_DIR", str(tmp_path / "tts"))
+    monkeypatch.setenv("SARVAM_API_KEY", "primary-key-aaa")
+    monkeypatch.setenv("SARVAM_API_KEY_2", "backup-key-bbb")
+
+    used_keys = []
+
+    async def fake_post(url, headers=None, **kwargs):
+        used_keys.append((headers or {}).get("api-subscription-key"))
+        if isinstance(failure, Exception):
+            raise failure
+        return failure
+
+    fake_client = AsyncMock()
+    fake_client.is_closed = False
+    fake_client.post = AsyncMock(side_effect=fake_post)
+    monkeypatch.setattr(sarvam, "_http_client", lambda: fake_client)
+
+    with TestClient(app) as client:
+        stt = client.post("/api/stt", files={"audio": ("a.webm", b"abc", "audio/webm")})
+        assert stt.status_code == 502
+        tts = client.post("/api/tts", json={"text": "अनोखा परीक्षण वाक्य जो बेक नहीं है।", "lang": "hi-IN"})
+        assert tts.status_code == 502
+        assert client.get("/api/health").json()["sarvam"] == "ok"
+
+    # Backup key MUST NEVER be touched on 5xx, timeouts, or 429 rate limits.
+    assert used_keys == ["primary-key-aaa", "primary-key-aaa"]
+    assert "backup-key-bbb" not in used_keys
+    assert sarvam.active_key() == "primary-key-aaa"
+
+
+def test_multikey_fails_over_only_on_confirmed_out_of_credits_and_stays_on_backup(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "mk-failover.db"))
+    monkeypatch.setenv("TTS_CACHE_DIR", str(tmp_path / "tts"))
+    monkeypatch.setenv("SARVAM_API_KEY", "primary-key-aaa")
+    monkeypatch.setenv("SARVAM_API_KEY_2", "backup-key-bbb")
+
+    used_keys = []
+    backup_exhausted = False
+
+    async def fake_post(url, headers=None, **kwargs):
+        key = (headers or {}).get("api-subscription-key")
+        used_keys.append(key)
+        if key == "primary-key-aaa":
+            return _quota_response(402)
+        if backup_exhausted:
+            return _quota_response(402)
+        return _ok_stt_response("सुनीता देवी का बीपी सामान्य है")
+
+    fake_client = AsyncMock()
+    fake_client.is_closed = False
+    fake_client.post = AsyncMock(side_effect=fake_post)
+    monkeypatch.setattr(sarvam, "_http_client", lambda: fake_client)
+
+    with caplog.at_level(logging.WARNING, logger="uvicorn.error"), TestClient(app) as client:
+        # 1. Primary returns 402 -> same request seamlessly succeeds on backup key #2.
+        first = client.post("/api/stt", files={"audio": ("a.webm", b"abc", "audio/webm")})
+        assert first.status_code == 200
+        assert first.json()["transcript"] == "सुनीता देवी का बीपी सामान्य है"
+        assert used_keys == ["primary-key-aaa", "backup-key-bbb"]
+        assert client.get("/api/health").json()["sarvam"] == "ok"
+        assert sarvam.active_key() == "backup-key-bbb"
+
+        # 2. Subsequent call goes directly to backup key #2 without retrying exhausted key #1.
+        second = client.post("/api/stt", files={"audio": ("b.webm", b"def", "audio/webm")})
+        assert second.status_code == 200
+        assert used_keys == ["primary-key-aaa", "backup-key-bbb", "backup-key-bbb"]
+
+        # 3. Once backup key #2 ALSO returns 402 -> all keys exhausted, health flips to no_credits.
+        backup_exhausted = True
+        third = client.post("/api/stt", files={"audio": ("c.webm", b"ghi", "audio/webm")})
+        assert third.status_code == 402
+        assert third.json()["code"] == "no_credits"
+        assert client.get("/api/health").json()["sarvam"] == "no_credits"
+
+        # 4. Further calls fail fast with 0 outbound HTTP calls.
+        fourth = client.post("/api/stt", files={"audio": ("d.webm", b"jkl", "audio/webm")})
+        assert fourth.status_code == 402
+        assert len(used_keys) == 4
+
+    # Logs must never leak either raw key.
+    full_log = "\n".join(r.getMessage() for r in caplog.records)
+    assert "primary-key-aaa" not in full_log
+    assert "backup-key-bbb" not in full_log
+    assert "failing over to backup key #2" in full_log
+
+
+def test_llm_providers_only_exposes_single_active_sarvam_key(monkeypatch):
+    from app.brain import llm
+
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY_2", raising=False)
+    monkeypatch.setenv("SARVAM_API_KEY", "primary-key-aaa")
+    monkeypatch.setenv("SARVAM_API_KEY_2", "backup-key-bbb")
+
+    names_and_keys = list(llm.providers())
+    assert names_and_keys == [("sarvam", "primary-key-aaa")]
+
+    sarvam.mark_no_credits("primary-key-aaa", "confirmed 402")
+    names_and_keys = list(llm.providers())
+    assert names_and_keys == [("sarvam", "backup-key-bbb")]

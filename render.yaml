@@ -10,6 +10,8 @@ services:
     envVars:
       - key: SARVAM_API_KEY
         sync: false
+      - key: SARVAM_API_KEY_2
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_API_KEY_2

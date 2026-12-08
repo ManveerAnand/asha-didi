@@ -6,6 +6,7 @@ services:
     environment:
       # Optional. The app runs fully without them (browser speech + rule-based extraction).
       - SARVAM_API_KEY=${SARVAM_API_KEY:-}
+      - SARVAM_API_KEY_2=${SARVAM_API_KEY_2:-}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_API_KEY_2=${GEMINI_API_KEY_2:-}
       - GEMINI_MODEL=${GEMINI_MODEL:-}

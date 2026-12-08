@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import os
 from typing import Annotated
 from weakref import WeakValueDictionary
 
@@ -34,11 +33,9 @@ class SpeechInput(BaseModel):
     lang: str = "hi-IN"
 
 
-def _api_key() -> str:
-    key = os.getenv("SARVAM_API_KEY", "").strip()
-    if not key:
+def _require_configured() -> None:
+    if not sarvam.configured_keys():
         raise HTTPException(503, "key not set")
-    return key
 
 
 @router.get("/tts/bundled")
@@ -53,29 +50,37 @@ def tts_bundled_keys():
 
 
 @router.post("/stt")
-async def speech_to_text(key: Annotated[str, Depends(_api_key)], audio: Annotated[UploadFile, File()]):
-    if sarvam.sarvam_status() == "no_credits":
+async def speech_to_text(_: Annotated[None, Depends(_require_configured)], audio: Annotated[UploadFile, File()]):
+    if sarvam.active_key() is None:
         raise HTTPException(402, _NO_CREDITS_STT)
     content = await audio.read(MAX_AUDIO_BYTES + 1)
     if not content:
         raise HTTPException(400, "empty audio")
     if len(content) > MAX_AUDIO_BYTES:
         raise HTTPException(413, "audio too large")
-    try:
-        transcript = await sarvam.transcribe(
-            # Sarvam rejects codec parameters ("audio/webm;codecs=opus", Android Chrome's default) but accepts the bare type.
-            key, content, audio.filename or "recording.webm", (audio.content_type or "application/octet-stream").split(";")[0].strip()
-        )
-    except sarvam.SarvamQuotaError as exc:
-        raise HTTPException(402, _NO_CREDITS_STT) from exc
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
-        raise HTTPException(502, {
-            "error": "speech recognition unavailable",
-            "code": "stt_unavailable",
-            "text": "Awaaz abhi server par nahi sunai di. Phone se bol sakti hain.",
-            "speech": "आवाज़ अभी सर्वर पर नहीं सुनाई दी। फ़ोन से बोल सकती हैं।",
-        }) from exc
-    return {"transcript": transcript}
+    filename = audio.filename or "recording.webm"
+    # Sarvam rejects codec parameters ("audio/webm;codecs=opus", Android Chrome's default) but accepts the bare type.
+    content_type = (audio.content_type or "application/octet-stream").split(";")[0].strip()
+
+    # Strictly retry with a backup key ONLY on confirmed SarvamQuotaError (never on timeouts, 5xx, or 429 rate limits).
+    while True:
+        key = sarvam.active_key()
+        if key is None:
+            raise HTTPException(402, _NO_CREDITS_STT)
+        try:
+            transcript = await sarvam.transcribe(key, content, filename, content_type)
+            return {"transcript": transcript}
+        except sarvam.SarvamQuotaError as exc:
+            if sarvam.active_key() is None:
+                raise HTTPException(402, _NO_CREDITS_STT) from exc
+            continue
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
+            raise HTTPException(502, {
+                "error": "speech recognition unavailable",
+                "code": "stt_unavailable",
+                "text": "Awaaz abhi server par nahi sunai di. Phone se bol sakti hain.",
+                "speech": "आवाज़ अभी सर्वर पर नहीं सुनाई दी। फ़ोन से बोल सकती हैं।",
+            }) from exc
 
 
 @router.post("/tts")
@@ -93,19 +98,24 @@ async def text_to_speech(payload: SpeechInput):
         if found:
             audio, media_type, status = found
         else:
-            api_key = _api_key()
-            if sarvam.sarvam_status() == "no_credits":
-                raise HTTPException(402, _NO_CREDITS_TTS)
-            logger.info("TTS cache miss; requesting Sarvam")
-            try:
-                wav = await sarvam.synthesize(api_key, text, payload.lang)
-            except sarvam.SarvamQuotaError as exc:
-                raise HTTPException(402, _NO_CREDITS_TTS) from exc
-            except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
-                raise HTTPException(502, {
-                    "error": "speech synthesis unavailable",
-                    "code": "tts_unavailable",
-                }) from exc
+            _require_configured()
+            wav = None
+            while wav is None:
+                api_key = sarvam.active_key()
+                if api_key is None:
+                    raise HTTPException(402, _NO_CREDITS_TTS)
+                logger.info("TTS cache miss; requesting Sarvam")
+                try:
+                    wav = await sarvam.synthesize(api_key, text, payload.lang)
+                except sarvam.SarvamQuotaError as exc:
+                    if sarvam.active_key() is None:
+                        raise HTTPException(402, _NO_CREDITS_TTS) from exc
+                    continue
+                except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
+                    raise HTTPException(502, {
+                        "error": "speech synthesis unavailable",
+                        "code": "tts_unavailable",
+                    }) from exc
             audio, extension = await asyncio.to_thread(cache.runtime_format, wav)
             media_type, status = cache.MEDIA_TYPES[extension], "miss"
             try:

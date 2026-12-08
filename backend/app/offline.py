@@ -40,8 +40,7 @@ def saved(db, client_id):
 
 
 async def server_transcript(payload):
-    key = os.getenv("SARVAM_API_KEY", "").strip()
-    if not payload.audio or not key:
+    if not payload.audio or not sarvam.configured_keys():
         return None
     try:
         audio = b64decode(payload.audio, validate=True)
@@ -49,12 +48,16 @@ async def server_transcript(payload):
         raise HTTPException(422, "invalid audio") from None
     if not audio:
         return None
-    try:
-        kind = payload.audio_type.split(";")[0].strip()
-        extension = "mp4" if "mp4" in kind else "ogg" if "ogg" in kind else "webm"
-        return await sarvam.transcribe(key, audio, f"offline.{extension}", kind) or None
-    except (sarvam.SarvamQuotaError, httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
-        return None  # Keep what the phone heard; the visit itself is already confirmed.
+    kind = payload.audio_type.split(";")[0].strip()
+    extension = "mp4" if "mp4" in kind else "ogg" if "ogg" in kind else "webm"
+    while (key := sarvam.active_key()) is not None:
+        try:
+            return await sarvam.transcribe(key, audio, f"offline.{extension}", kind) or None
+        except sarvam.SarvamQuotaError:
+            continue
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+            return None  # Keep what the phone heard; the visit itself is already confirmed.
+    return None
 
 
 @router.post("/visits/offline")
