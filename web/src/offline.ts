@@ -76,6 +76,81 @@ async function queueRequest<T>(mode: IDBTransactionMode, run: (store: IDBObjectS
 
 export const visitQueue = {
   add: (visit: QueuedVisit) => queueRequest("readwrite", (store) => store.add(visit)),
-  list: () => queueRequest<QueuedVisit[]>("readonly", (store) => store.getAll()),
+  list: async (): Promise<QueuedVisit[]> => {
+    const items = await queueRequest<QueuedVisit[]>("readonly", (store) => store.getAll());
+    // Always prioritize untried/healthy visits ahead of previously errored items so one poison pill never blocks others.
+    return items.sort((a, b) => Number(Boolean(a.sync_error)) - Number(Boolean(b.sync_error)));
+  },
   remove: (clientId: string) => queueRequest("readwrite", (store) => store.delete(clientId)),
+  markError: async (clientId: string, status: number, message: string): Promise<void> => {
+    try {
+      const existing = await queueRequest<QueuedVisit | undefined>("readonly", (store) => store.get(clientId));
+      if (!existing) return;
+      const updated: QueuedVisit = {
+        ...existing,
+        sync_error: { status, message, at: new Date().toISOString() },
+      };
+      await queueRequest("readwrite", (store) => store.put(updated));
+    } catch {
+      // Never lose the queued visit if metadata tagging fails.
+    }
+  },
 };
+
+export interface QueueFlushSummary {
+  synced: number;
+  failed: number;
+  conflicts: number;
+}
+
+/** Flush queued visits with per-item error isolation so one 404/422/503 never blocks later visits. */
+export async function syncQueuedVisits(
+  sendVisit: (visit: QueuedVisit) => Promise<unknown>,
+  options: { skipIds?: Set<string>; onlyHealthy?: boolean } = {},
+): Promise<QueueFlushSummary> {
+  const summary: QueueFlushSummary = { synced: 0, failed: 0, conflicts: 0 };
+  const items = await visitQueue.list();
+  for (const visit of items) {
+    if (options.skipIds?.has(visit.client_id)) continue;
+    if (options.onlyHealthy && visit.sync_error) continue;
+    try {
+      await sendVisit(visit);
+      await visitQueue.remove(visit.client_id);
+      summary.synced += 1;
+    } catch (error) {
+      const status = typeof (error as { status?: unknown })?.status === "number"
+        ? (error as { status: number }).status
+        : 0;
+      const message = error instanceof Error ? error.message : "sync_error";
+      if (status === 0) break; // Network offline: stop retrying until signal returns.
+      if (status === 409 && message === "duplicate") {
+        summary.conflicts += 1;
+        continue;
+      }
+      await visitQueue.markError(visit.client_id, status, message);
+      summary.failed += 1;
+    }
+  }
+  return summary;
+}
+
+/** Erase all local PHI, queued visits, audio blobs, and cached API/name clips on this device (DPDP erasure). */
+export async function clearLocalData(): Promise<void> {
+  try { localStorage.clear(); } catch { /* ignore */ }
+  try { sessionStorage.clear(); } catch { /* ignore */ }
+  if (typeof caches !== "undefined") {
+    await Promise.allSettled([caches.delete("asha-data"), caches.delete("asha-names")]);
+  }
+  if (typeof indexedDB !== "undefined") {
+    await new Promise<void>((resolve) => {
+      try {
+        const req = indexedDB.deleteDatabase("asha-didi");
+        req.onsuccess = () => resolve();
+        req.onerror = () => resolve();
+        req.onblocked = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  }
+}

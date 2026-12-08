@@ -23,7 +23,7 @@ NO_WORKSPACE = ("/api/health", "/api/tts", "/api/stt")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    security.limiter.reset()
+    security.reset_limiters()
     if workspace.single_file():
         create_tables()
         seed_if_empty()
@@ -33,18 +33,80 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
-        try:
-            from app.voice import sarvam
-            await sarvam.close_clients()
-        except ImportError:
-            pass
+        for mod_name in ("app.voice.sarvam", "app.brain.agent"):
+            try:
+                module = __import__(mod_name, fromlist=["close_clients"])
+                await module.close_clients()
+            except (ImportError, AttributeError):
+                pass
+
+
+class BodySizeLimitMiddleware:
+    """Pure ASGI body size enforcer covering both Content-Length and chunked transfer encoding."""
+
+    def __init__(self, asgi_app):
+        self.app = asgi_app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope.get("method") not in ("POST", "PUT", "PATCH"):
+            await self.app(scope, receive, send)
+            return
+        path = scope.get("path", "")
+        limit = security.max_body_bytes(path)
+        headers = dict(scope.get("headers") or ())
+        raw_len = headers.get(b"content-length", b"").decode("latin-1").strip()
+        req_id = security.clean_request_id(headers.get(b"x-request-id", b"").decode("latin-1") or None)
+
+        async def reject_413():
+            security.log_event("request_too_large", level=logging.WARNING, path=path, limit=limit)
+            resp = JSONResponse({"error": "request too large"}, status_code=413)
+            for k, v in security.SECURITY_HEADERS.items():
+                resp.headers[k] = v
+            resp.headers["X-Request-ID"] = req_id
+            await resp(scope, receive, send)
+
+        if raw_len and raw_len.isdigit() and int(raw_len) > limit:
+            await reject_413()
+            return
+
+        # For chunked / un-sized bodies, buffer up to limit+1 bytes upfront so FastAPI never sees partial JSON.
+        if not raw_len:
+            chunks = []
+            total = 0
+            while True:
+                message = await receive()
+                if message.get("type") != "http.request":
+                    break
+                body = message.get("body") or b""
+                total += len(body)
+                if total > limit:
+                    await reject_413()
+                    return
+                chunks.append(body)
+                if not message.get("more_body", False):
+                    break
+            full_body = b"".join(chunks)
+            sent_body = False
+
+            async def replay_receive():
+                nonlocal sent_body
+                if not sent_body:
+                    sent_body = True
+                    return {"type": "http.request", "body": full_body, "more_body": False}
+                return {"type": "http.disconnect"}
+
+            await self.app(scope, replay_receive, send)
+            return
+
+        await self.app(scope, receive, send)
 
 
 app = FastAPI(lifespan=lifespan, version="0.1")
+app.add_middleware(BodySizeLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
+    allow_origins=security.allowed_origins(),
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 app.include_router(router)
@@ -56,18 +118,6 @@ async def security_and_limits(request: Request, call_next):
     req_id = security.clean_request_id(request.headers.get("x-request-id"))
     token = security.request_id_var.set(req_id)
     try:
-        # Enforce HTTP Content-Length cap before parsing large payloads.
-        raw_len = request.headers.get("content-length")
-        if raw_len and raw_len.isdigit():
-            limit = security.max_body_bytes(request.url.path)
-            if int(raw_len) > limit:
-                security.log_event("request_too_large", level=logging.WARNING, path=request.url.path, limit=limit)
-                resp = JSONResponse({"error": "request too large"}, status_code=413)
-                for k, v in security.SECURITY_HEADERS.items():
-                    resp.headers[k] = v
-                resp.headers["X-Request-ID"] = req_id
-                return resp
-
         # In-process rate limit on costly AI/voice endpoints.
         retry_after = security.rate_limit_check(request)
         if retry_after is not None:

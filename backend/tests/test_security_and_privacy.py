@@ -21,9 +21,9 @@ import backup_db
 
 @pytest.fixture(autouse=True)
 def reset_limiter():
-    security.limiter.reset()
+    security.reset_limiters()
     yield
-    security.limiter.reset()
+    security.reset_limiters()
 
 
 @pytest.fixture
@@ -134,6 +134,7 @@ def test_delete_workspace_and_retention_days(monkeypatch, tmp_path):
         deleted = api.delete("/api/workspace", headers=headers)
         assert deleted.status_code == 200
         assert deleted.json() == {"ok": True, "deleted": True}
+        assert deleted.headers.get("clear-site-data") == '"storage"'
         assert not db_file.exists()
 
     # Verify DATA_RETENTION_DAYS controls sweep()
@@ -164,3 +165,55 @@ def test_sqlite_online_backup_and_anonymized_summary(client, tmp_path):
     assert summary["databases"][0]["households"] == 20
     assert "Sunita" not in summary_text
     assert "Lalita" not in summary_text
+
+
+def test_rate_limiter_keys_on_rightmost_ip_and_ignores_workspace_header(client, monkeypatch):
+    monkeypatch.setenv("RATE_LIMIT_CONVERSE", "2")
+    # Rotating X-Demo-Workspace and spoofing leftmost X-Forwarded-For must NOT bypass the IP rate limit.
+    r1 = client.post(
+        "/api/converse",
+        json={"transcript": "mera hisaab", "screen": "home"},
+        headers={"X-Demo-Workspace": "ws-one", "X-Forwarded-For": "1.1.1.1, 203.0.113.9"},
+    )
+    r2 = client.post(
+        "/api/converse",
+        json={"transcript": "mera hisaab", "screen": "home"},
+        headers={"X-Demo-Workspace": "ws-two", "X-Forwarded-For": "2.2.2.2, 203.0.113.9"},
+    )
+    r3 = client.post(
+        "/api/converse",
+        json={"transcript": "mera hisaab", "screen": "home"},
+        headers={"X-Demo-Workspace": "ws-three", "X-Forwarded-For": "3.3.3.3, 203.0.113.9"},
+    )
+    assert r1.status_code == 200 and r2.status_code == 200
+    assert r3.status_code == 429
+
+
+def test_anm_pin_brute_force_locks_out_after_five_wrong_attempts(client, monkeypatch):
+    monkeypatch.setenv("ANM_PIN", "4321")
+    for _ in range(5):
+        resp = client.get("/api/anm/claims", headers={"X-ANM-Pin": "9999"})
+        assert resp.status_code == 401
+    locked = client.get("/api/anm/claims", headers={"X-ANM-Pin": "9999"})
+    assert locked.status_code == 429
+    assert locked.json()["error"] == "anm_pin_locked"
+    assert int(locked.headers["retry-after"]) >= 1
+
+
+def test_cors_allows_configured_origin_and_blocks_third_party(client):
+    good = client.get("/api/health", headers={"Origin": "https://asha-didi.onrender.com"})
+    assert good.headers.get("access-control-allow-origin") == "https://asha-didi.onrender.com"
+    bad = client.get("/api/health", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in bad.headers
+
+
+def test_chunked_oversized_body_without_content_length_returns_413(client):
+    def chunks():
+        yield b'{"transcript":"'
+        for _ in range(60):
+            yield b"a" * 10_000
+        yield b'"}'
+
+    resp = client.post("/api/converse", content=chunks(), headers={"Content-Type": "application/json"})
+    assert resp.status_code == 413
+    assert resp.json()["error"] == "request too large"

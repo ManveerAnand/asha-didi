@@ -298,7 +298,7 @@ async def try_ensure_wavs(wav_dir: Path) -> tuple[dict[str, Path], str]:
                 if not active:
                     return {}, "no_credits"
                 try:
-                    raw = await sarvam.synthesize(active, item["speech"], "hi-IN")
+                    raw = await sarvam.synthesize(active, item["speech"], "hi-IN", codec="wav")
                     path.write_bytes(resample_to_16k_mono(raw))
                     break
                 except sarvam.SarvamQuotaError:

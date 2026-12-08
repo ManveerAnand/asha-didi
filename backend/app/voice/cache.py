@@ -65,16 +65,22 @@ def convert_mp3(audio, ffmpeg):
     ).stdout
 
 
-def runtime_format(wav):
+def is_mp3(audio: bytes) -> bool:
+    return len(audio) >= 2 and (audio[:3] == b"ID3" or (audio[0] == 0xFF and (audio[1] & 0xE0) == 0xE0))
+
+
+def runtime_format(audio):
+    if is_mp3(audio):
+        return audio, ".mp3"
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg:
         try:
-            mp3 = convert_mp3(wav, ffmpeg)
+            mp3 = convert_mp3(audio, ffmpeg)
             if mp3:
                 return mp3, ".mp3"
         except (OSError, subprocess.SubprocessError):
             pass
-    return wav, ".wav"
+    return audio, ".wav"
 
 
 def write_audio(path, audio):

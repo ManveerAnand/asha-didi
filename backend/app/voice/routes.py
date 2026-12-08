@@ -70,6 +70,8 @@ async def speech_to_text(_: Annotated[None, Depends(_require_configured)], audio
         try:
             transcript = await sarvam.transcribe(key, content, filename, content_type)
             return {"transcript": transcript}
+        except sarvam.SarvamBudgetError as exc:
+            raise HTTPException(402, {**_NO_CREDITS_STT, "code": "daily_budget"}) from exc
         except sarvam.SarvamQuotaError as exc:
             if sarvam.active_key() is None:
                 raise HTTPException(402, _NO_CREDITS_STT) from exc
@@ -94,19 +96,21 @@ async def text_to_speech(payload: SpeechInput):
     if lock is None:
         lock = tts_locks[key] = asyncio.Lock()
     async with lock:
-        found = cache.find_audio(key, directory)
+        found = await asyncio.to_thread(cache.find_audio, key, directory)
         if found:
             audio, media_type, status = found
         else:
             _require_configured()
-            wav = None
-            while wav is None:
+            raw_audio = None
+            while raw_audio is None:
                 api_key = sarvam.active_key()
                 if api_key is None:
                     raise HTTPException(402, _NO_CREDITS_TTS)
                 logger.info("TTS cache miss; requesting Sarvam")
                 try:
-                    wav = await sarvam.synthesize(api_key, text, payload.lang)
+                    raw_audio = await sarvam.synthesize(api_key, text, payload.lang)
+                except sarvam.SarvamBudgetError as exc:
+                    raise HTTPException(402, {**_NO_CREDITS_TTS, "code": "daily_budget"}) from exc
                 except sarvam.SarvamQuotaError as exc:
                     if sarvam.active_key() is None:
                         raise HTTPException(402, _NO_CREDITS_TTS) from exc
@@ -116,10 +120,10 @@ async def text_to_speech(payload: SpeechInput):
                         "error": "speech synthesis unavailable",
                         "code": "tts_unavailable",
                     }) from exc
-            audio, extension = await asyncio.to_thread(cache.runtime_format, wav)
+            audio, extension = await asyncio.to_thread(cache.runtime_format, raw_audio)
             media_type, status = cache.MEDIA_TYPES[extension], "miss"
             try:
-                cache.store_runtime(directory, key, extension, audio)
+                await asyncio.to_thread(cache.store_runtime, directory, key, extension, audio)
             except OSError:
                 logger.warning("TTS runtime cache write unavailable")
     if status != "miss":

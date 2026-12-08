@@ -69,3 +69,36 @@ def test_unconfirmed_visit_without_words_uses_the_household_category(client):
 def test_bad_audio_is_rejected(client, monkeypatch):
     monkeypatch.setenv("SARVAM_API_KEY", "test")
     assert client.post("/api/visits/offline", json=visit("off-5", audio="not base64!")).status_code == 422
+
+
+def test_unconfirmed_audio_visit_is_preserved_with_503_when_sarvam_unavailable(client, monkeypatch):
+    # Sarvam unavailable (out of credits or missing key): MUST return 503 and NOT confirm an empty visit!
+    payload = visit(
+        "off-audio-preserve",
+        confirmed=False,
+        transcript="",
+        fields={"beneficiary_id": 6},
+        audio=b64encode(b"fake-recorded-speech").decode(),
+        audio_type="audio/webm",
+    )
+    first = client.post("/api/visits/offline", json=payload)
+    assert first.status_code == 503
+    assert first.json()["code"] == "pending_transcription"
+    # Verify nothing was saved yet for this client_id.
+    assert not any(
+        v.get("client_id") == "off-audio-preserve"
+        for v in client.get("/api/households/6").json()["recent_visits"]
+    )
+
+    # Once Sarvam recovers, retrying the same client_id transcribes and confirms all symptoms cleanly!
+    async def transcribe(key, audio, filename, kind):
+        return "chaar mahine, sir dard aur sujan, iron ki goli di"
+
+    monkeypatch.setenv("SARVAM_API_KEY", "recovered-key")
+    monkeypatch.setattr(offline.sarvam, "transcribe", transcribe)
+    second = client.post("/api/visits/offline", json=payload)
+    assert second.status_code == 200, second.text
+    saved = second.json()["visit"]
+    assert saved["household_id"] == 6
+    assert saved["symptoms"] == ["headache", "swelling"]
+    assert saved["services_given"] == ["ifa_tablets"]

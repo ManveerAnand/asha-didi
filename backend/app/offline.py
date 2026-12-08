@@ -4,8 +4,8 @@ The phone sends the fields the ASHA confirmed, what it heard (if the browser cou
 recording. With a Sarvam key the server re-transcribes the recording and keeps that transcript on the visit.
 Confirmed fields are kept as she confirmed them; an unconfirmed visit is read from the transcript instead.
 """
+import asyncio
 import json
-import os
 from base64 import b64decode
 from binascii import Error as Base64Error
 from datetime import datetime
@@ -23,6 +23,13 @@ from app.voice.routes import MAX_AUDIO_BYTES
 router = APIRouter(prefix="/api")
 CATEGORY_VISIT = {"pregnant": "ANC", "newborn": "HBNC", "child": "OTHER", "eligible_couple": "FP_REFERRAL"}
 
+_PENDING_TRANSCRIPTION = {
+    "error": "transcription_unavailable",
+    "code": "pending_transcription",
+    "text": "Awaaz abhi sunai nahi di — recording phone mein surakshit hai, baad mein sync hogi.",
+    "speech": "आवाज़ अभी सुनाई नहीं दी — रिकॉर्डिंग फ़ोन में सुरक्षित है, बाद में सिंक होगी।",
+}
+
 
 class OfflineVisit(BaseModel):
     client_id: str = Field(min_length=1, max_length=64)
@@ -39,33 +46,12 @@ def saved(db, client_id):
     return json.loads(row["sync_result"]) if row and row["sync_result"] else None
 
 
-async def server_transcript(payload):
-    if not payload.audio or not sarvam.configured_keys():
-        return None
-    try:
-        audio = b64decode(payload.audio, validate=True)
-    except (Base64Error, ValueError):
-        raise HTTPException(422, "invalid audio") from None
-    if not audio:
-        return None
-    kind = payload.audio_type.split(";")[0].strip()
-    extension = "mp4" if "mp4" in kind else "ogg" if "ogg" in kind else "webm"
-    while (key := sarvam.active_key()) is not None:
-        try:
-            return await sarvam.transcribe(key, audio, f"offline.{extension}", kind) or None
-        except sarvam.SarvamQuotaError:
-            continue
-        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
-            return None  # Keep what the phone heard; the visit itself is already confirmed.
-    return None
-
-
-@router.post("/visits/offline")
-async def sync_offline(payload: OfflineVisit):
+def _load_saved(client_id: str):
     with connect() as db:
-        if (result := saved(db, payload.client_id)) is not None:
-            return result
-    transcript = await server_transcript(payload) or payload.transcript.strip()
+        return saved(db, client_id)
+
+
+def _commit_offline(payload: OfflineVisit, transcript: str):
     fields = payload.fields.model_dump()
     recorded_at = payload.recorded_at
     local_time = recorded_at.astimezone().replace(tzinfo=None) if recorded_at.tzinfo else recorded_at
@@ -88,3 +74,36 @@ async def sync_offline(payload: OfflineVisit):
         db.execute("UPDATE visits SET sync_result = ? WHERE id = ?",
                    (json.dumps(result, ensure_ascii=False), result["visit"]["id"]))
         return result
+
+
+async def server_transcript(payload):
+    if not payload.audio:
+        return None
+    try:
+        audio = b64decode(payload.audio, validate=True)
+    except (Base64Error, ValueError):
+        raise HTTPException(422, "invalid audio") from None
+    if not audio or not sarvam.configured_keys():
+        return None
+    kind = payload.audio_type.split(";")[0].strip()
+    extension = "mp4" if "mp4" in kind else "ogg" if "ogg" in kind else "webm"
+    while (key := sarvam.active_key()) is not None:
+        try:
+            return await sarvam.transcribe(key, audio, f"offline.{extension}", kind) or None
+        except sarvam.SarvamQuotaError:
+            continue
+        except (sarvam.SarvamBudgetError, httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+            return None
+    return None
+
+
+@router.post("/visits/offline")
+async def sync_offline(payload: OfflineVisit):
+    if (result := await asyncio.to_thread(_load_saved, payload.client_id)) is not None:
+        return result
+    transcript = await server_transcript(payload) or payload.transcript.strip()
+    # Never confirm an empty audio-only unconfirmed visit when Sarvam is down/exhausted:
+    # return 503 so the phone preserves the audio blob in IndexedDB and retries later.
+    if not payload.confirmed and payload.audio and not transcript:
+        raise HTTPException(503, _PENDING_TRANSCRIPTION)
+    return await asyncio.to_thread(_commit_offline, payload, transcript)

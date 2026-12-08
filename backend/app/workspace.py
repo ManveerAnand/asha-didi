@@ -2,8 +2,12 @@
 import os
 import re
 import secrets
+import shutil
+import sqlite3
 import threading
 import time
+from contextlib import closing
+from datetime import date
 from pathlib import Path
 
 from app.db import create_tables, db_path, workspace
@@ -18,6 +22,7 @@ _ID = re.compile(r"[a-z0-9-]{1,32}")
 _lock = threading.Lock()
 _ready: set[str] = set()
 _requests = 0
+_template_stamp: tuple[Path, str] | None = None
 
 
 def single_file():
@@ -61,13 +66,48 @@ def _files(ws):
     ]
 
 
-def _init(ws):
-    token = workspace.set(ws)
+def _template_path() -> Path:
+    # Stored with a .sqlite extension so *.db workspace globs never mistake it for a visitor workspace.
+    return directory() / "_template.sqlite"
+
+
+def _ensure_template() -> Path:
+    global _template_stamp
+    base = directory()
+    today = date.today().isoformat()
+    tpl = _template_path()
+    if _template_stamp == (base, today) and tpl.is_file():
+        return tpl
+    base.mkdir(parents=True, exist_ok=True)
+    tmp_ws = f"_tpl_{secrets.token_hex(4)}"
+    tmp_path = db_path(tmp_ws)
+    token = workspace.set(tmp_ws)
     try:
         create_tables()
         seed_if_empty()
+        with closing(sqlite3.connect(tmp_path, timeout=10)) as conn:
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     finally:
         workspace.reset(token)
+    tmp_path.replace(tpl)
+    for extra in _files(tmp_ws):
+        extra.unlink(missing_ok=True)
+    _template_stamp = (base, today)
+    return tpl
+
+
+def _init(ws):
+    path = db_path(ws)
+    if ws and not single_file():
+        tpl = _ensure_template()
+        shutil.copy2(tpl, path)
+    else:
+        token = workspace.set(ws)
+        try:
+            create_tables()
+            seed_if_empty()
+        finally:
+            workspace.reset(token)
     _ready.add(ws)
 
 

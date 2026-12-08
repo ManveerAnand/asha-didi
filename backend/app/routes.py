@@ -1050,4 +1050,5 @@ def delete_workspace(response: Response):
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions'").fetchone():
                 db.execute("DELETE FROM sessions")
     response.delete_cookie(workspace.COOKIE)
+    response.headers["Clear-Site-Data"] = '"storage"'
     return {"ok": True, "deleted": True}

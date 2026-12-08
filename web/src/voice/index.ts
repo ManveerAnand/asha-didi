@@ -1030,14 +1030,22 @@ function spokenNumbers(text: string) {
     });
 }
 
-/** While online: keep a Bulbul clip of every household name so offline readbacks can say it. */
-export async function cacheNameClips(names: string[]): Promise<void> {
+const MAX_NAME_CLIP_FETCHES = 20;
+const NAME_CLIP_THROTTLE_MS = 150;
+
+/** While online: keep a capped, throttled set of Bulbul household-name clips so offline readbacks never trip TTS rate limits. */
+export async function cacheNameClips(names: string[], maxFetches = MAX_NAME_CLIP_FETCHES): Promise<void> {
+  const sarvamOutOfCredits = () => sessionSarvamStatus === "no_credits";
   if (typeof caches === "undefined" || !navigator.onLine) return;
-  if (sessionSarvamStatus === "no_credits") return;
+  if (sarvamOutOfCredits()) return;
   try {
     const cache = await caches.open(NAME_CACHE);
+    let fetched = 0;
     for (const name of new Set(names.map(clipKey).filter(Boolean))) {
+      if (fetched >= maxFetches) break;
       if (await cache.match(nameUrl(name))) continue;
+      if (fetched > 0) await new Promise((resolve) => window.setTimeout(resolve, NAME_CLIP_THROTTLE_MS));
+      if (!navigator.onLine || sarvamOutOfCredits()) return;
       const response = await fetch("/api/tts", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: name, lang: "hi-IN" }), signal: AbortSignal.timeout(15_000),
@@ -1046,8 +1054,9 @@ export async function cacheNameClips(names: string[]): Promise<void> {
         markSarvamUnavailable(`name-cache-${response.status}`);
         return;
       }
-      if (!response.ok) return; // No key or Sarvam down: try again on the next refresh.
+      if (response.status === 429 || !response.ok) return; // Rate-limited or Sarvam down: stop immediately.
       await cache.put(nameUrl(name), new Response(await response.blob(), { headers: { "Content-Type": response.headers.get("Content-Type") ?? "audio/mpeg" } }));
+      fetched += 1;
     }
   } catch { /* offline readbacks then skip the name; it stays on screen */ }
 }

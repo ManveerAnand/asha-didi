@@ -85,7 +85,7 @@ async def _synthesize_strict(text: str) -> bytes:
         if not active:
             raise RuntimeError("All configured Sarvam keys are out of credits")
         try:
-            return await sarvam.synthesize(active, cache.normalize_text(text), LANG)
+            return await sarvam.synthesize(active, cache.normalize_text(text), LANG, codec="wav")
         except sarvam.SarvamQuotaError:
             if not sarvam.active_key():
                 raise RuntimeError("All configured Sarvam keys are out of credits") from None

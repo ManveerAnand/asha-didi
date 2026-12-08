@@ -222,7 +222,11 @@ export interface QueuedVisit {
   audio?: Blob;
   // false: only the household was chosen; the server reads the rest from the recording.
   confirmed?: boolean;
+  // Tagged when a per-item sync error (404/422/503) occurs so the visit stays preserved without blocking others.
+  sync_error?: { status: number; message: string; at: string };
 }
+
+import { clearLocalData, syncQueuedVisits, visitQueue } from "./offline";
 
 async function base64(blob: Blob) {
   const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -231,13 +235,42 @@ async function base64(blob: Blob) {
   return btoa(text);
 }
 
-async function syncVisit(visit: QueuedVisit) {
-  const { client_id, recorded_at, household_id, transcript = "", confirmed = true, audio, ...fields } = visit;
+async function sendOfflineVisit(visit: QueuedVisit) {
+  const { client_id, recorded_at, household_id, transcript = "", confirmed = true, audio, sync_error: _ignored, ...fields } = visit;
+  const timeoutMs = audio?.size ? 25_000 : 15_000;
   return request<ConfirmResult>("/visits/offline", {
     client_id, recorded_at, confirmed, transcript,
     fields: { ...fields, beneficiary_id: household_id },
     ...(audio?.size ? { audio: await base64(audio), audio_type: audio.type || "audio/webm" } : {}),
-  });
+  }, { timeoutMs });
+}
+
+let flushingRemaining = false;
+
+async function syncVisit(visit: QueuedVisit) {
+  try {
+    return await sendOfflineVisit(visit);
+  } catch (error) {
+    const isPerItemFailure = error instanceof ApiError
+      && (error.status === 400 || error.status === 404 || error.status === 422 || error.status === 503);
+    if (isPerItemFailure) {
+      await visitQueue.markError(visit.client_id, error.status, error.message);
+      // One poison-pill visit (e.g. 404/422/503 pending transcription) must never block later healthy visits
+      // (such as a danger alert) in the same offline queue.
+      if (!flushingRemaining) {
+        flushingRemaining = true;
+        try {
+          await syncQueuedVisits(sendOfflineVisit, {
+            skipIds: new Set([visit.client_id]),
+            onlyHealthy: true,
+          });
+        } finally {
+          flushingRemaining = false;
+        }
+      }
+    }
+    throw error;
+  }
 }
 
 export class ApiError extends Error {
@@ -263,22 +296,46 @@ function demoWorkspace(): string {
 
 export const workspaceId = demoWorkspace();
 
-async function request<T>(path: string, body?: object): Promise<T> {
+let serverAwake = false;
+const WARM_TIMEOUT_MS = 15_000;
+const COLD_START_TIMEOUT_MS = 28_000;
+const COLD_RETRY_DELAY_MS = 1_000;
+
+async function fetchOnce(path: string, body: object | undefined, timeoutMs: number, method?: string): Promise<Response> {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 15_000);
-  let response: Response;
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    response = await fetch(`/api${path}`, {
+    return await fetch(`/api${path}`, {
       cache: "no-store",
       signal: controller.signal,
       headers: { "X-Demo-Workspace": workspaceId, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-      ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
+      ...(method ? { method } : body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
     });
   } catch {
     throw new ApiError(0, "network");
   } finally {
     window.clearTimeout(timeout);
   }
+}
+
+async function request<T>(path: string, body?: object, options: { timeoutMs?: number; method?: string } = {}): Promise<T> {
+  // Always invoke fetch() even when navigator.onLine === false so the Service Worker can serve cached GET responses.
+  const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+  const isColdGet = !serverAwake && !isOffline && body === undefined && !options.method;
+  const timeoutMs = options.timeoutMs ?? (isColdGet ? COLD_START_TIMEOUT_MS : WARM_TIMEOUT_MS);
+  const maxAttempts = isColdGet ? 2 : 1;
+  let response: Response | undefined;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      response = await fetchOnce(path, body, timeoutMs, options.method);
+      break;
+    } catch (error) {
+      if (attempt >= maxAttempts || (typeof navigator !== "undefined" && navigator.onLine === false)) throw error;
+      await new Promise((resolve) => window.setTimeout(resolve, COLD_RETRY_DELAY_MS));
+    }
+  }
+  if (!response) throw new ApiError(0, "network");
+  serverAwake = true;
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
     throw new ApiError(response.status, payload.error ?? payload.detail?.error ?? "server");
@@ -300,5 +357,10 @@ export const api = {
   approve: (id: number) => request<Line>(`/anm/claims/${id}/approve`, {}),
   query: (id: number, note: string) => request<Line>(`/anm/claims/${id}/query`, { note }),
   resetWorkspace: () => request<{ ok: boolean }>("/workspace/reset", {}),
+  deleteWorkspace: async () => {
+    const result = await request<{ ok: boolean; deleted: boolean }>("/workspace", undefined, { method: "DELETE" });
+    await clearLocalData();
+    return result;
+  },
   claimForm: (month?: string) => `/api/claim-form?ws=${workspaceId}${month ? `&month=${encodeURIComponent(month)}` : ""}`,
 };

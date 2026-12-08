@@ -13,12 +13,14 @@ import json
 import logging
 import os
 import re
+import threading
 import wave
 
 import websockets
 from fastapi import HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
+from app import security
 from app.brain.routes import ConverseInput, converse
 
 from . import cache, sarvam
@@ -42,6 +44,64 @@ SILENCE_MS = int(os.getenv("DUPLEX_SILENCE_MS", "900"))
 CACHED, PCM = b"\x01", b"\x02"
 MAX_FRAME = 16000
 SENTENCES = re.compile(r"[^।?!.]+[।?!.]*")
+DEFAULT_MAX_PER_IP = 2
+DEFAULT_MAX_TOTAL = 10
+DEFAULT_MAX_LIFETIME_SECONDS = 600.0
+
+_ws_lock = threading.Lock()
+_ws_by_ip: dict[str, int] = {}
+_ws_total = 0
+
+
+def _int_env(name: str, default: int) -> int:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        return default
+
+
+def _float_env(name: str, default: float) -> float:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        val = float(raw)
+        return val if val > 0 else default
+    except ValueError:
+        return default
+
+
+def acquire_stream_slot(ip: str) -> bool:
+    global _ws_total
+    max_per_ip = _int_env("DUPLEX_MAX_PER_IP", DEFAULT_MAX_PER_IP)
+    max_total = _int_env("DUPLEX_MAX_TOTAL", DEFAULT_MAX_TOTAL)
+    with _ws_lock:
+        if _ws_total >= max_total or _ws_by_ip.get(ip, 0) >= max_per_ip:
+            return False
+        _ws_total += 1
+        _ws_by_ip[ip] = _ws_by_ip.get(ip, 0) + 1
+        return True
+
+
+def release_stream_slot(ip: str) -> None:
+    global _ws_total
+    with _ws_lock:
+        _ws_total = max(0, _ws_total - 1)
+        count = _ws_by_ip.get(ip, 0) - 1
+        if count <= 0:
+            _ws_by_ip.pop(ip, None)
+        else:
+            _ws_by_ip[ip] = count
+
+
+def reset_stream_slots() -> None:
+    global _ws_total
+    with _ws_lock:
+        _ws_total = 0
+        _ws_by_ip.clear()
 
 
 def sentences(text):
@@ -105,13 +165,13 @@ class Session:
     async def speak(self, text, turn_id):
         text = cache.normalize_text(text)
         try:
-            whole = cache.find_audio(cache.cache_key(text, "hi-IN"), cache.runtime_dir()) if text else None
+            whole = await asyncio.to_thread(cache.find_audio, cache.cache_key(text, "hi-IN"), cache.runtime_dir()) if text else None
             if whole:
                 await self.send(CACHED + whole[0])
             else:
                 for sentence in sentences(text):
                     key = cache.cache_key(sentence, "hi-IN")
-                    found = cache.find_audio(key, cache.runtime_dir())
+                    found = await asyncio.to_thread(cache.find_audio, key, cache.runtime_dir())
                     if found:
                         await self.send(CACHED + found[0])
                         continue
@@ -207,45 +267,64 @@ async def voice_stream(client: WebSocket):
     if not sarvam.configured_keys():
         await client.close(4503, "key not set")
         return
-    while True:
-        key = sarvam.active_key()
-        if not key:
-            await client.close(4402, "sarvam no credits")
-            return
-        session = Session(client, key)
-        try:
-            async with websockets.connect(STT_URL.format(silence=SILENCE_MS), additional_headers=session.headers,
-                                          open_timeout=5) as stt:
-                await session.tts_socket()  # pre-opened so the first reply skips the ~0.4 s handshake
-                await session.send({"type": "ready"})
-                reader = asyncio.create_task(session.upstream(stt))
-                writer = asyncio.create_task(session.downstream(stt))
-                done, pending = await asyncio.wait({reader, writer}, return_when=asyncio.FIRST_COMPLETED)
-                for task in pending:
-                    task.cancel()
-                for task in done:
-                    task.result()
-            return
-        except (WebSocketDisconnect, asyncio.CancelledError):
-            return
-        except Exception as exc:
-            status_code = getattr(getattr(exc, "response", None), "status_code", None)
-            body = str(exc)
-            confirmed_quota = (
-                (status_code is not None and sarvam.is_quota_response(status_code, body))
-                or any(marker in body.lower() for marker in ("insufficient_quota", "no credits", "out of credits"))
-            )
-            if confirmed_quota:
-                sarvam.mark_no_credits(key, f"duplex WS {status_code or type(exc).__name__}")
-                if sarvam.active_key() is not None:
-                    continue
-                with contextlib.suppress(Exception):
-                    await client.close(4402, "sarvam no credits")
+    ip = security.client_ip(client)
+    if not acquire_stream_slot(ip):
+        security.log_event("duplex_ws_capped", level=logging.WARNING)
+        await client.close(4429, "too many voice streams")
+        return
+    max_lifetime = _float_env("DUPLEX_MAX_LIFETIME_SECONDS", DEFAULT_MAX_LIFETIME_SECONDS)
+    try:
+        while True:
+            key = sarvam.active_key()
+            if not key:
+                await client.close(4402, "sarvam no credits")
                 return
-            logger.warning("duplex stream closed: %s", type(exc).__name__)
-            with contextlib.suppress(Exception):
-                await client.close(1011, "voice stream unavailable")
-            return
-        finally:
-            await session.interrupt()
-            await session.drop_tts()
+            session = Session(client, key)
+            try:
+                async with websockets.connect(STT_URL.format(silence=SILENCE_MS), additional_headers=session.headers,
+                                              open_timeout=5) as stt:
+                    await session.tts_socket()  # pre-opened so the first reply skips the ~0.4 s handshake
+                    await session.send({"type": "ready"})
+                    reader = asyncio.create_task(session.upstream(stt))
+                    writer = asyncio.create_task(session.downstream(stt))
+                    done, pending = await asyncio.wait(
+                        {reader, writer},
+                        timeout=max_lifetime,
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                    for task in pending:
+                        task.cancel()
+                    for task in done:
+                        task.result()
+                    if not done:
+                        with contextlib.suppress(Exception):
+                            await client.close(1000, "session lifetime reached")
+                return
+            except (WebSocketDisconnect, asyncio.CancelledError):
+                return
+            except Exception as exc:
+                status_code = getattr(getattr(exc, "response", None), "status_code", None)
+                body = str(exc)
+                confirmed_quota = (
+                    (status_code is not None and sarvam.is_quota_response(status_code, body))
+                    or (
+                        status_code != 429
+                        and any(marker in body.lower() for marker in ("insufficient_quota", "no credits", "out of credits"))
+                    )
+                )
+                if confirmed_quota:
+                    sarvam.mark_no_credits(key, f"duplex WS {status_code or type(exc).__name__}")
+                    if sarvam.active_key() is not None:
+                        continue
+                    with contextlib.suppress(Exception):
+                        await client.close(4402, "sarvam no credits")
+                    return
+                logger.warning("duplex stream closed: %s", type(exc).__name__)
+                with contextlib.suppress(Exception):
+                    await client.close(1011, "voice stream unavailable")
+                return
+            finally:
+                await session.interrupt()
+                await session.drop_tts()
+    finally:
+        release_stream_slot(ip)

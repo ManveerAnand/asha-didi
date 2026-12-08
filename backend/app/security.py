@@ -109,6 +109,16 @@ class SlidingWindowLimiter:
 
 
 limiter = SlidingWindowLimiter(window_seconds=60.0)
+anm_pin_limiter = SlidingWindowLimiter(window_seconds=900.0)
+
+DEFAULT_CORS_ORIGINS = (
+    "https://asha-didi.onrender.com",
+    "http://localhost:5173",
+    "http://localhost:3000",
+    "http://127.0.0.1:5173",
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:8000",
+)
 
 _BUCKET_LIMITS = {
     "/api/stt": ("RATE_LIMIT_STT", 30),
@@ -117,8 +127,35 @@ _BUCKET_LIMITS = {
 }
 
 
+class BodyTooLargeError(Exception):
+    """Raised when a streamed/chunked request body exceeds max_body_bytes()."""
+
+
+def reset_limiters() -> None:
+    limiter.reset()
+    anm_pin_limiter.reset()
+
+
+def allowed_origins() -> list[str]:
+    raw = os.getenv("CORS_ORIGINS", "").strip()
+    if raw:
+        origins = [item.strip() for item in raw.split(",") if item.strip()]
+        if origins:
+            return origins
+    return list(DEFAULT_CORS_ORIGINS)
+
+
+def client_ip(conn) -> str:
+    """Return the real client IP (rightmost X-Forwarded-For entry added by the reverse proxy, never X-Demo-Workspace)."""
+    forwarded = conn.headers.get("x-forwarded-for") or ""
+    parts = [part.strip() for part in forwarded.split(",") if part.strip()]
+    if parts:
+        return parts[-1]
+    return conn.client.host if conn.client else "unknown"
+
+
 def rate_limit_check(request: Request) -> int | None:
-    """Return Retry-After seconds if rate-limited, else None."""
+    """Return Retry-After seconds if rate-limited, else None. Strictly keyed by real client IP."""
     if os.getenv("RATE_LIMIT_ENABLED", "1").strip() in ("0", "false", "no"):
         return None
     path = request.url.path
@@ -130,11 +167,7 @@ def rate_limit_check(request: Request) -> int | None:
         limit = int(os.getenv(env_var, str(default_limit)))
     except ValueError:
         limit = default_limit
-    forwarded = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
-    ws = (request.headers.get("x-demo-workspace") or "").strip()[:32]
-    host = forwarded or (request.client.host if request.client else "unknown")
-    client_key = f"{host}:{ws}" if ws else host
-    ok, retry_after = limiter.allow(path, client_key, limit)
+    ok, retry_after = limiter.allow(path, client_ip(request), limit)
     if not ok:
         log_event("rate_limited", level=logging.WARNING, path=path, retry_after=retry_after)
         return retry_after
@@ -146,13 +179,29 @@ def max_body_bytes(path: str) -> int:
 
 
 def require_anm_pin(request: Request) -> None:
-    """Optional PIN gate for /api/anm/* endpoints when ANM_PIN env var is configured."""
+    """Optional PIN gate for /api/anm/* endpoints when ANM_PIN env var is configured, with brute-force lockout."""
     expected = os.getenv("ANM_PIN", "").strip()
     if not expected:
         return
+    ip = client_ip(request)
+    try:
+        max_attempts = max(1, int(os.getenv("ANM_PIN_MAX_ATTEMPTS", "5")))
+    except ValueError:
+        max_attempts = 5
     provided = (request.headers.get("x-anm-pin") or "").strip()
     if not provided or not secrets.compare_digest(provided, expected):
+        ok, retry_after = anm_pin_limiter.allow("anm_pin_fail", ip, max_attempts)
         log_event("anm_auth_rejected", level=logging.WARNING, path=request.url.path)
+        if not ok:
+            raise HTTPException(
+                429,
+                {
+                    "error": "anm_pin_locked",
+                    "text": "Bahut baar galat PIN dala gaya. 15 minute baad dobara koshish kijiye.",
+                    "speech": "बहुत बार ग़लत पिन डाला गया। पंद्रह मिनट बाद दोबारा कोशिश कीजिए।",
+                },
+                headers={"Retry-After": str(retry_after)},
+            )
         raise HTTPException(
             401,
             {

@@ -260,3 +260,90 @@ def test_llm_providers_only_exposes_single_active_sarvam_key(monkeypatch):
     sarvam.mark_no_credits("primary-key-aaa", "confirmed 402")
     names_and_keys = list(llm.providers())
     assert names_and_keys == [("sarvam", "backup-key-bbb")]
+
+
+def test_no_credits_latch_auto_recovers_after_ttl(tmp_path, monkeypatch):
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "ttl.db"))
+    monkeypatch.setenv("SARVAM_API_KEY", "primary-key-ttl")
+    monkeypatch.setenv("SARVAM_NO_CREDITS_TTL_SECONDS", "300")
+
+    now = [1000.0]
+    monkeypatch.setattr(sarvam.time, "monotonic", lambda: now[0])
+
+    sarvam.mark_no_credits("primary-key-ttl", "HTTP 402")
+    assert sarvam.sarvam_status() == "no_credits"
+    assert sarvam.active_key() is None
+
+    # Before 5 minutes: still in cooldown.
+    now[0] = 1299.0
+    assert sarvam.sarvam_status() == "no_credits"
+
+    # After 5 minutes: automatically recovers without server restart.
+    now[0] = 1301.0
+    assert sarvam.sarvam_status() == "ok"
+    assert sarvam.active_key() == "primary-key-ttl"
+
+
+def test_429_never_latches_even_if_body_mentions_insufficient_quota():
+    assert sarvam.is_quota_response(429, '{"error":{"code":"insufficient_quota","message":"rate limit"}}') is False
+    assert sarvam.is_quota_response(402, '{"error":"no credits"}') is True
+
+
+def test_daily_sarvam_budget_soft_degrades_without_touching_backup_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "budget.db"))
+    monkeypatch.setenv("SARVAM_API_KEY", "primary-key-aaa")
+    monkeypatch.setenv("SARVAM_API_KEY_2", "backup-key-bbb")
+    monkeypatch.setenv("SARVAM_DAILY_STT_LIMIT", "1")
+
+    used_keys = []
+
+    async def fake_post(url, headers=None, **kwargs):
+        used_keys.append((headers or {}).get("api-subscription-key"))
+        return _ok_stt_response()
+
+    fake_client = AsyncMock()
+    fake_client.is_closed = False
+    fake_client.post = AsyncMock(side_effect=fake_post)
+    monkeypatch.setattr(sarvam, "_http_client", lambda: fake_client)
+
+    with TestClient(app) as client:
+        first = client.post("/api/stt", files={"audio": ("a.webm", b"abc", "audio/webm")})
+        assert first.status_code == 200
+        second = client.post("/api/stt", files={"audio": ("b.webm", b"def", "audio/webm")})
+        assert second.status_code == 402
+        assert second.json()["code"] == "daily_budget"
+
+    assert used_keys == ["primary-key-aaa"]
+    assert sarvam.active_key() == "primary-key-aaa"
+
+
+def test_tts_requests_native_mp3_and_skips_ffmpeg(tmp_path, monkeypatch):
+    import base64
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "mp3.db"))
+    monkeypatch.setenv("TTS_CACHE_DIR", str(tmp_path / "tts"))
+    monkeypatch.setattr(cache, "BUNDLED_DIR", tmp_path / "bundled")
+    monkeypatch.setenv("SARVAM_API_KEY", "primary-key-mp3")
+    monkeypatch.setattr(cache.shutil, "which", lambda _: None)  # no ffmpeg in container
+
+    sent_payloads = []
+    fake_mp3 = b"ID3\x03\x00\x00\x00\x00\x00\x00fake-mp3-frame"
+
+    async def fake_post(url, json=None, **kwargs):
+        sent_payloads.append(json)
+        return httpx.Response(
+            200,
+            json={"audios": [base64.b64encode(fake_mp3).decode("ascii")]},
+            request=httpx.Request("POST", url),
+        )
+
+    fake_client = AsyncMock()
+    fake_client.is_closed = False
+    fake_client.post = AsyncMock(side_effect=fake_post)
+    monkeypatch.setattr(sarvam, "_http_client", lambda: fake_client)
+
+    with TestClient(app) as client:
+        resp = client.post("/api/tts", json={"text": "नया एमपीथ्री परीक्षण।", "lang": "hi-IN"})
+        assert resp.status_code == 200
+        assert resp.headers["content-type"] == "audio/mpeg"
+        assert resp.content == fake_mp3
+    assert sent_payloads[0]["output_audio_codec"] == "mp3"

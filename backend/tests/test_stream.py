@@ -24,3 +24,32 @@ def test_stream_closes_without_key(monkeypatch):
         with pytest.raises(WebSocketDisconnect) as closed:
             socket.receive_text()
     assert closed.value.code == 4503
+
+
+def test_stream_caps_concurrent_connections_per_ip_and_total(monkeypatch):
+    stream.reset_stream_slots()
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
+    monkeypatch.setenv("DUPLEX_MAX_PER_IP", "1")
+    monkeypatch.setenv("DUPLEX_MAX_TOTAL", "2")
+
+    # Pre-occupy 1 slot for 198.51.100.5 -> second connection from same IP must close 4429 immediately.
+    assert stream.acquire_stream_slot("198.51.100.5") is True
+    try:
+        with TestClient(app) as client:
+            with client.websocket_connect(
+                "/api/voice/stream", headers={"X-Forwarded-For": "198.51.100.5"}
+            ) as socket:
+                with pytest.raises(WebSocketDisconnect) as closed:
+                    socket.receive_text()
+            assert closed.value.code == 4429
+
+            # Fill the 2nd global slot with another IP -> 3rd distinct IP must also close 4429.
+            assert stream.acquire_stream_slot("198.51.100.6") is True
+            with client.websocket_connect(
+                "/api/voice/stream", headers={"X-Forwarded-For": "198.51.100.7"}
+            ) as socket:
+                with pytest.raises(WebSocketDisconnect) as closed_total:
+                    socket.receive_text()
+            assert closed_total.value.code == 4429
+    finally:
+        stream.reset_stream_slots()

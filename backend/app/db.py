@@ -108,12 +108,17 @@ def connect(*, write=False):
     with closing(sqlite3.connect(path, timeout=10)) as db:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")
+        db.execute("PRAGMA synchronous = NORMAL")
         with db:
             db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             yield db
 
 
 def create_tables():
+    path = db_path()
+    with closing(sqlite3.connect(path, timeout=10)) as db:
+        db.execute("PRAGMA journal_mode = WAL")
+        db.execute("PRAGMA synchronous = NORMAL")
     with connect(write=True) as db:
         db.executescript(SCHEMA)
         db.execute("BEGIN IMMEDIATE")

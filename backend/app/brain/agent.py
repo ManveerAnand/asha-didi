@@ -3,8 +3,30 @@ import json
 import re
 from copy import deepcopy
 from datetime import date
+from weakref import WeakKeyDictionary
 
 import httpx
+
+_REAL_ASYNC_CLIENT = httpx.AsyncClient
+_clients: WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = WeakKeyDictionary()
+
+
+def _http_client() -> httpx.AsyncClient:
+    loop = asyncio.get_running_loop()
+    client = _clients.get(loop)
+    if client is None or client.is_closed:
+        client = httpx.AsyncClient(
+            limits=httpx.Limits(max_keepalive_connections=10, max_connections=20, keepalive_expiry=60.0),
+        )
+        _clients[loop] = client
+    return client
+
+
+async def close_clients() -> None:
+    for client in list(_clients.values()):
+        if not client.is_closed:
+            await client.aclose()
+    _clients.clear()
 
 from app.nlu.extract import _household_age
 from app.nlu.intent import classify, is_filler, is_no_symptoms, is_uncertain, readback_assent
@@ -81,28 +103,34 @@ async def run_model(turn, name, key, budget, *, max_rounds):
         "draft": turn.draft, "pending_disambiguation": turn.state.get("pending"),
         "recent_turns": [] if turn.fresh_narration else turn.state.get("turns", []), "households": roster,
     }
+    if httpx.AsyncClient is _REAL_ASYNC_CLIENT:
+        return await _run_model_with_client(_http_client(), turn, name, key, context, budget, max_rounds=max_rounds)
     async with httpx.AsyncClient() as client:
-        chat = llm.Chat(client, name, key, SYSTEM, context, TOOLS)
-        for _ in range(max_rounds):
-            completion = await chat.complete(budget)
-            if completion.calls:
-                await asyncio.to_thread(chat.respond, completion, turn.dispatch)
-                # Read-backs, schedules and totals are written by our code, so another model round only adds latency.
-                if turn.write or turn.reply:
-                    return True
-                continue
-            if turn.reply:
+        return await _run_model_with_client(client, turn, name, key, context, budget, max_rounds=max_rounds)
+
+
+async def _run_model_with_client(client, turn, name, key, context, budget, *, max_rounds):
+    chat = llm.Chat(client, name, key, SYSTEM, context, TOOLS)
+    for _ in range(max_rounds):
+        completion = await chat.complete(budget)
+        if completion.calls:
+            await asyncio.to_thread(chat.respond, completion, turn.dispatch)
+            # Read-backs, schedules and totals are written by our code, so another model round only adds latency.
+            if turn.write or turn.reply:
                 return True
-            if turn.lookup_candidates:
-                turn.clarify(turn.lookup_candidates, household_question(turn.transcript) or "household")
-                return True
-            if turn.cancel_authorized or classify(turn.transcript) in {"hisaab", "today_list", "log_visit"}:
-                return False
-            if turn.draft:
-                return False
-            reply = model_reply(completion.text)
-            turn.say(reply, unclear=True)
+            continue
+        if turn.reply:
             return True
+        if turn.lookup_candidates:
+            turn.clarify(turn.lookup_candidates, household_question(turn.transcript) or "household")
+            return True
+        if turn.cancel_authorized or classify(turn.transcript) in {"hisaab", "today_list", "log_visit"}:
+            return False
+        if turn.draft:
+            return False
+        reply = model_reply(completion.text)
+        turn.say(reply, unclear=True)
+        return True
     return bool(turn.reply)
 
 
@@ -125,9 +153,13 @@ async def provider_turn(make_turn, providers, budget, visit_statement):
                 from app.voice import sarvam
                 if sarvam.is_quota_response(status, exc.response.text):
                     sarvam.mark_no_credits(key, f"LLM HTTP {status}")
-            if status != 429:
-                return None
-        except (httpx.HTTPError, AttributeError, ValueError, KeyError, TypeError, IndexError) as exc:
+            if status in (403, 404, 429) or status >= 500:
+                continue
+            return None
+        except httpx.HTTPError as exc:
+            budget.fallback_reason = f"{name}_{type(exc).__name__}"
+            continue
+        except (AttributeError, ValueError, KeyError, TypeError, IndexError) as exc:
             budget.fallback_reason = f"{name}_{type(exc).__name__}"
             return None
         else:

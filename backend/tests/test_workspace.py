@@ -100,3 +100,14 @@ def test_sweep_deletes_idle_and_caps_count(make_client, tmp_path, monkeypatch):
     assert [p.stem for p in tmp_path.glob("*.db")] == ["newest"]
     # A swept workspace is re-created and seeded on its next request.
     assert make_client("old").get("/api/today").status_code == 200
+
+
+def test_workspaces_use_wal_mode_and_template_copy(make_client, tmp_path):
+    import sqlite3
+
+    client = make_client("wal-check")
+    assert client.get("/api/today").status_code == 200
+    assert (tmp_path / "_template.sqlite").is_file()
+    with sqlite3.connect(tmp_path / "wal-check.db") as conn:
+        mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
+    assert mode.lower() == "wal"

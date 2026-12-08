@@ -476,12 +476,34 @@ def test_gemini_rate_limit_or_timeout_tries_sarvam_once(client, monkeypatch, fir
     assert all(request.extensions["timeout"]["read"] <= 4 for request, _ in requests)
 
 
-def test_other_provider_failure_does_not_try_sarvam(client, monkeypatch):
-    requests = mock_provider(monkeypatch, [503])
+@pytest.mark.parametrize("first", [500, 502, 503, 403, 404, httpx.ConnectError("connection reset")])
+def test_provider_fails_over_on_5xx_403_404_and_http_error(client, monkeypatch, first):
+    requests = mock_provider(monkeypatch, [
+        first, ("upsert_draft", {"fields": {"beneficiary_id": 6, "visit_type": "ANC", "pregnancy_month": 5}}),
+    ])
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test-key")
+    reply = turn(client, "Lalita Devi paanch mahine")
+    assert reply["brain"] == "sarvam"
+    assert [request.url.host for request, _ in requests] == ["generativelanguage.googleapis.com", "api.sarvam.ai"]
+
+
+def test_bad_request_400_does_not_try_sarvam(client, monkeypatch):
+    requests = mock_provider(monkeypatch, [400])
     monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test-key")
     reply = turn(client, "Lalita Devi paanch mahine")
     assert reply["brain"] == "rules"
     assert len(requests) == 1
+
+
+def test_agent_reuses_shared_http_client():
+    async def check():
+        first = agent._http_client()
+        second = agent._http_client()
+        assert first is second
+        await agent.close_clients()
+        assert first.is_closed
+
+    asyncio.run(check())
 
 
 def test_per_call_wall_clock_cancels_slow_provider(client, monkeypatch):

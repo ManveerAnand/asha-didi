@@ -278,7 +278,7 @@ def test_voice_routes_without_key(voice_client):
 def test_voice_routes_keyed_round_trip_without_network(voice_client, monkeypatch, tmp_path):
     monkeypatch.setenv("SARVAM_API_KEY", "test-key")
     monkeypatch.setenv("TTS_CACHE_DIR", str(tmp_path))
-    wav_header = b"RIFF\x00\x00\x00\x00WAVE"
+    mp3_header = b"ID3\x03\x00\x00\x00\x00\x00\x00fake-mp3"
     async_client = httpx.AsyncClient
 
     def provider(request):
@@ -291,10 +291,10 @@ def test_voice_routes_keyed_round_trip_without_network(voice_client, monkeypatch
         assert request.url.path == "/text-to-speech"
         assert json.loads(request.content) == {
             "text": "ठीक है", "language_code": "hi-IN", "model": "bulbul:v4-flash",
-            "speaker": "simran_hi_conversation", "output_audio_codec": "wav",
+            "speaker": "simran_hi_conversation", "output_audio_codec": "mp3",
             "pace": 1.0, "temperature": 0.5,
         }
-        return httpx.Response(200, json={"audios": [b64encode(wav_header).decode()]})
+        return httpx.Response(200, json={"audios": [b64encode(mp3_header).decode()]})
 
     monkeypatch.setattr(httpx, "AsyncClient", lambda **options: async_client(
         transport=httpx.MockTransport(provider), **options
@@ -302,8 +302,8 @@ def test_voice_routes_keyed_round_trip_without_network(voice_client, monkeypatch
     stt = voice_client.post("/api/stt", files={"audio": ("visit.webm", b"fake audio", "audio/webm")})
     assert stt.json() == {"transcript": "सुनीता सात महीने"}
     tts = voice_client.post("/api/tts", json={"text": "ठीक है", "lang": "hi-IN"})
-    assert tts.headers["content-type"] == "audio/wav"
-    assert tts.content == wav_header
+    assert tts.headers["content-type"] == "audio/mpeg"
+    assert tts.content == mp3_header
 
 
 @pytest.mark.parametrize(
