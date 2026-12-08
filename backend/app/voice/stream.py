@@ -208,6 +208,9 @@ async def voice_stream(client: WebSocket):
     if not key:
         await client.close(4503, "key not set")
         return
+    if sarvam.sarvam_status() == "no_credits":
+        await client.close(4402, "sarvam no credits")
+        return
     session = Session(client, key)
     try:
         async with websockets.connect(STT_URL.format(silence=SILENCE_MS), additional_headers=session.headers,
@@ -224,9 +227,18 @@ async def voice_stream(client: WebSocket):
     except (WebSocketDisconnect, asyncio.CancelledError):
         pass
     except Exception as exc:
-        logger.warning("duplex stream closed: %s", type(exc).__name__)
-        with contextlib.suppress(Exception):
-            await client.close(1011, "voice stream unavailable")
+        status_code = getattr(getattr(exc, "response", None), "status_code", None)
+        body = str(exc)
+        if (status_code is not None and sarvam.is_quota_response(status_code, body)) or any(
+            marker in body.lower() for marker in ("insufficient_quota", "no credits", "402", "401", "403")
+        ):
+            sarvam.mark_no_credits(key, f"duplex WS {status_code or type(exc).__name__}")
+            with contextlib.suppress(Exception):
+                await client.close(4402, "sarvam no credits")
+        else:
+            logger.warning("duplex stream closed: %s", type(exc).__name__)
+            with contextlib.suppress(Exception):
+                await client.close(1011, "voice stream unavailable")
     finally:
         await session.interrupt()
         await session.drop_tts()

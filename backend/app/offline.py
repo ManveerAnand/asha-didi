@@ -53,7 +53,7 @@ async def server_transcript(payload):
         kind = payload.audio_type.split(";")[0].strip()
         extension = "mp4" if "mp4" in kind else "ogg" if "ogg" in kind else "webm"
         return await sarvam.transcribe(key, audio, f"offline.{extension}", kind) or None
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+    except (sarvam.SarvamQuotaError, httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
         return None  # Keep what the phone heard; the visit itself is already confirmed.
 
 

@@ -1,8 +1,10 @@
 // Full-duplex voice prototype behind `?duplex=1`. Same exports as ./index so main.tsx only swaps the import.
 // One mic stream -> AudioWorklet -> 16 kHz PCM16 over /api/voice/stream. The server proxies Sarvam streaming
-// STT, runs the existing /converse brain turn and streams the reply's speech back. Any socket failure falls
-// back to the classic walkie-talkie path for the rest of the page session.
-import { api, ApiError, type ConversationReply, type ConversationScreen } from "../api";
+// STT, runs the existing /converse brain turn and streams the reply's speech back.
+// Reconnects cleanly after Sarvam's 60 s idle close without losing the draft; falls back to classic (and
+// offline Bulbul clips) if Sarvam is out of credits or unavailable.
+import { api, ApiError, workspaceId, type ConversationReply, type ConversationScreen } from "../api";
+import { diag } from "./debug";
 import * as classic from "./index";
 
 type ListenOptions = Parameters<typeof classic.listenOnce>[0];
@@ -17,10 +19,11 @@ const enabled = typeof location !== "undefined" && new URLSearchParams(location.
 const FRAME = 320; // 20 ms at 16 kHz
 const SEND_FRAMES = 5; // 100 ms per socket message
 const PREROLL_FRAMES = 15; // 300 ms kept so a barge-in's first syllable reaches STT
-const BARGE_FRAMES = 3; // 60 ms of loud frames while Didi talks
+const BARGE_FRAMES = 4; // 80 ms sustained voice above echo floor -> stops playback well under 200 ms
+const ECHO_GRACE_MS = 220; // ignore speaker transient right as Didi starts speaking
 const MERGE_MS = 300; // a final followed by new speech this soon is one utterance with a pause
-const START_WAIT_MS = 7000;
-const LISTEN_LIMIT_MS = 20_000;
+const START_WAIT_MS = 8500;
+const LISTEN_LIMIT_MS = 25_000;
 const log: DuplexEvent[] = [];
 let socket: WebSocket | undefined;
 let opening: Promise<WebSocket> | undefined;
@@ -31,12 +34,16 @@ let sources: AudioBufferSourceNode[] = [];
 let playEnd = 0;
 let playing = Promise.resolve(); // decodes run in arrival order; speech_end waits behind them
 let gate: "idle" | "listen" | "speak" = "idle";
+let speakStartedAt = 0;
+let speakFloor = 0.015; // adaptive echo floor while Didi is speaking
 let pending: Int16Array[] = [];
 let preroll: Int16Array[] = [];
 let loudFrames = 0;
 let floor = 0.01;
 let barged = false;
 let turnId = 0;
+let lastSpeechText = "";
+let speechFailed = false;
 const turns = new Map<number, Turn>();
 let speechDone: ((interrupted: boolean) => void) | undefined;
 let speech: Promise<boolean> | undefined; // settles when the streamed reply finished or was interrupted
@@ -66,6 +73,9 @@ const WORKLET = `registerProcessor("pcm-tap", class extends AudioWorkletProcesso
 
 function beginSpeech() {
   gate = "speak";
+  speakStartedAt = performance.now();
+  speakFloor = Math.max(0.015, floor * 2);
+  speechFailed = false;
   preroll = [];
   loudFrames = 0;
   speech = new Promise<boolean>((resolve) => {
@@ -80,18 +90,38 @@ function stopPlayback() {
 }
 
 function frame(samples: Float32Array) {
-  const rms = Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
+  let sumSq = 0;
+  for (let i = 0; i < samples.length; i++) sumSq += samples[i] * samples[i];
+  const rms = Math.sqrt(sumSq / samples.length);
   const pcm = Int16Array.from(samples, (sample) => Math.max(-32768, Math.min(32767, sample * 32768)));
   if (gate === "speak") {
     preroll.push(pcm);
     if (preroll.length > PREROLL_FRAMES) preroll.shift();
-    // shortcut: fixed energy gate tuned on desktop fake capture; calibrate echo residue on real Android phones.
-    loudFrames = rms > Math.max(0.03, floor * 4) ? loudFrames + 1 : 0;
+    const elapsed = performance.now() - speakStartedAt;
+    if (elapsed < ECHO_GRACE_MS) {
+      // Learn initial speaker-bleed echo level right as playback begins so Didi doesn't barge in on herself.
+      speakFloor = Math.max(speakFloor, rms * 1.15);
+      loudFrames = 0;
+      return;
+    }
+    // Adaptive Android echo gate: requires voice energy significantly above both ambient and speaker echo floor.
+    const bargeThreshold = Math.max(0.04, floor * 4.5, speakFloor * 1.8);
+    if (rms > bargeThreshold) {
+      loudFrames += 1;
+    } else {
+      loudFrames = 0;
+      speakFloor = speakFloor * 0.92 + rms * 0.08;
+    }
     if (loudFrames >= BARGE_FRAMES) {
+      const bargeAt = performance.now();
       mark("barge-detected");
       stopPlayback();
-      mark("barge-stopped", Math.round(((player?.outputLatency ?? 0) + (player?.baseLatency ?? 0)) * 1000));
-      socket?.send(JSON.stringify({ type: "interrupt" }));
+      const stopLatencyMs = Math.round(
+        (performance.now() - bargeAt) + ((player?.outputLatency ?? 0) + (player?.baseLatency ?? 0)) * 1000,
+      );
+      mark("barge-stopped", stopLatencyMs);
+      diag("duplex:barge", { stopMs: stopLatencyMs, rms: Number(rms.toFixed(4)), threshold: Number(bargeThreshold.toFixed(4)) });
+      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "interrupt" }));
       barged = true;
       gate = "listen";
       pending = preroll;
@@ -155,9 +185,22 @@ function fail() {
 async function open(): Promise<WebSocket> {
   if (socket?.readyState === WebSocket.OPEN) return socket;
   if (opening) return opening;
+  // Don't open doomed duplex sockets when Sarvam is out of credits or missing.
+  const health = await classic.sarvamHealth();
+  if (health !== "ok") {
+    broken = true;
+    throw new Error("no-credits");
+  }
   opening = (async () => {
     if (!capture) {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true } });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          channelCount: 1,
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       const context = new AudioContext({ sampleRate: 16000 });
       const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
       await context.audioWorklet.addModule(url);
@@ -168,14 +211,24 @@ async function open(): Promise<WebSocket> {
       capture = { stream, context };
     }
     await capture.context.resume();
-    const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/voice/stream`);
+    const ws = new WebSocket(
+      `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/voice/stream?ws=${encodeURIComponent(workspaceId)}`,
+    );
     ws.binaryType = "arraybuffer";
     await new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error("network")), 6000);
       ws.onmessage = ({ data }) => {
         if (typeof data === "string" && JSON.parse(data).type === "ready") { clearTimeout(timeout); resolve(); }
       };
-      ws.onclose = () => { clearTimeout(timeout); reject(new Error("network")); };
+      ws.onclose = (ev) => {
+        clearTimeout(timeout);
+        if (ev.code === 4402) {
+          classic.markSarvamUnavailable("duplex-4402");
+          reject(new Error("no-credits"));
+          return;
+        }
+        reject(new Error("network"));
+      };
     });
     ws.onmessage = ({ data }) => {
       if (typeof data !== "string") {
@@ -193,20 +246,45 @@ async function open(): Promise<WebSocket> {
         mark("turn-result", message.status);
         const turn = turns.get(message.turn);
         turns.delete(message.turn);
-        if (message.status === 200) turn?.resolve(message.result);
-        else turn?.reject(new ApiError(message.status, String(message.error)));
+        if (message.status === 200) {
+          lastSpeechText = message.result?.reply?.speech ?? "";
+          turn?.resolve(message.result);
+        } else {
+          turn?.reject(new ApiError(message.status, String(message.error)));
+        }
       } else if (message.type === "speech_end" && gate === "speak") {
         mark("speech-end");
+        if (message.error === "tts") {
+          speechFailed = true;
+          speechDone?.(false);
+          return;
+        }
         void playing.then(() => {
           const wait = player && playEnd ? Math.max(0, (playEnd - player.currentTime) * 1000) : 0;
           setTimeout(() => speechDone?.(false), wait);
         });
       }
     };
-    // The server closes after Sarvam's 60 s no-audio timeout; reconnect lazily instead of falling back.
-    ws.onclose = () => { if (socket === ws) { socket = undefined; turns.forEach(({ reject }) => reject(new Error("network"))); turns.clear(); speechDone?.(false); listener?.onFinal(""); } };
+    // The server closes after Sarvam's 60 s no-audio timeout; reconnect lazily without losing the draft.
+    ws.onclose = (ev) => {
+      if (socket === ws) {
+        socket = undefined;
+        diag("duplex:close", { code: ev.code });
+        if (ev.code === 4402) {
+          classic.markSarvamUnavailable("duplex-4402");
+          fail();
+          return;
+        }
+        turns.forEach(({ reject }) => reject(new Error("reconnect")));
+        turns.clear();
+        if (gate === "speak") speechFailed = true;
+        speechDone?.(false);
+        listener?.onFinal("");
+      }
+    };
     socket = ws;
     mark("socket-open");
+    diag("duplex:open");
     return ws;
   })().catch((error) => { fail(); throw error; }).finally(() => { opening = undefined; });
   return opening;
@@ -270,12 +348,29 @@ export function stopListening(): void {
 
 export async function converse(session_id: string | null, transcript: string, screen: ConversationScreen,
   household_id?: number, guided?: boolean): Promise<ConversationReply> {
-  if (broken || socket?.readyState !== WebSocket.OPEN) return api.converse(session_id, transcript, screen, household_id, guided);
+  if (broken) return api.converse(session_id, transcript, screen, household_id, guided);
+  if (socket?.readyState !== WebSocket.OPEN) {
+    // Reconnect transparently after Sarvam's 60 s idle close, keeping session_id and draft intact.
+    try { await open(); } catch { return api.converse(session_id, transcript, screen, household_id, guided); }
+  }
+  if (!socket || socket.readyState !== WebSocket.OPEN) {
+    return api.converse(session_id, transcript, screen, household_id, guided);
+  }
   const id = ++turnId;
   beginSpeech(); // the server streams speech right after the reply, before React calls speak()
   mark("turn-sent");
   socket.send(JSON.stringify({ type: "turn", turn: id, request: { session_id, transcript, screen, household_id, guided: !!guided } }));
-  return new Promise((resolve, reject) => turns.set(id, { resolve, reject }));
+  try {
+    return await new Promise<ConversationReply>((resolve, reject) => turns.set(id, { resolve, reject }));
+  } catch (err) {
+    // If socket closed right as we sent the turn (60 s timeout), preserve the draft via REST /api/converse.
+    if (err instanceof Error && err.message === "reconnect") {
+      gate = "idle";
+      speech = undefined;
+      return api.converse(session_id, transcript, screen, household_id, guided);
+    }
+    throw err;
+  }
 }
 
 export async function speak(text: string, localAudio?: HTMLAudioElement): Promise<void> {
@@ -286,19 +381,26 @@ export async function speak(text: string, localAudio?: HTMLAudioElement): Promis
   }
   if (!speech) {
     // Speech not already streaming from a turn (e.g. a retry): ask for it explicitly.
+    lastSpeechText = text;
     beginSpeech();
     socket.send(JSON.stringify({ type: "speak", text, turn: ++turnId }));
   }
   const interrupted = await speech!;
   speech = undefined;
+  const failed = speechFailed;
+  speechFailed = false;
   if (!interrupted && gate === "speak") gate = "idle";
+  // Never be silent: if duplex TTS errored (e.g. Sarvam quota/5xx), fall back to stitched Bulbul clips.
+  if (failed && !interrupted) {
+    await classic.speakOffline(text || lastSpeechText);
+  }
 }
 
 export function cancelSpeech(): void {
   classic.cancelSpeech();
   if (gate === "speak") {
     stopPlayback();
-    socket?.send(JSON.stringify({ type: "interrupt" }));
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "interrupt" }));
     gate = "idle";
     speechDone?.(false);
   }

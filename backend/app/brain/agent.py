@@ -121,6 +121,10 @@ async def provider_turn(make_turn, providers, budget, visit_statement):
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
             budget.fallback_reason = f"{name}_http_{status}"
+            if name == "sarvam":
+                from app.voice import sarvam
+                if sarvam.is_quota_response(status, exc.response.text):
+                    sarvam.mark_no_credits(key, f"LLM HTTP {status}")
             if status != 429:
                 return None
         except (httpx.HTTPError, AttributeError, ValueError, KeyError, TypeError, IndexError) as exc:

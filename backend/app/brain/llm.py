@@ -13,10 +13,15 @@ CALL_SECONDS = 4.0
 
 def providers():
     # GEMINI_API_KEY_2 (another free-tier account) is tried when the first key is rate-limited or slow.
+    from app.voice import sarvam
+
     for env in ("GEMINI_API_KEY", "GEMINI_API_KEY_2", "SARVAM_API_KEY"):
         key = os.getenv(env, "").strip()
-        if key:
-            yield env.split("_")[0].lower(), key
+        if not key:
+            continue
+        if env == "SARVAM_API_KEY" and sarvam.sarvam_status() == "no_credits":
+            continue
+        yield env.split("_")[0].lower(), key
 
 
 @dataclass

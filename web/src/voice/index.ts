@@ -1,6 +1,8 @@
 import { numberWordsHi } from "../nlu/numbers.ts";
+import { diag, updateDiagState } from "./debug.ts";
 
 export type VoiceMode = "sarvam" | "browser" | "none";
+export type SarvamStatus = "ok" | "no_credits" | "missing";
 
 type RecognitionResult = { 0: { transcript: string }; isFinal: boolean };
 type Recognition = {
@@ -35,6 +37,7 @@ type VoiceEvent = {
   value?: string | number;
 };
 type Microphone = { stream: MediaStream; context?: AudioContext; analyser?: AnalyserNode };
+type BundledIndex = { model: string; speaker: string; keys: Set<string> };
 
 declare global {
   interface Window { __ashaVoiceLog: VoiceEvent[] }
@@ -42,21 +45,27 @@ declare global {
 
 const browser = globalThis as BrowserSpeech;
 const SILENCE_MS = 2200;
-const START_WAIT_MS = 7000;
-const LISTEN_LIMIT_MS = 20_000;
-const MIN_SPEECH_MS = 150;
+const START_WAIT_MS = 8500; // >= 8 s to start speaking; manual stop on tap always works
+const LISTEN_LIMIT_MS = 25_000;
+const MIN_SPEECH_MS = 120;
 const VAD_POLL_MS = 25;
 const MIC_IDLE_MS = 60_000;
 const TTS_START_WAIT_MS = 2500;
+const SENTENCE_RE = /[^।?!.]+[।?!.]*/gu;
+
 let listening: { abort: () => void; stop: () => void } | undefined;
 let speaking: AbortController | undefined;
-let healthRequest: Promise<boolean> | undefined;
-let healthCache: { ready: boolean; expires: number } | undefined;
+let healthRequest: Promise<SarvamStatus> | undefined;
+// Cached for the session once degraded ("no_credits" or "missing"), so we never send doomed TTS/STT calls.
+let sessionSarvamStatus: SarvamStatus | undefined;
+let bundledRequest: Promise<BundledIndex | null> | undefined;
+let bundledIndex: BundledIndex | null | undefined;
 let microphone: Microphone | undefined;
 let openingMic: Promise<Microphone> | undefined;
 let micIdle: ReturnType<typeof setTimeout>;
 let micGeneration = 0;
 let browserRecognition: Recognition | undefined;
+let lastAudioRecording: Blob | undefined;
 const audioCache = new Map<string, Blob>();
 const voiceLog: VoiceEvent[] = [];
 
@@ -71,6 +80,39 @@ if (typeof window !== "undefined") {
 function logVoice(event: VoiceEvent["event"], value?: VoiceEvent["value"]) {
   if (voiceLog.length === 20) voiceLog.shift();
   voiceLog.push({ event, at: performance.now(), ...(value === undefined ? {} : { value }) });
+}
+
+function phoneSttNotice(): string {
+  try {
+    const lang = localStorage.getItem("asha-didi:lang");
+    if (lang === "en") return "Voice recognition is using your phone right now";
+    if (lang === "hinglish") return "Awaaz pehchan abhi phone se ho rahi hai";
+  } catch { /* ignore */ }
+  return "आवाज़ पहचान अभी फ़ोन से हो रही है";
+}
+
+export function lastRecordedAudio(): Blob | undefined {
+  return lastAudioRecording;
+}
+
+export function getSarvamStatus(): SarvamStatus {
+  return sessionSarvamStatus ?? "missing";
+}
+
+export function markSarvamUnavailable(reason: string): void {
+  if (sessionSarvamStatus !== "no_credits") {
+    sessionSarvamStatus = "no_credits";
+    updateDiagState({ sarvam: "no_credits" });
+    diag("sarvam:degraded", { reason });
+  }
+}
+
+export function resetVoiceSessionForTest(): void {
+  sessionSarvamStatus = undefined;
+  healthRequest = undefined;
+  bundledIndex = undefined;
+  bundledRequest = undefined;
+  offlineRecognition = true;
 }
 
 function closeMicrophone() {
@@ -104,7 +146,14 @@ function openMicrophone(): Promise<Microphone> {
     context = AudioContextClass && new AudioContextClass();
     void context?.resume().catch(() => {});
   } catch { /* detector availability is checked when recording starts */ }
-  openingMic = navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true } })
+  openingMic = navigator.mediaDevices.getUserMedia({
+    audio: {
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    },
+  })
     .then((stream) => {
       if (generation !== micGeneration) {
         stream.getTracks().forEach((track) => track.stop());
@@ -134,29 +183,81 @@ function recognitionClass() {
   return browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
 }
 
-function sarvamAvailable() {
-  if (healthCache && performance.now() < healthCache.expires) return Promise.resolve(healthCache.ready);
+export async function sarvamHealth(): Promise<SarvamStatus> {
+  if (sessionSarvamStatus !== undefined) return sessionSarvamStatus;
+  if (typeof navigator !== "undefined" && !navigator.onLine) return "missing";
   if (!healthRequest) {
-    healthRequest = fetch("/api/health", { signal: AbortSignal.timeout(1800), cache: "no-store" })
+    healthRequest = fetch("/api/health", { signal: AbortSignal.timeout(2500), cache: "no-store" })
       .then(async (response) => {
-        if (!response.ok) return false;
-        const ready = (await response.json()).keys?.sarvam === true;
-        healthCache = { ready, expires: performance.now() + MIC_IDLE_MS };
-        return ready;
+        if (!response.ok) return "missing" as SarvamStatus;
+        const data = await response.json();
+        const status: SarvamStatus = data.sarvam === "ok" || data.sarvam === "no_credits" || data.sarvam === "missing"
+          ? data.sarvam
+          : data.keys?.sarvam === true ? "ok" : "missing";
+        sessionSarvamStatus = status;
+        updateDiagState({ sarvam: status });
+        diag("health:sarvam", { status });
+        if (status !== "ok") void loadBundledIndex();
+        return status;
       })
-      .catch(() => false)
+      .catch(() => "missing" as SarvamStatus)
       .finally(() => { healthRequest = undefined; });
   }
   return healthRequest;
 }
 
-export async function voiceStatus(): Promise<{ stt: VoiceMode; tts: VoiceMode }> {
-  const ready = await sarvamAvailable();
+async function sarvamAvailable(): Promise<boolean> {
+  return (await sarvamHealth()) === "ok";
+}
+
+async function loadBundledIndex(): Promise<BundledIndex | null> {
+  if (bundledIndex !== undefined) return bundledIndex;
+  if (typeof navigator !== "undefined" && !navigator.onLine) return null;
+  if (!bundledRequest) {
+    bundledRequest = fetch("/api/tts/bundled", { signal: AbortSignal.timeout(2500) })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        const data = await response.json() as { model?: string; speaker?: string; keys?: string[] };
+        if (!data.model || !data.speaker || !Array.isArray(data.keys)) return null;
+        bundledIndex = { model: data.model, speaker: data.speaker, keys: new Set(data.keys) };
+        return bundledIndex;
+      })
+      .catch(() => null)
+      .finally(() => { bundledRequest = undefined; });
+  }
+  return bundledRequest;
+}
+
+async function sha256Hex(input: string): Promise<string | null> {
+  if (typeof crypto === "undefined" || !crypto.subtle) return null;
+  try {
+    const bytes = new TextEncoder().encode(input);
+    const hash = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null;
+  }
+}
+
+async function isBundledOnServer(normalizedText: string): Promise<boolean> {
+  const index = await loadBundledIndex();
+  if (!index || !index.keys.size) return false;
+  const identity = `${index.model}\0${index.speaker}\0hi-IN\0${normalizedText}`;
+  const key = await sha256Hex(identity);
+  return key !== null && index.keys.has(key);
+}
+
+export async function voiceStatus(): Promise<{ stt: VoiceMode; tts: VoiceMode; sarvam: SarvamStatus }> {
+  const sarvam = await sarvamHealth();
+  const ready = sarvam === "ok";
   const canRecord = typeof MediaRecorder !== "undefined" && typeof navigator !== "undefined"
     && typeof navigator.mediaDevices?.getUserMedia === "function";
+  const stt: VoiceMode = ready && canRecord ? "sarvam" : recognitionClass() ? "browser" : "none";
+  updateDiagState({ sarvam, stt });
   return {
-    stt: ready && canRecord ? "sarvam" : recognitionClass() ? "browser" : "none",
+    stt,
     tts: ready ? "sarvam" : "none",
+    sarvam,
   };
 }
 
@@ -171,7 +272,11 @@ function recognitionError(code: string) {
   return new Error("no-speech");
 }
 
-function browserListen({ signal, setStop, onReady }: Capture, onPartial?: ListenOptions["onPartial"]): Promise<string> {
+function browserListen(
+  { signal, setStop, onReady }: Capture,
+  onPartial?: ListenOptions["onPartial"],
+  options: { offline?: boolean } = {},
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const SpeechRecognition = recognitionClass();
     if (!SpeechRecognition) return reject(new Error("unsupported"));
@@ -188,6 +293,8 @@ function browserListen({ signal, setStop, onReady }: Capture, onPartial?: Listen
     let heard = false;
     let lastSound = 0;
     let reason: string | undefined;
+    let noSpeechCount = 0;
+    let emptyEndCount = 0;
     let restart: ReturnType<typeof setTimeout>;
     let stopTimeout: ReturnType<typeof setTimeout>;
 
@@ -203,6 +310,11 @@ function browserListen({ signal, setStop, onReady }: Capture, onPartial?: Listen
         try { recognition.abort(); } catch { /* already stopped */ }
       }
       const transcript = [...segments, final || latest].join(" ").trim();
+      diag("recog:finish", {
+        reason: reason ?? (error ? error.message : "ok"),
+        hasTranscript: Boolean(transcript),
+        offline: Boolean(options.offline),
+      });
       if (error) reject(error);
       else if (transcript) resolve(transcript);
       else reject(new Error("no-speech"));
@@ -210,6 +322,7 @@ function browserListen({ signal, setStop, onReady }: Capture, onPartial?: Listen
 
     function abort() {
       if (!reason) logVoice("stop-reason", "aborted");
+      reason ??= "aborted";
       finish(new Error("no-speech"));
     }
 
@@ -237,8 +350,10 @@ function browserListen({ signal, setStop, onReady }: Capture, onPartial?: Listen
         recognition.start();
         running = true;
       } catch (error) {
+        const name = error instanceof Error ? error.name : "start-error";
+        diag("recog:error", { code: name, phase: "start" });
         logVoice("stop-reason", "error");
-        finish(recognitionError(error instanceof Error ? error.name : ""));
+        finish(recognitionError(name));
       }
     }
 
@@ -261,20 +376,48 @@ function browserListen({ signal, setStop, onReady }: Capture, onPartial?: Listen
       if (started !== undefined || reason) return;
       started = performance.now();
       logVoice("listen-start", "browser");
+      diag("recog:start", { offline: Boolean(options.offline) });
       onReady();
     };
     recognition.onerror = ({ error }) => {
-      if (error === "no-speech") return;
+      diag("recog:error", { code: error, heard, offline: Boolean(options.offline) });
+      if (error === "no-speech") {
+        noSpeechCount += 1;
+        // On Android Chrome without an offline pack, SpeechRecognition exits immediately with "no-speech".
+        // Don't restart in a beep loop; fail fast so MediaRecorder takes over cleanly.
+        if (!heard && (options.offline || noSpeechCount >= 2)) {
+          reason = "no-speech-error";
+          logVoice("stop-reason", "no-speech-error");
+          finish(new Error("no-speech"));
+        }
+        return;
+      }
       if (!reason) logVoice("stop-reason", "error");
+      reason ??= `error:${error}`;
       finish(recognitionError(error));
     };
     recognition.onend = () => {
       running = false;
       if (speakingNow && heard) lastSound = performance.now();
       speakingNow = false;
-      if (reason) return finish();
       const part = (final || latest).trim();
-      if (part) segments.push(part);
+      diag("recog:end", { reason: reason ?? "onend", hasPart: Boolean(part), heard, emptyEndCount });
+      if (reason) return finish();
+      if (part) {
+        segments.push(part);
+        emptyEndCount = 0;
+      } else if (!heard) {
+        emptyEndCount += 1;
+        // Offline Android Chrome often fires onend with zero results instead of error "network".
+        if (options.offline) {
+          reason = "offline-empty-end";
+          return finish(new Error("no-speech"));
+        }
+        if (emptyEndCount >= 2) {
+          reason = "empty-end";
+          return finish(new Error("no-speech"));
+        }
+      }
       final = latest = "";
       restart = setTimeout(start, 75);
     };
@@ -291,7 +434,10 @@ function browserListen({ signal, setStop, onReady }: Capture, onPartial?: Listen
   });
 }
 
-function recordAudio({ signal, setStop, onReady }: Capture): Promise<Blob> {
+function recordAudio(
+  { signal, setStop, onReady }: Capture,
+  options: { allowLowSignalKeep?: boolean } = {},
+): Promise<Blob> {
   return new Promise((resolve, reject) => {
     let tracks: MediaStreamTrack[] = [];
     let recorder: MediaRecorder | undefined;
@@ -301,6 +447,12 @@ function recordAudio({ signal, setStop, onReady }: Capture): Promise<Blob> {
     let finished = false;
     let reason: string | undefined;
     let speechMs = 0;
+    let peakRms = 0;
+    let rmsSum = 0;
+    let rmsFrames = 0;
+    let calibratedFloor = 0;
+    let calibratedThreshold = 0;
+    let hasAnalyser = false;
     const chunks: Blob[] = [];
 
     function finish(error?: Error) {
@@ -318,13 +470,38 @@ function recordAudio({ signal, setStop, onReady }: Capture): Promise<Blob> {
       }
       tracks.forEach((track) => { track.enabled = false; });
       idleMicrophone();
-      if (!error && (speechMs < MIN_SPEECH_MS || !chunks.length)) {
+      const mimeType = recorder?.mimeType || chunks[0]?.type || "audio/webm";
+      const blob = chunks.length ? new Blob(chunks, { type: mimeType }) : new Blob([], { type: mimeType });
+      const avgRms = rmsFrames ? rmsSum / rmsFrames : 0;
+
+      // Never discard what the user said when recording locally/offline:
+      // keep any non-empty recording unless it is truly near-silent (dead mic / zero energy).
+      const manualStop = reason === "manual";
+      const hasSignal = options.allowLowSignalKeep
+        ? (peakRms >= 0.0025 || speechMs >= 60 || (manualStop && (peakRms >= 0.001 || !hasAnalyser)))
+        : (speechMs >= MIN_SPEECH_MS || (manualStop && peakRms >= 0.004));
+
+      if (!error && (!blob.size || !hasSignal)) {
         reason = "no-speech-detected";
         error = new Error("no-speech");
       }
+      diag("rec:stop", {
+        reason: reason ?? "track-ended",
+        mime: mimeType,
+        bytes: blob.size,
+        peakRms: Number(peakRms.toFixed(4)),
+        avgRms: Number(avgRms.toFixed(4)),
+        floor: Number(calibratedFloor.toFixed(4)),
+        threshold: Number(calibratedThreshold.toFixed(4)),
+        speechMs: Math.round(speechMs),
+        kept: !error,
+      });
       logVoice("stop-reason", reason ?? "track-ended");
       if (error) reject(error);
-      else resolve(new Blob(chunks, { type: recorder?.mimeType || chunks[0].type }));
+      else {
+        lastAudioRecording = blob;
+        resolve(blob);
+      }
     }
 
     function stop(why: string, error?: Error) {
@@ -360,9 +537,17 @@ function recordAudio({ signal, setStop, onReady }: Capture): Promise<Blob> {
           if (finished || reason) return;
           const started = performance.now();
           logVoice("listen-start", "sarvam");
+          diag("rec:start", { mime: recorder?.mimeType || "default", offlineKeep: Boolean(options.allowLowSignalKeep) });
           onReady();
           timeout = setTimeout(() => stop("limit"), LISTEN_LIMIT_MS);
-          if (!analyser || !context) return stop("no-speech-detected", new Error("no-speech"));
+          if (!analyser || !context) {
+            if (options.allowLowSignalKeep) {
+              // Still record until manual stop or limit even if AnalyserNode is unavailable.
+              return;
+            }
+            return stop("no-speech-detected", new Error("no-speech"));
+          }
+          hasAnalyser = true;
           if (context.state !== "running") void context.resume().catch(() => {});
           const samples = new Float32Array(analyser.fftSize);
           const frameMs = Math.min(VAD_POLL_MS, analyser.fftSize / context.sampleRate * 1000);
@@ -370,11 +555,15 @@ function recordAudio({ signal, setStop, onReady }: Capture): Promise<Blob> {
           let lastAudioTime = context.currentTime * 1000;
           let lastSound: number | undefined;
           let threshold: number | undefined;
-          speechStartTimeout = setTimeout(() => stop("no-speech-detected", new Error("no-speech")), START_WAIT_MS);
+          speechStartTimeout = setTimeout(() => {
+            if (options.allowLowSignalKeep && peakRms >= 0.0025) stop("start-timeout-keep");
+            else stop("no-speech-detected", new Error("no-speech"));
+          }, START_WAIT_MS);
           function hear(at: number, duration: number) {
             if (lastSound === undefined) {
               clearTimeout(speechStartTimeout);
               logVoice("speech-detected");
+              diag("vad:speech-start", { rms: Number(peakRms.toFixed(4)), threshold: Number((threshold ?? 0).toFixed(4)) });
             }
             lastSound = at;
             speechMs += duration;
@@ -382,18 +571,27 @@ function recordAudio({ signal, setStop, onReady }: Capture): Promise<Blob> {
           silence = setInterval(() => {
             if (context.state !== "running") return;
             analyser.getFloatTimeDomainData(samples);
-            const rms = Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
+            let sumSq = 0;
+            for (let i = 0; i < samples.length; i++) sumSq += samples[i] * samples[i];
+            const rms = Math.sqrt(sumSq / samples.length);
+            if (rms > peakRms) peakRms = rms;
+            rmsSum += rms;
+            rmsFrames += 1;
             const now = performance.now();
             const audioTime = context.currentTime * 1000;
             // Credit only the sampled audio window. Pauses and delayed timers must not count as speech.
-            const duration = Math.min(frameMs, audioTime - lastAudioTime);
+            const duration = Math.max(0, Math.min(frameMs, audioTime - lastAudioTime));
             lastAudioTime = audioTime;
             if (threshold === undefined) {
               baseline.push({ rms, at: now, duration });
               if (now - started < 300) return;
               const levels = baseline.map((frame) => frame.rms).sort((a, b) => a - b);
-              const floor = levels[Math.floor(levels.length / 4)];
-              threshold = Math.max(0.012, floor * 2.5);
+              const floor = levels[Math.floor(levels.length / 4)] ?? 0;
+              // Android AGC/NS lowers levels; calibrate from first 300 ms ambient floor with a low minimum.
+              calibratedFloor = floor;
+              threshold = Math.max(0.004, floor * 2.2);
+              calibratedThreshold = threshold;
+              diag("vad:calibrated", { floor: Number(floor.toFixed(4)), threshold: Number(threshold.toFixed(4)) });
               for (const frame of baseline) if (frame.rms > threshold) hear(frame.at, frame.duration);
             } else if (rms > threshold) {
               hear(now, duration);
@@ -401,14 +599,18 @@ function recordAudio({ signal, setStop, onReady }: Capture): Promise<Blob> {
             if (lastSound !== undefined && now - lastSound >= SILENCE_MS) stop("silence");
           }, VAD_POLL_MS);
         };
-        recorder.start();
+        recorder.start(250);
       })
-      .catch((error: unknown) => stop("error", recognitionError(error instanceof Error ? error.name : "")));
+      .catch((error: unknown) => {
+        const name = error instanceof Error ? error.name : "mic-error";
+        diag("rec:error", { name });
+        stop("error", recognitionError(name));
+      });
   });
 }
 
 async function sarvamListen(capture: Capture): Promise<string> {
-  const audio = await recordAudio(capture);
+  const audio = await recordAudio(capture, { allowLowSignalKeep: false });
   const extension = audio.type.includes("mp4") ? "mp4" : audio.type.includes("ogg") ? "ogg" : "webm";
   const form = new FormData();
   form.append("audio", audio, `visit.${extension}`);
@@ -421,20 +623,35 @@ async function sarvamListen(capture: Capture): Promise<string> {
     });
     status = response.status;
     logVoice("stt-status", status);
+    diag("stt:http", { status });
+    if (status === 401 || status === 402 || status === 403) {
+      markSarvamUnavailable(`stt-${status}`);
+      throw new Error("sarvam-no-credits");
+    }
     if (!response.ok) throw new Error("network");
     const { transcript } = await response.json();
     if (typeof transcript !== "string") throw new Error("network");
     return transcript.trim();
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message === "sarvam-no-credits") throw error;
     if (status === undefined) logVoice("stt-status", capture.signal.aborted ? "aborted" : "network");
     throw new Error(capture.signal.aborted ? "no-speech" : "network");
   }
+}
+
+function warmAudioContext() {
+  if (typeof AudioContext === "undefined") return;
+  try {
+    audioContext ??= new AudioContext();
+    if (audioContext.state === "suspended") void audioContext.resume().catch(() => {});
+  } catch { /* ignore */ }
 }
 
 export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
   if (speaking || listening || opts.signal?.aborted || (typeof document !== "undefined" && document.hidden)) {
     throw new Error("no-speech");
   }
+  warmAudioContext();
   const controller = new AbortController();
   const abort = () => controller.abort();
   const session = { abort, stop: abort };
@@ -442,62 +659,161 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
   opts.signal?.addEventListener("abort", abort, { once: true });
   try {
     opts.onState?.("opening");
-    const stt = microphone ? "sarvam" : (await voiceStatus()).stt;
+    const status = await voiceStatus();
     if (controller.signal.aborted) throw new Error("no-speech");
+    const stt = status.stt;
     if (stt === "none") throw new Error("unsupported");
     const capture = {
       signal: controller.signal,
       setStop: (stop: () => void) => { session.stop = stop; },
       onReady: () => opts.onState?.("listening"),
     };
-    const transcript = stt === "sarvam" ? await sarvamListen(capture) : await browserListen(capture, opts.onPartial)
-      .then((text) => { logVoice("stt-status", "ok"); return text; })
-      .catch((error: Error) => { logVoice("stt-status", error.message); throw error; });
-    if (!transcript || controller.signal.aborted) throw new Error("no-speech");
-    logVoice("transcript-length", transcript.length);
-    return transcript;
+    if (stt === "sarvam") {
+      try {
+        const transcript = await sarvamListen(capture);
+        if (!transcript || controller.signal.aborted) throw new Error("no-speech");
+        logVoice("transcript-length", transcript.length);
+        return transcript;
+      } catch (error) {
+        if (!(error instanceof Error) || error.message !== "sarvam-no-credits") throw error;
+        // Sarvam just ran out of credits; fall through to phone recognition if available (with honest notice).
+        if (!recognitionClass()) throw new Error("unsupported");
+        opts.onPartial?.(phoneSttNotice());
+      }
+    } else {
+      // Honest one-line notice before browser recognition starts (so Android's Google beep is expected).
+      opts.onPartial?.(phoneSttNotice());
+    }
+    // Keep a local MediaRecorder copy alongside browser STT when possible so audio can be re-transcribed later.
+    const bgAbort = new AbortController();
+    let bgStop = () => bgAbort.abort();
+    const canRecord = typeof MediaRecorder !== "undefined" && typeof navigator.mediaDevices?.getUserMedia === "function";
+    const bgRecord = canRecord
+      ? recordAudio(
+        { signal: bgAbort.signal, setStop: (s) => { bgStop = s; }, onReady: () => {} },
+        { allowLowSignalKeep: true },
+      ).catch(() => undefined)
+      : Promise.resolve(undefined);
+    try {
+      const transcript = await browserListen(capture, opts.onPartial)
+        .then((text) => { logVoice("stt-status", "ok"); return text; })
+        .catch((error: Error) => { logVoice("stt-status", error.message); throw error; });
+      bgStop();
+      void bgRecord;
+      if (!transcript || controller.signal.aborted) throw new Error("no-speech");
+      logVoice("transcript-length", transcript.length);
+      return transcript;
+    } catch (error) {
+      bgAbort.abort();
+      throw error;
+    }
   } finally {
     opts.signal?.removeEventListener("abort", abort);
     listening = undefined;
   }
 }
 
-// Offline turns: the browser's own recogniser while it works without network, else a recording to send later.
+// Offline turns: always capture with MediaRecorder; run browser recognition only as a bonus (at most once if it fails).
 let offlineRecognition = true;
 
 export async function listenOffline(opts: ListenOptions = {}): Promise<{ transcript: string; audio?: Blob }> {
   if (speaking || listening || opts.signal?.aborted || (typeof document !== "undefined" && document.hidden)) {
     throw new Error("no-speech");
   }
+  warmAudioContext();
   const controller = new AbortController();
   const abort = () => controller.abort();
   const session = { abort, stop: abort };
   listening = session;
   opts.signal?.addEventListener("abort", abort, { once: true });
-  const capture = {
-    signal: controller.signal,
-    setStop: (stop: () => void) => { session.stop = stop; },
-    onReady: () => opts.onState?.("listening"),
-  };
+  const canRecord = typeof MediaRecorder !== "undefined" && typeof navigator !== "undefined"
+    && typeof navigator.mediaDevices?.getUserMedia === "function";
   try {
     opts.onState?.("opening");
     if (offlineRecognition && recognitionClass()) {
+      const recAbort = new AbortController();
+      let recStop: (() => void) | undefined;
+      let recReady = false;
+      let recFailed = false;
+      let recogStop: (() => void) | undefined;
+
+      // Start MediaRecorder in parallel if supported, so we never lose what the user started saying.
+      const recPromise: Promise<Blob | undefined> = canRecord
+        ? recordAudio(
+          {
+            signal: AbortSignal.any([controller.signal, recAbort.signal]),
+            setStop: (stop) => { recStop = stop; },
+            onReady: () => { recReady = true; },
+          },
+          { allowLowSignalKeep: true },
+        ).catch(() => { recFailed = true; return undefined; })
+        : Promise.resolve(undefined);
+
+      let notifiedReady = false;
+      const onReady = () => {
+        if (!notifiedReady) {
+          notifiedReady = true;
+          opts.onState?.("listening");
+        }
+      };
+      session.stop = () => {
+        recogStop?.();
+        recStop?.();
+      };
       try {
-        const transcript = await browserListen(capture, opts.onPartial);
+        const transcript = await browserListen(
+          { signal: controller.signal, setStop: (stop) => { recogStop = stop; }, onReady },
+          opts.onPartial,
+          { offline: true },
+        );
         logVoice("stt-status", "offline-browser");
-        return { transcript };
+        // Keep the recorded audio if MediaRecorder captured any, else stop it quietly.
+        if (recStop) recStop();
+        else recAbort.abort();
+        const audio = await Promise.race([recPromise, new Promise<undefined>((r) => setTimeout(() => r(undefined), 250))]);
+        return { transcript, ...(audio ? { audio } : {}) };
       } catch (error) {
-        // Detect, don't assume: most Android Chrome builds need the network for this.
-        if (!(error instanceof Error) || !["network", "unsupported"].includes(error.message)) throw error;
+        if (controller.signal.aborted) {
+          recAbort.abort();
+          throw new Error("no-speech");
+        }
+        // Any offline recognition failure with zero transcript (including Android "no-speech" / empty onend)
+        // means offline speech recognition is unavailable on this phone — disable for the session & record locally.
+        const reason = error instanceof Error ? error.message : "unknown";
         offlineRecognition = false;
+        diag("recog:disabled", { reason, offline: true });
+        if (!canRecord) {
+          recAbort.abort();
+          throw new Error("unsupported");
+        }
+        opts.onRecording?.();
+        if (recReady && !recFailed && recStop) {
+          // Parallel MediaRecorder is already running; hand stop control to it and keep capturing!
+          onReady();
+          session.stop = () => recStop?.();
+          const audio = await recPromise;
+          if (audio) return { transcript: "", audio };
+        } else {
+          recAbort.abort();
+        }
+        // Parallel capture couldn't share the mic with SpeechRecognition (common on Android); start clean now.
+        const capture: Capture = {
+          signal: controller.signal,
+          setStop: (stop) => { session.stop = stop; },
+          onReady,
+        };
+        return { transcript: "", audio: await recordAudio(capture, { allowLowSignalKeep: true }) };
       }
     }
     if (controller.signal.aborted) throw new Error("no-speech");
-    if (typeof MediaRecorder === "undefined" || typeof navigator.mediaDevices?.getUserMedia !== "function") {
-      throw new Error("unsupported");
-    }
+    if (!canRecord) throw new Error("unsupported");
     opts.onRecording?.();
-    return { transcript: "", audio: await recordAudio(capture) };
+    const capture: Capture = {
+      signal: controller.signal,
+      setStop: (stop) => { session.stop = stop; },
+      onReady: () => opts.onState?.("listening"),
+    };
+    return { transcript: "", audio: await recordAudio(capture, { allowLowSignalKeep: true }) };
   } finally {
     opts.signal?.removeEventListener("abort", abort);
     listening = undefined;
@@ -562,11 +878,55 @@ async function playAudio(audioData: Blob | HTMLAudioElement, signal: AbortSignal
 }
 
 function speechText(text: string): string {
-  return text.replace(/₹\s*(\p{Nd}[\p{Nd},]*(?:\.\p{Nd}+)?)/gu, "$1 रुपये")
+  return text.normalize("NFC")
+    .replace(/₹\s*(\p{Nd}[\p{Nd},]*(?:\.\p{Nd}+)?)/gu, "$1 रुपये")
     .replace(/\s*₹/g, " रुपये")
     .replace(/\b(PHC|ANM|BP)\b/gi, (abbr) => ({
       PHC: "पी एच सी", ANM: "ए एन एम", BP: "बी पी",
-    })[abbr.toUpperCase()] ?? abbr);
+    })[abbr.toUpperCase()] ?? abbr)
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function splitSentences(text: string): string[] {
+  const parts = (text.match(SENTENCE_RE) ?? []).map((p) => p.trim()).filter(Boolean);
+  return parts.length ? parts : (text.trim() ? [text.trim()] : []);
+}
+
+async function fetchTtsBlob(normalizedText: string, signal: AbortSignal, timeoutMs: number): Promise<Blob | undefined> {
+  const cached = audioCache.get(normalizedText);
+  if (cached) return cached;
+  if (signal.aborted || (typeof navigator !== "undefined" && !navigator.onLine)) return undefined;
+  const sarvam = await sarvamHealth();
+  if (sarvam !== "ok") {
+    // Never send doomed Sarvam requests; only fetch /api/tts if the exact line is already baked in BUNDLED_DIR.
+    if (!await isBundledOnServer(normalizedText)) return undefined;
+  }
+  try {
+    const response = await fetch("/api/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: normalizedText, lang: "hi-IN" }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+    });
+    if (response.status === 401 || response.status === 402 || response.status === 403) {
+      markSarvamUnavailable(`tts-${response.status}`);
+      return undefined;
+    }
+    if (!response.ok) {
+      diag("tts:http-fail", { status: response.status });
+      return undefined;
+    }
+    const blob = await response.blob();
+    if (blob.size) {
+      if (audioCache.size >= 48) audioCache.delete(audioCache.keys().next().value!);
+      audioCache.set(normalizedText, blob);
+      return blob;
+    }
+  } catch {
+    diag("tts:fetch-error");
+  }
+  return undefined;
 }
 
 export async function speak(speech: string, localAudio?: HTMLAudioElement): Promise<void> {
@@ -574,46 +934,60 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
   cancelSpeech();
   listening?.abort();
   clearTimeout(micIdle);
+  warmAudioContext();
   const controller = new AbortController();
   const { signal } = controller;
   speaking = controller;
-  const text = speechText(speech);
-  const lineCap = Math.max(6000, 90 * text.length);
-  async function clipFallback() {
-    const hardCap = setTimeout(() => controller.abort(), lineCap);
+  const fullNormalized = speechText(speech);
+  const lineCap = Math.max(8000, 95 * fullNormalized.length);
+
+  async function clipFallback(raw: string) {
+    const hardCap = setTimeout(() => controller.abort(), Math.max(6000, 95 * raw.length));
     // Bulbul clips only (never speechSynthesis/OS robotic voice); words without a clip stay on screen.
-    try { await playClips(text, signal); }
+    try { await playClips(raw, signal); }
     finally { clearTimeout(hardCap); }
   }
+
   try {
     if (localAudio) {
-      if (!await playAudio(localAudio, signal)) await clipFallback();
+      if (!await playAudio(localAudio, signal)) await clipFallback(speech);
       return;
     }
-    const cached = audioCache.get(text);
-    let audio = cached;
-    if (!audio && await sarvamAvailable() && !signal.aborted) {
-      try {
-        const response = await fetch("/api/tts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, lang: "hi-IN" }),
-          signal: AbortSignal.any([signal, AbortSignal.timeout(Math.min(15_000, lineCap))]),
-        });
-        if (response.ok) audio = await response.blob();
-      } catch { /* fall back to baked Bulbul clips */ }
+    // Whole-reply baked/cached hit plays in one shot without splitting.
+    const wholeCached = audioCache.get(fullNormalized);
+    if (wholeCached) {
+      if (await playAudio(wholeCached, signal)) return;
+      if (!signal.aborted) audioCache.delete(fullNormalized);
     }
-    if (audio?.size && !signal.aborted) {
-      if (await playAudio(audio, signal)) {
-        if (!cached) {
-          if (audioCache.size >= 32) audioCache.delete(audioCache.keys().next().value!);
-          audioCache.set(text, audio);
-        }
-        return;
+    if (await isBundledOnServer(fullNormalized)) {
+      const wholeBlob = await fetchTtsBlob(fullNormalized, signal, Math.min(10_000, lineCap));
+      if (wholeBlob && !signal.aborted && await playAudio(wholeBlob, signal)) return;
+    }
+
+    // Stream sentence-by-sentence: start playing sentence 1 while sentence 2 synthesises in parallel.
+    const rawSentences = splitSentences(speech);
+    const normSentences = rawSentences.map(speechText);
+    let nextFetch: Promise<Blob | undefined> | undefined = normSentences[0]
+      ? fetchTtsBlob(normSentences[0], signal, Math.min(10_000, lineCap))
+      : undefined;
+
+    for (let i = 0; i < rawSentences.length; i++) {
+      if (signal.aborted) return;
+      const currentFetch = nextFetch;
+      // Prefetch the next sentence while current one finishes downloading/playing.
+      nextFetch = i + 1 < normSentences.length
+        ? fetchTtsBlob(normSentences[i + 1], signal, Math.min(10_000, lineCap))
+        : undefined;
+      const blob = currentFetch ? await currentFetch : undefined;
+      if (signal.aborted) return;
+      if (blob?.size) {
+        const played = await playAudio(blob, signal);
+        if (played) continue;
+        if (!signal.aborted) audioCache.delete(normSentences[i]);
       }
-      if (cached && !signal.aborted) audioCache.delete(text);
+      // /api/tts unavailable, quota exhausted, 5xx, or timeout -> play stitched Bulbul clips immediately.
+      await clipFallback(rawSentences[i]);
     }
-    await clipFallback();
   } catch { /* speech is optional */ }
   finally {
     if (speaking === controller) {
@@ -641,15 +1015,25 @@ export const clipKey = (text: string) => text.normalize("NFC").replace(/[।?!.,
 
 const HINDI_DIGITS = "शून्य एक दो तीन चार पाँच छह सात आठ नौ".split(" ");
 function spokenNumbers(text: string) {
-  return text.replace(/\d+(?:\.\d+)?/g, (number) => {
-    const [whole, fraction] = number.split(".");
-    return numberWordsHi(Number(whole)) + (fraction ? ` दशमलव ${Array.from(fraction, (digit) => HINDI_DIGITS[Number(digit)]).join(" ")}` : "");
-  });
+  return text.replace(/₹\s*(\p{Nd}[\p{Nd},]*(?:\.\p{Nd}+)?)/gu, "$1 रुपये")
+    .replace(/\s*₹/g, " रुपये")
+    .replace(/बी\s+पी/gu, "बीपी")
+    .replace(/पी\s+एच\s+सी/gu, "पीएचसी")
+    .replace(/एस\s+एन\s+सी\s+यू/gu, "एसएनसीयू")
+    .replace(/\bBP\b/gi, "बीपी")
+    .replace(/\bPHC\b/gi, "पीएचसी")
+    .replace(/\bSNCU\b/gi, "एसएनसीयू")
+    .replace(/\bHb\b/gi, "एचबी")
+    .replace(/\d+(?:\.\d+)?/g, (number) => {
+      const [whole, fraction] = number.split(".");
+      return numberWordsHi(Number(whole)) + (fraction ? ` दशमलव ${Array.from(fraction, (digit) => HINDI_DIGITS[Number(digit)]).join(" ")}` : "");
+    });
 }
 
 /** While online: keep a Bulbul clip of every household name so offline readbacks can say it. */
 export async function cacheNameClips(names: string[]): Promise<void> {
   if (typeof caches === "undefined" || !navigator.onLine) return;
+  if (sessionSarvamStatus === "no_credits") return;
   try {
     const cache = await caches.open(NAME_CACHE);
     for (const name of new Set(names.map(clipKey).filter(Boolean))) {
@@ -658,6 +1042,10 @@ export async function cacheNameClips(names: string[]): Promise<void> {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: name, lang: "hi-IN" }), signal: AbortSignal.timeout(15_000),
       });
+      if (response.status === 401 || response.status === 402 || response.status === 403) {
+        markSarvamUnavailable(`name-cache-${response.status}`);
+        return;
+      }
       if (!response.ok) return; // No key or Sarvam down: try again on the next refresh.
       await cache.put(nameUrl(name), new Response(await response.blob(), { headers: { "Content-Type": response.headers.get("Content-Type") ?? "audio/mpeg" } }));
     }
@@ -736,7 +1124,9 @@ const WORD_GAP = 0.04, PHRASE_GAP = 0.22;
 /** Plays the stitched clips back to back; false when nothing could be played. */
 async function playClips(speech: string, signal: AbortSignal): Promise<boolean> {
   const plan = await clipPlan(speech);
-  if (!plan.length || signal.aborted || typeof AudioContext === "undefined") return false;
+  const clipCount = plan.filter(Boolean).length;
+  diag("tts:clips", { matched: clipCount });
+  if (!clipCount || signal.aborted || typeof AudioContext === "undefined") return false;
   audioContext ??= new AudioContext();
   const context = audioContext;
   await context.resume().catch(() => {});
@@ -755,6 +1145,9 @@ async function playClips(speech: string, signal: AbortSignal): Promise<boolean> 
     source.start(at);
     sources.push(source);
     at += buffer.duration + WORD_GAP;
+  }
+  if (typeof window !== "undefined") {
+    window.__ashaClipPlays = (window.__ashaClipPlays ?? 0) + sources.length;
   }
   await new Promise<void>((resolve) => {
     const timer = setTimeout(done, Math.max(0, (at - context.currentTime) * 1000));
@@ -778,6 +1171,7 @@ export async function speakOffline(speech: string): Promise<void> {
   cancelSpeech();
   listening?.abort();
   clearTimeout(micIdle);
+  warmAudioContext();
   const controller = new AbortController();
   speaking = controller;
   try { await playClips(speech, controller.signal); }

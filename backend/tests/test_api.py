@@ -90,11 +90,11 @@ def make_draft(client, transcript):
 
 
 def test_health_without_keys(client):
-    assert client.get("/api/health").json() == {
-        "ok": True,
-        "keys": {"sarvam": False, "gemini": False},
-        "version": "0.1",
-    }
+    body = client.get("/api/health").json()
+    assert body["ok"] is True
+    assert body["sarvam"] == "missing"
+    assert body["keys"] == {"sarvam": False, "gemini": False}
+    assert body["version"] == "0.1"
 
 
 def test_seed_today_and_month_totals(client):

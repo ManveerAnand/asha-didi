@@ -178,10 +178,14 @@ def month_or_current(month):
 
 @router.get("/health")
 def health():
+    from app.voice import sarvam
+
+    sarvam_state = sarvam.sarvam_status()
     return {
         "ok": True,
+        "sarvam": sarvam_state,
         "keys": {
-            "sarvam": bool(os.getenv("SARVAM_API_KEY", "").strip()),
+            "sarvam": sarvam_state == "ok",
             "gemini": bool(os.getenv("GEMINI_API_KEY", "").strip()),
         },
         "version": "0.1",

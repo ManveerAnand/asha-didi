@@ -28,7 +28,14 @@ async def lifespan(app: FastAPI):
     else:
         workspace.directory().mkdir(parents=True, exist_ok=True)
         await run_in_threadpool(workspace.sweep)
-    yield
+    try:
+        yield
+    finally:
+        try:
+            from app.voice import sarvam
+            await sarvam.close_clients()
+        except ImportError:
+            pass
 
 
 app = FastAPI(lifespan=lifespan, version="0.1")
