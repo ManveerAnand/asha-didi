@@ -1,11 +1,8 @@
 import { useEffect, useState, type MouseEventHandler, type ReactNode } from "react";
-import { api, type HisaabData, type Household, type Today } from "./api";
-import {
-  formatMonthYear, formatShortDateCompact, formatWhatsappSummary,
-  getActiveLang, lookupHouseholdName, t,
-} from "./i18n";
+import type { Today } from "./api";
+import { formatShortDateCompact, getActiveLang, t } from "./i18n";
 import { ProgressRing, TodayTriage, todayProgress } from "./today";
-import { claimLabel, Icon, money, Notice, RateSource, shortDate, SkeletonList, Status } from "./ui";
+import { Icon, money, shortDate } from "./ui";
 import { VoiceOrb, type VoicePhase } from "./voice-orb";
 
 export function Header({ anm, desktop, onHome, onSettings, today, earned }: {
@@ -187,108 +184,4 @@ export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, of
       </button>
     </div>
   </div>;
-}
-
-export function Hisaab({ data, households, failed, onRetry, onSpeak, busy }: {
-  data: HisaabData | null; households: Household[]; failed: boolean; onRetry: () => void; onSpeak: () => void; busy: boolean;
-}) {
-  const [copyStatus, setCopyStatus] = useState("");
-  const lang = getActiveLang();
-
-  if (!data) return <main className="stack secondary">
-    <h1>{t("hisaabTitle")}</h1>
-    {failed ? <Notice onRetry={onRetry}>{t("hisaabLoadFailed")}</Notice> : <>
-      <p role="status" className="loading-text">{t("hisaabLoading")}</p>
-      <SkeletonList rows={3} />
-    </>}
-  </main>;
-
-  const month = formatMonthYear(data.month, lang);
-  const summary = formatWhatsappSummary(month, data, money, lang);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(summary);
-      setCopyStatus(t("hisaabCopied"));
-    } catch {
-      setCopyStatus(t("hisaabCopyFallback"));
-    }
-  }
-
-  return <main className="stack secondary">
-    <div className="section-heading">
-      <div>
-        <h1>{t("hisaabTitle")}</h1>
-        <RateSource />
-      </div>
-      <button type="button" className="icon-button" onClick={onSpeak} aria-label={t("hisaabSpeakAria")} disabled={busy}>
-        <Icon name="speaker" />
-      </button>
-    </div>
-    {failed && <Notice onRetry={onRetry}>{t("hisaabRefreshFailed")}</Notice>}
-    <section className="hisaab-hero" data-tour="hisaab">
-      <p>{t("hisaabMonthLabel", { month })}</p>
-      <h2 className="num">{money(data.earned)}</h2>
-      <p className="hisaab-hero-summary num">
-        {t("hisaabHeroSummary", { earned: money(data.earned), stuck: money(data.pending_followup_total) })}
-      </p>
-      <p className="hisaab-routine num">{t("hisaabRoutineSeparate", { amount: money(data.routine_monthly) })}</p>
-    </section>
-    <div className="money-split">
-      <div className="card stat stat--ok">
-        <span>{t("hisaabApproved")}</span>
-        <strong className="num">{money(data.approved)}</strong>
-      </div>
-      <div className="card stat">
-        <span>{t("hisaabAwaiting")}</span>
-        <strong className="num">{money(data.awaiting_anm)}</strong>
-      </div>
-    </div>
-    {data.pending_followup.length > 0 && <section className="follow-up card">
-      <div className="follow-up-head">
-        <div className="tile-icon"><Icon name="family" size={24} /></div>
-        <div>
-          <h2>{t("hisaabStuckTitle")}</h2>
-          <strong className="num">{money(data.pending_followup_total)}</strong>
-        </div>
-      </div>
-      <ul>
-        {data.pending_followup.map((line) => {
-          const text = lang === "hi"
-            ? (line.reason_speech || lookupHouseholdName(line.household_id, line.name, households, lang))
-            : (line.reason_text || line.name);
-          return <li key={line.id}>{text}</li>;
-        })}
-      </ul>
-    </section>}
-    <a className="button button--gold" href={api.claimForm(data.month)} target="_blank" rel="noreferrer">
-      <Icon name="paper" /> {t("hisaabOpenForm")}
-    </a>
-    <section className="card summary">
-      <button type="button" className="button button--outline" onClick={() => void copy()}>
-        <Icon name="copy" /> {t("hisaabCopyWhatsapp")}
-      </button>
-      <details>
-        <summary>{t("hisaabSummaryToggle")}</summary>
-        <textarea aria-label={t("hisaabSummaryAria")} readOnly value={summary} rows={6} />
-      </details>
-      {copyStatus && <p role="status">{copyStatus}</p>}
-    </section>
-    <section className="card">
-      <header className="claim-list-heading">
-        <h2>{t("hisaabLinesTitle")}</h2>
-      </header>
-      <ul className="claim-list">
-        {data.lines.map((line) => <li key={line.id}>
-          <div>
-            <strong>{lookupHouseholdName(line.household_id, line.name, households, lang)}</strong>
-            <p>{claimLabel(line.code)}</p>
-            <Status status={line.status} />
-          </div>
-          <strong className="line-amount num">{money(line.amount)}</strong>
-        </li>)}
-        {!data.lines.length && <li>{t("hisaabNoLines")}</li>}
-      </ul>
-    </section>
-  </main>;
 }

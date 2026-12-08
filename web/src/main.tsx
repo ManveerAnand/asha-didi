@@ -6,7 +6,7 @@ import {
   type HisaabData, type Household, type QueuedVisit, type RuleData, type Service, type SpokenText, type Symptom,
   type Today, type VisitType,
 } from "./api";
-import { ConversationCards, type ConversationPanel } from "./conversation";
+import type { ConversationPanel } from "./conversation";
 import {
   displayName, displaySpoken, formatTime, lookupHouseholdName,
   readSavedLang, sampleAt, saveLang, setActiveLang, t, type Lang,
@@ -14,15 +14,17 @@ import {
 import { draftFrom, type OfflineDraft } from "./nlu/speech.ts";
 import { numberWordsHi } from "./nlu/numbers.ts";
 import { localVisitTime, offlineAlerts, readCache, visitId, visitQueue, writeCache } from "./offline";
-import { Header, Hisaab, Home, VoiceDock } from "./screens";
+import { Header, Home, VoiceDock } from "./screens";
 import { urgencyOf } from "./today";
 import { Icon, Notice } from "./ui";
 
+const ConversationCards = lazy(() => import("./conversation").then((m) => ({ default: m.ConversationCards })));
 const Anm = lazy(() => import("./anm").then((m) => ({ default: m.Anm })));
 const GuidedTour = lazy(() => import("./tour").then((m) => ({ default: m.GuidedTour })));
 const DesktopHome = lazy(() => import("./desktop").then((m) => ({ default: m.DesktopHome })));
 const DesktopVoice = lazy(() => import("./desktop").then((m) => ({ default: m.DesktopVoice })));
 const HouseholdScreen = lazy(() => import("./household").then((m) => ({ default: m.HouseholdScreen })));
+const Hisaab = lazy(() => import("./hisaab").then((m) => ({ default: m.Hisaab })));
 const LanguagePicker = lazy(() => import("./settings").then((m) => ({ default: m.LanguagePicker })));
 const SettingsPanel = lazy(() => import("./settings").then((m) => ({ default: m.SettingsPanel })));
 const tourKey = "asha-didi:tour-seen";
@@ -998,17 +1000,17 @@ function App() {
   </div>;
 
   const surface = <>
-    {(page === "draft" || page === "result") && <ConversationCards panels={panels} households={households} expectReply={expectReply}
+    {(page === "draft" || page === "result") && <Suspense fallback={null}><ConversationCards panels={panels} households={households} expectReply={expectReply}
       reviewing={phase === "speaking"} prompt={prompt} busy={busy || !online}
-      onTurn={submit} onType={() => openType()} onEditField={(field) => openType("", field)} onDone={goHome} />}
+      onTurn={submit} onType={() => openType()} onEditField={(field) => openType("", field)} onDone={goHome} /></Suspense>}
     {page === "household" && householdId !== null && <Suspense fallback={null}><HouseholdScreen key={householdId} id={householdId}
       added={householdAdded === householdId}
       offline={!online} busy={busy} onStart={(household) =>
         submit(`${household.name} (${household.summary_text})`, household.id, true)} /></Suspense>}
-    {page === "hisaab" && <Hisaab
+    {page === "hisaab" && <Suspense fallback={null}><Hisaab
       data={hisaab} households={households} failed={hisaabFailed} onRetry={() => void loadHisaab()} onSpeak={() => submit("Mera hisaab")}
       busy={busy || !online}
-    />}
+    /></Suspense>}
   </>;
 
   const featured = desktop ? today?.items.find((item) => urgencyOf(item) === "danger") ?? today?.items.find((item) => !item.done_today) : undefined;

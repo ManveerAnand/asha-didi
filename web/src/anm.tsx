@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { api, type ClaimWithVisit, type Household, type Line } from "./api";
+import { api, workspaceId, type ClaimWithVisit, type Household, type Line } from "./api";
 import { displaySpoken, formatMonthYear, getActiveLang, lookupHouseholdName, t, type StringKey } from "./i18n";
 import { Icon, money, RateSource, shortDate, SkeletonList, Status, symptomLabel, visitTypeMeta } from "./ui";
 
@@ -58,9 +58,31 @@ function ClaimCard({ line, name, summary, updated, children }: {
   </article>;
 }
 
+const ANM_PIN_KEY = "asha-didi:anm-pin";
+const readPin = () => { try { return sessionStorage.getItem(ANM_PIN_KEY) ?? ""; } catch { return ""; } };
+const savePin = (pin: string) => { try { sessionStorage.setItem(ANM_PIN_KEY, pin); } catch { /* ignore */ } };
+
+async function anmRequest<T>(path: string, pin: string, body?: object): Promise<T> {
+  const headers: Record<string, string> = { "X-Demo-Workspace": workspaceId };
+  if (pin) headers["X-ANM-Pin"] = pin;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const res = await fetch(`/api${path}`, {
+    cache: "no-store",
+    headers,
+    ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
+  });
+  if (res.status === 401) throw new Error("unauthorized");
+  if (!res.ok) throw new Error("server");
+  return res.json();
+}
+
 export function Anm({ households, desktop = false }: { households: Household[]; desktop?: boolean }) {
   const lang = getActiveLang();
   const [lines, setLines] = useState<ClaimWithVisit[] | null>(null);
+  const [pin, setPin] = useState(readPin);
+  const [pinRequired, setPinRequired] = useState(false);
+  const [pinInput, setPinInput] = useState("");
+  const [pinError, setPinError] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [problem, setProblem] = useState("");
   const [message, setMessage] = useState("");
@@ -73,13 +95,22 @@ export function Anm({ households, desktop = false }: { households: Household[]; 
 
   const quickNotes = [t("anmQuickNote1"), t("anmQuickNote2"), t("anmQuickNote3")];
 
-  async function load() {
+  async function load(attemptPin = pin) {
     setProblem("");
+    setPinError(false);
     setBusy(true);
     try {
-      setLines((await api.claims()).lines);
-    } catch {
-      setProblem(t("anmLoadFailed"));
+      const data = await anmRequest<{ lines: ClaimWithVisit[] }>("/anm/claims", attemptPin);
+      setLines(data.lines);
+      setPinRequired(false);
+      if (attemptPin) savePin(attemptPin);
+    } catch (err) {
+      if (err instanceof Error && err.message === "unauthorized") {
+        setPinRequired(true);
+        if (attemptPin) setPinError(true);
+      } else {
+        setProblem(t("anmLoadFailed"));
+      }
     } finally {
       setBusy(false);
     }
@@ -95,12 +126,16 @@ export function Anm({ households, desktop = false }: { households: Household[]; 
     setErrorId(null);
     setBusy(true);
     try {
-      update(action === "approve" ? await api.approve(id) : await api.query(id, note.trim()));
+      const updated = action === "approve"
+        ? await anmRequest<Line>(`/anm/claims/${id}/approve`, pin, {})
+        : await anmRequest<Line>(`/anm/claims/${id}/query`, pin, { note: note.trim() });
+      update(updated);
       setEditing(null);
       setNote("");
       if (action === "query") setUpdatedId(id);
-    } catch {
-      setErrorId(id);
+    } catch (err) {
+      if (err instanceof Error && err.message === "unauthorized") setPinRequired(true);
+      else setErrorId(id);
     } finally {
       setBusy(false);
     }
@@ -133,7 +168,7 @@ export function Anm({ households, desktop = false }: { households: Household[]; 
     let done = 0;
     try {
       for (const line of routine) {
-        update(await api.approve(line.id));
+        update(await anmRequest<Line>(`/anm/claims/${line.id}/approve`, pin, {}));
         done += 1;
       }
       setMessage(t("anmBulkDone", { done }));
@@ -207,7 +242,20 @@ export function Anm({ households, desktop = false }: { households: Household[]; 
       </div>
       <h1>{t("anmTitle")}</h1>
     </div>
-    {!lines && (problem ? <div className="notice" role="status" tabIndex={-1} ref={(node) => node?.focus({ preventScroll: true })}>
+    {pinRequired && <form className="card stack anm-pin-card" onSubmit={(event) => {
+      event.preventDefault();
+      if (!pinInput.trim()) return;
+      setPin(pinInput.trim());
+      void load(pinInput.trim());
+    }}>
+      <h2>{t("anmPinTitle")}</h2>
+      <input type="password" inputMode="numeric" autoComplete="one-time-code" maxLength={8}
+        placeholder={t("anmPinPlaceholder")} aria-label={t("anmPinTitle")}
+        value={pinInput} onChange={(e) => setPinInput(e.target.value)} required />
+      {pinError && <p className="anm-feedback--problem" role="alert">{t("anmPinWrong")}</p>}
+      <button type="submit" className="button button--ink" disabled={busy || !pinInput.trim()}>{t("anmPinSubmit")}</button>
+    </form>}
+    {!pinRequired && !lines && (problem ? <div className="notice" role="status" tabIndex={-1} ref={(node) => node?.focus({ preventScroll: true })}>
       <span>{problem}</span>
       <button type="button" className="button button--outline" onClick={() => void load()}>{t("anmRetry")}</button>
     </div> : <>

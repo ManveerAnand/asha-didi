@@ -74,7 +74,13 @@ export function TodayTriage({ today, offline, failed, busy, highlighted, confirm
   confirmedHousehold: number | null; onSpeak: () => void; desktop?: boolean; featuredId?: number;
 }) {
   const [entering, setEntering] = useState(false);
+  const [slowLoad, setSlowLoad] = useState(false);
   const hasItems = Boolean(today?.items.length);
+  useEffect(() => {
+    if (today || failed || offline) { setSlowLoad(false); return; }
+    const timer = window.setTimeout(() => setSlowLoad(true), 3500);
+    return () => window.clearTimeout(timer);
+  }, [today, failed, offline]);
   useEffect(() => {
     if (!hasItems || hasShownToday) return;
     hasShownToday = true;
@@ -102,7 +108,7 @@ export function TodayTriage({ today, offline, failed, busy, highlighted, confirm
       </div>}
     </div>
     {!today && !failed && !offline && <>
-      <p role="status" className="loading-text">{t("todayLoading")}</p>
+      <p role="status" className="loading-text">{slowLoad ? t("coldStartNote") : t("todayLoading")}</p>
       <SkeletonList rows={3} />
     </>}
     {!today && offline && <Notice>{t("todayOfflineEmpty")}</Notice>}
