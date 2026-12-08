@@ -3,6 +3,9 @@ services:
     name: asha-didi
     runtime: docker
     plan: free
+    branch: main
+    # Deploys are triggered exclusively by GitHub Actions after CI passes on main.
+    autoDeployTrigger: "off"
     healthCheckPath: /api/health
     envVars:
       - key: SARVAM_API_KEY
@@ -11,3 +14,7 @@ services:
         sync: false
       - key: GEMINI_API_KEY_2
         sync: false
+      - key: ANM_PIN
+        sync: false
+      - key: DATA_RETENTION_DAYS
+        value: "1"

@@ -176,19 +176,40 @@ def month_or_current(month):
     return month
 
 
+def _resolve_git_sha() -> str:
+    for var in ("RENDER_GIT_COMMIT", "GIT_SHA", "GITHUB_SHA"):
+        val = os.getenv(var, "").strip()
+        if val:
+            return val[:12]
+    return "dev"
+
+
+APP_VERSION = os.getenv("APP_VERSION", "0.2.0").strip() or "0.2.0"
+
+
 @router.get("/health")
 def health():
     from app.voice import sarvam
 
     sarvam_state = sarvam.sarvam_status()
+    gemini_primary = bool(os.getenv("GEMINI_API_KEY", "").strip())
+    gemini_backup = bool(os.getenv("GEMINI_API_KEY_2", "").strip())
     return {
         "ok": True,
+        "version": APP_VERSION,
+        "git_sha": _resolve_git_sha(),
         "sarvam": sarvam_state,
+        "providers": {
+            "sarvam": sarvam_state,
+            "gemini": gemini_primary,
+            "gemini_backup": gemini_backup,
+            "rules": True,
+        },
         "keys": {
             "sarvam": sarvam_state == "ok",
-            "gemini": bool(os.getenv("GEMINI_API_KEY", "").strip()),
+            "gemini": gemini_primary,
         },
-        "version": "0.1",
+        "anm_pin_enabled": bool(os.getenv("ANM_PIN", "").strip()),
     }
 
 

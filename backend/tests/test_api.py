@@ -94,7 +94,10 @@ def test_health_without_keys(client):
     assert body["ok"] is True
     assert body["sarvam"] == "missing"
     assert body["keys"] == {"sarvam": False, "gemini": False}
-    assert body["version"] == "0.1"
+    assert body["providers"] == {"sarvam": "missing", "gemini": False, "gemini_backup": False, "rules": True}
+    assert isinstance(body["version"], str) and body["version"]
+    assert isinstance(body["git_sha"], str) and body["git_sha"]
+    assert body["anm_pin_enabled"] is False
 
 
 def test_seed_today_and_month_totals(client):

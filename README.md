@@ -68,6 +68,19 @@ Open http://localhost:3000 in Chrome. **No `.env` and no API keys are needed**: 
 
 Views: ASHA app at `/`, ANM view at `/#/anm`, monthly claim form at `/api/claim-form`.
 
+## Deploy
+
+Production deploys to Render **only from `main` after GitHub Actions CI passes**:
+
+1. `render.yaml` pins `branch: main` with `autoDeployTrigger: "off"`, so pushing a branch or untested commit never triggers a Render build.
+2. `.github/workflows/ci.yml` runs three keyless jobs (`backend` pytest + TS/Python parity, `web` typecheck + build, `e2e` headless Playwright offline & quota fallback proofs). Only after all three pass on a push to `main` does the `deploy` job call Render's deploy hook (`RENDER_DEPLOY_HOOK_URL?ref=<sha>`).
+3. One-time setup by the repo owner: copy the service's **Deploy Hook URL** from Render → **Settings → Deploy Hook** into GitHub → **Settings → Secrets and variables → Actions** as `RENDER_DEPLOY_HOOK_URL`.
+4. Optional production environment variables on Render:
+   - `ANM_PIN`: 4+ digit PIN to protect `/api/anm/*` endpoints (`X-ANM-Pin` header); unset keeps demo mode open.
+   - `DATA_RETENTION_DAYS`: idle workspace retention in days (default `1` for public demos; set e.g. `30` for pilots).
+   - `SARVAM_API_KEY`, `GEMINI_API_KEY`, `GEMINI_API_KEY_2`: optional voice/LLM keys; `/api/health` exposes provider status (`version`, `git_sha`, `sarvam: "ok" | "no_credits" | "missing"`) without ever leaking keys.
+5. **Privacy & data handling**: see [docs/PRIVACY.md](docs/PRIVACY.md) (Hindi + English).
+
 ## How it is built
 
 - `backend/` FastAPI + SQLite. `app/brain/` is the conversation layer (`POST /api/converse`, provider failover, validated tools). `app/nlu/` is the keyless language layer (both scripts, number words and ordinals, fuzzy names, negation scope, intents). `app/danger.py` + `app/data/danger_rules.json` are the safety rules; `app/claims.py` is the incentive maths.

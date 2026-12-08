@@ -17,5 +17,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
 COPY --from=web /web/dist ./static
 ENV STATIC_DIR=/app/static PORT=3000 DB_DIR=/data/workspaces
+ARG GIT_SHA=dev
+ENV GIT_SHA=${GIT_SHA}
 EXPOSE 3000
 CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT}"]
