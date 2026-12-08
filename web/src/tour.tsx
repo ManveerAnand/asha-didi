@@ -1,19 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
+import { t, type StringKey } from "./i18n";
 import type { VoicePhase } from "./voice-orb";
 import { cancelSpeech, speak } from "./voice";
 import tourSpeech from "./voice/tour-audio.json";
 
-const steps = [
-  { target: "today", title: "Sabse zaroori ghar upar", translation: "The most urgent homes are at the top." },
-  { target: "household", title: "Ek ghar par tap karein", translation: "Tap any home to see its visit history." },
-  { target: "orb", title: "Ab orb dabaiye aur boliye: ‘Lalita ke yahan gayi, BP check kiya’", translation: "Tap the microphone and say the example." },
-  { target: "readback", title: "Haan boliye ya ‘Haan, darj karein’ dabaiye", translation: "Say yes or tap the gold button to save the visit." },
-  { target: "earnings", title: "₹ badh gaya — har visit ka hisaab", translation: "Your earnings have increased. See every visit's incentive here." },
-  { target: "anm", title: "Supervisor yahan manzoori deti hai", translation: "Open the ANM view to see where your supervisor approves claims." },
-] as const;
-const greetingTitles = { "greet-morning": "Suprabhat!", "greet-day": "Namaste!", "greet-evening": "Shubh sandhya!" } as const;
-const welcome = { target: "", title: "Main ASHA Didi hoon — aapki awaaz wali register. Aaiye, do minute mein dikhati hoon.", translation: "I'm ASHA Didi, your voice register. Let me show you around in two minutes." } as const;
-const finish = { target: "orb", title: "Ab boliye!", translation: "Now try it" } as const;
+const stepTargets = ["today", "household", "orb", "readback", "earnings", "anm"] as const;
+const stepTitleKeys: ReadonlyArray<StringKey> = [
+  "tourStep1", "tourStep2", "tourStep3", "tourStep4", "tourStep5", "tourStep6",
+];
+const greetingKeys: Record<"greet-morning" | "greet-day" | "greet-evening", StringKey> = {
+  "greet-morning": "greetMorning",
+  "greet-day": "greetAfternoon",
+  "greet-evening": "greetEvening",
+};
 type TourAudioId = keyof typeof tourSpeech;
 const practiceClips: Partial<Record<string, TourAudioId>> = {
   lalita: "orb", neelam: "orb-neelam", kavita: "orb-kavita", rekha: "orb-rekha",
@@ -30,7 +29,7 @@ export function hasSeenTour() {
   try { return localStorage.getItem(tourKey) === "1"; } catch { return false; }
 }
 
-function greetingId(): keyof typeof greetingTitles {
+function greetingId(): keyof typeof greetingKeys {
   const hour = new Date().getHours();
   return hour < 12 ? "greet-morning" : hour < 17 ? "greet-day" : "greet-evening";
 }
@@ -61,30 +60,34 @@ function allowOnly(root: HTMLElement, allowed: HTMLElement[]) {
   return () => blocked.forEach((node) => { node.inert = false; });
 }
 
-export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, practiceName,
+export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, practiceName, practiceAudioKey,
   sampleMissing, onSample, saved, phase, message, busy, tryBox, practiceCue }: {
   index: number; onMove: (index: number) => boolean; onClose: (finished: boolean) => void;
-  todayReady: boolean; desktop: boolean; page: string; practiceName?: string; sampleMissing: boolean;
+  todayReady: boolean; desktop: boolean; page: string; practiceName?: string; practiceAudioKey?: string; sampleMissing: boolean;
   onSample: () => void; saved: boolean; phase: VoicePhase | "opening"; message: string; busy: boolean; tryBox?: boolean;
   practiceCue: MutableRefObject<(() => Promise<void>) | null>;
 }) {
   const [muted, setMuted] = useState(false);
   const [starting, setStarting] = useState(false);
-  const step = index < 0 ? welcome : steps[index] ?? finish;
+  const baseTarget = index < 0 ? "" : stepTargets[index] ?? "orb";
   const viewedHome = index === 1 && page === "household";
   const showedClaim = index === 4 && page === "result";
   const atHisaab = index === 4 && page === "hisaab";
   const atAnm = index === 5 && page === "anm";
   const targetName = viewedHome ? "household-back" : showedClaim ? "claim" : atHisaab ? "hisaab" : atAnm ? "asha"
     : index === 1 ? "today-list" : index === 2 && tryBox ? "try-saying"
-      : desktop && step.target === "orb" ? "orb-panel" : desktop && step.target === "earnings" ? "header-totals" : step.target;
-  const title = viewedHome ? "Ghar ki jankari khul gayi" : showedClaim ? "Visit darj ho gayi" : atHisaab ? "Yahan visit ka hisaab hai" : atAnm ? "Wapas ASHA view"
-    : index === 2 && practiceName ? step.title.replace("Lalita", practiceName)
-      : index === 4 && !saved ? "Har visit ka hisaab" : step.title;
-  const translation = viewedHome ? "Go back to Today to try recording a visit."
-    : showedClaim ? "Your visit is saved. Continue to see the updated earnings."
-      : atHisaab ? "See your visit incentives and claim status." : atAnm ? "Return to the ASHA view whenever you are ready."
-        : index === 4 && !saved ? "See every visit's incentive here." : step.translation;
+      : desktop && baseTarget === "orb" ? "orb-panel" : desktop && baseTarget === "earnings" ? "header-totals" : baseTarget;
+  const title = index < 0
+    ? t(greetingKeys[greetingId()])
+    : viewedHome ? t("tourViewedHome")
+      : showedClaim ? t("tourSavedClaim")
+        : atHisaab ? t("tourAtHisaab")
+          : atAnm ? t("tourAtAnm")
+            : index >= stepTargets.length ? t("tourFinish")
+              : index === 2 ? t("tourStep3", { name: practiceName || "" })
+                : index === 4 && !saved ? t("tourStep5NoSave")
+                  : t(stepTitleKeys[index]);
+
   const dialog = useRef<HTMLDialogElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -130,9 +133,9 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
 
   useEffect(() => {
     if (index !== 2 || muted || phase !== "idle") return;
-    const id = sampleMissing ? "orb-unavailable" : practiceClips[practiceName?.toLowerCase() ?? ""];
+    const id = sampleMissing ? "orb-unavailable" : practiceClips[(practiceAudioKey ?? "").toLowerCase()];
     if (id) void readStep(id);
-  }, [index, muted, practiceName, sampleMissing]);
+  }, [index, muted, practiceAudioKey, sampleMissing]);
 
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -268,7 +271,7 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
   }
 
   function move(next: number) {
-    if (next < 0 || next > steps.length || (next === index && !showedClaim)
+    if (next < 0 || next > stepTargets.length || (next === index && !showedClaim)
       || ((showedClaim || atHisaab) && phase === "speaking")) return;
     if (onMove(next) && !muted) readAt(next);
   }
@@ -280,7 +283,7 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
     function keys(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
-        if (!busy) onClose(index === steps.length);
+        if (!busy) onClose(index === stepTargets.length);
         return;
       }
       if (!busy && index >= 0 && !atAnm && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
@@ -300,48 +303,52 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
     return () => document.removeEventListener("keydown", keys);
   });
 
-  return <dialog className="tour" ref={dialog} aria-labelledby="tour-title" aria-describedby="tour-translation">
+  return <dialog className="tour" ref={dialog} aria-labelledby="tour-title">
     <div className="tour-spotlight" ref={spotlight} aria-hidden="true" hidden />
     <div className="tour-blockers" aria-hidden="true"><span /><span /><span /><span /></div>
     <div className="tour-card" ref={card}>
       <div className="tour-top">
-        {index >= 0 && index < steps.length && <div className="tour-progress" role="img" aria-label={`Step ${index + 1} of ${steps.length}`}>
-          {steps.map(({ target }, i) => <span key={target} className={i === index ? "tour-dot--current" : undefined} />)}
-          <span className="tour-step-number">{index + 1}/{steps.length}</span>
+        {index >= 0 && index < stepTargets.length && <div className="tour-progress" role="img"
+          aria-label={t("tourProgressAria", { current: index + 1, total: stepTargets.length })}>
+          {stepTargets.map((target, i) => <span key={target} className={i === index ? "tour-dot--current" : undefined} />)}
+          <span className="tour-step-number num">{index + 1}/{stepTargets.length}</span>
         </div>}
-        <button className="tour-mute" type="button" aria-label="Awaaz band karein" aria-pressed={muted} onClick={() => {
+        <button className="tour-mute" type="button" aria-label={t("tourMuteAria")} aria-pressed={muted} onClick={() => {
           setMuted(!muted);
           if (!muted) cancelSpeech();
           else if (!starting && !viewedHome && !showedClaim && !atHisaab && !atAnm) readAt(index);
-        }}>{muted ? "Awaaz band" : "Awaaz chalu"}</button>
+        }}>{muted ? t("tourMuted") : t("tourUnmuted")}</button>
       </div>
-      <h2 id="tour-title" aria-live="polite" ref={heading} tabIndex={-1}>{index < 0 ? greetingTitles[greeting] : title}</h2>
-      {index < 0 && <p>{welcome.title}</p>}
-      <p id="tour-translation" lang="en">{translation}</p>
-      {index === 2 && practiceName && <p>Is abhyas mein routine BP jaanch darj hogi.</p>}
-      {index === 2 && sampleMissing && <p role="status">Abhi koi routine sample baaki nahi hai.</p>}
-      {index === 2 && phase === "listening" && <p role="status">Sun rahi hoon…</p>}
+      <h2 id="tour-title" aria-live="polite" ref={heading} tabIndex={-1}>{title}</h2>
+      {index < 0 && <p>{t("tourWelcomeBody")}</p>}
+      {index === 2 && practiceName && <p>{t("tourPracticeNote")}</p>}
+      {index === 2 && sampleMissing && <p role="status">{t("tourPracticeMissing")}</p>}
+      {index === 2 && phase === "listening" && <p role="status">{t("voiceListening")}</p>}
       {(index === 2 || index === 3) && message && <p role="status">{message}</p>}
       {index === 2 && practiceName && !tryBox && phase !== "listening" && phase !== "opening" &&
-        <button className="button button--outline tour-example" type="button" disabled={busy} onClick={onSample}>Mic nahi? Yeh sample chalaiye</button>}
+        <button className="button button--outline tour-example" type="button" disabled={busy} onClick={onSample}>
+          {t("desktopPracticeTitle")}
+        </button>}
       <div className="tour-controls">
         {index < 0 ? <>
-          <button className="button button--outline" type="button" onClick={() => onClose(false)}>Baad mein</button>
-          <button className="button button--gold" type="button" disabled={starting} onClick={() => void start()}>Namaste Didi! Shuru karein</button>
+          <button className="button button--outline" type="button" onClick={() => onClose(false)}>{t("tourLater")}</button>
+          <button className="button button--gold" type="button" disabled={starting} onClick={() => void start()}>{t("tourStart")}</button>
         </> : atAnm ? <>
-          <button className="button button--outline" type="button" onClick={() => onClose(false)}>Band karein</button>
-          <button className="button button--gold" type="button" onClick={() => targetFor("asha")?.click()}>Wapas</button>
+          <button className="button button--outline" type="button" onClick={() => onClose(false)}>{t("tourClose")}</button>
+          <button className="button button--gold" type="button" onClick={() => targetFor("asha")?.click()}>{t("tourReturn")}</button>
         </> : viewedHome || showedClaim || atHisaab ? <>
-          <button className="button button--outline" type="button" disabled={busy} onClick={() => onClose(false)}>Band karein</button>
+          <button className="button button--outline" type="button" disabled={busy} onClick={() => onClose(false)}>{t("tourClose")}</button>
           <button className="button button--gold" type="button" disabled={busy || (!viewedHome && phase === "speaking")}
-            onClick={() => move(viewedHome ? 2 : nextStep)}>{viewedHome ? "Wapas" : "Aage"}</button>
-        </> : index === steps.length ? <>
-          <button className="button button--outline" type="button" onClick={() => move(index - 1)}>Peeche</button>
-          <button className="button button--gold" type="button" onClick={() => onClose(true)}>Theek hai</button>
+            onClick={() => move(viewedHome ? 2 : nextStep)}>{viewedHome ? t("tourReturn") : t("tourNext")}</button>
+        </> : index === stepTargets.length ? <>
+          <button className="button button--outline" type="button" onClick={() => move(index - 1)}>{t("tourBack")}</button>
+          <button className="button button--gold" type="button" onClick={() => onClose(true)}>{t("tourDone")}</button>
         </> : <>
-          <button className="button button--outline" type="button" disabled={busy} onClick={() => onClose(false)}>Band karein</button>
-          <button className="button button--outline" type="button" disabled={busy || index === 0} onClick={() => move(previousStep)}>Peeche</button>
-          <button className="button button--gold" type="button" disabled={busy} onClick={() => move(nextStep)}>{index === 0 || index === 4 ? "Aage" : "Chhod kar aage"}</button>
+          <button className="button button--outline" type="button" disabled={busy} onClick={() => onClose(false)}>{t("tourClose")}</button>
+          <button className="button button--outline" type="button" disabled={busy || index === 0} onClick={() => move(previousStep)}>{t("tourBack")}</button>
+          <button className="button button--gold" type="button" disabled={busy} onClick={() => move(nextStep)}>
+            {index === 0 || index === 4 ? t("tourNext") : t("tourSkipNext")}
+          </button>
         </>}
       </div>
     </div>

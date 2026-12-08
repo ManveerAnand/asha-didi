@@ -29,9 +29,9 @@ async def earned(page):
 
 
 async def type_turn(page, text):
-    await page.get_by_role("button", name="Likhein").click()
+    await page.get_by_role("button", name="अपनी बात लिखिए").click()
     await page.fill("#visit-text", text)
-    await page.get_by_role("button", name="Jankari dekhein").click()
+    await page.get_by_role("button", name="जानकारी देखें").click()
     await page.wait_for_timeout(2500)
 
 
@@ -44,11 +44,11 @@ async def main():
         assert await earned(b) == base
         await type_turn(a, "Lalita, chaar mahine, BP check kiya, iron ki goli di")
         await a.screenshot(path=OUT / "finale-draft-390.png")
-        await a.get_by_role("button", name="Haan, darj karein").click()
+        await a.get_by_role("button", name="हाँ, लिख दीजिए").click()
         await a.wait_for_timeout(2500)
         await a.screenshot(path=OUT / "finale-open-question-390.png")
         prompt = await a.locator(".quick-reply").inner_text()
-        assert "Boliye" in prompt and await a.locator(".quick-reply .answer-actions").count() == 0, prompt
+        assert "बोलिए" in prompt and await a.locator(".quick-reply .answer-actions").count() == 0, prompt
         assert await a.locator(".house-choices button").count() > 0, prompt
         assert await earned(a) == base + 100, (await earned(a), base)
         assert await earned(b) == base, "village B saw village A's visit"
@@ -61,18 +61,20 @@ async def main():
 
         j1, j2 = await new_page(browser, "/?demo=Jury-1"), await new_page(browser, "/?demo=jury-1")
         await type_turn(j1, "Lalita, chaar mahine, BP check kiya, iron ki goli di")
-        await j1.get_by_role("button", name="Haan, darj karein").click()
+        await j1.get_by_role("button", name="हाँ, लिख दीजिए").click()
         await j1.wait_for_timeout(2500)
         assert await earned(j2) == base + 100, "shared ?demo link not shared"
         assert await earned(b) == base
 
         await a.goto(BASE + "/")
         await a.wait_for_timeout(1000)
-        await a.get_by_role("button", name="Naya demo").click()
+        await a.get_by_role("button", name="सेटिंग्स और भाषा").click()
+        await a.wait_for_timeout(300)
+        await a.get_by_role("button", name="नया अभ्यास").click()
         await a.wait_for_timeout(300)
         await a.screenshot(path=OUT / "finale-naya-demo-confirm-390.png")
         async with a.expect_navigation():
-            await a.get_by_role("button", name="Haan, naya shuru").click()
+            await a.get_by_role("button", name="हाँ, फिर से शुरू करें").click()
         await a.wait_for_timeout(1200)
         assert await earned(a) == base, "reset did not re-seed"
         assert await earned(j2) == base + 100, "reset leaked into another village"
@@ -83,7 +85,9 @@ async def main():
         page = await desk.new_page()
         await page.goto(BASE + "/?demo=jury-1")
         await page.wait_for_timeout(1500)
-        await page.get_by_role("button", name="Naya demo").click()
+        await page.get_by_role("button", name="सेटिंग्स और भाषा").click()
+        await page.wait_for_timeout(300)
+        await page.get_by_role("button", name="नया अभ्यास").click()
         await page.wait_for_timeout(300)
         await page.screenshot(path=OUT / "finale-desktop-naya-demo-1440.png")
         await browser.close()

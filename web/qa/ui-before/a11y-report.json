@@ -1,0 +1,248 @@
+{
+  "360-tour-welcome": {
+    "lang": "hi-Latn",
+    "issues": [
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.tour-help (44x44)",
+        "text": "ASHA Didi ka tour"
+      },
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.new-demo-button (44x44)",
+        "text": "Naya demo"
+      },
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.tour-mute (108x44)",
+        "text": "Awaaz band karein"
+      }
+    ]
+  },
+  "360-home": {
+    "lang": "hi-Latn",
+    "issues": [
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.tour-help (44x44)",
+        "text": "ASHA Didi ka tour"
+      },
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.new-demo-button (44x44)",
+        "text": "Naya demo"
+      }
+    ]
+  },
+  "360-household": {
+    "lang": "hi-Latn",
+    "issues": [
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.tour-help (44x44)",
+        "text": "ASHA Didi ka tour"
+      },
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.new-demo-button (44x44)",
+        "text": "Naya demo"
+      }
+    ]
+  },
+  "360-typing-sheet": {
+    "lang": "hi-Latn",
+    "issues": [
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.tour-help (44x44)",
+        "text": "ASHA Didi ka tour"
+      },
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.new-demo-button (44x44)",
+        "text": "Naya demo"
+      }
+    ]
+  },
+  "360-draft-readback": {
+    "lang": "hi-Latn",
+    "issues": [
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.tour-help (44x44)",
+        "text": "ASHA Didi ka tour"
+      },
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.new-demo-button (44x44)",
+        "text": "Naya demo"
+      },
+      {
+        "severity": "moderate",
+        "rule": "heading-order",
+        "el": "h2 -> h4"
+      }
+    ]
+  },
+  "360-result-confirmed": {
+    "lang": "hi-Latn",
+    "issues": [
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.tour-help (44x44)",
+        "text": "ASHA Didi ka tour"
+      },
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.new-demo-button (44x44)",
+        "text": "Naya demo"
+      }
+    ]
+  },
+  "360-danger-alert": {
+    "lang": "hi-Latn",
+    "issues": [
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.tour-help (44x44)",
+        "text": "ASHA Didi ka tour"
+      },
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.new-demo-button (44x44)",
+        "text": "Naya demo"
+      }
+    ]
+  },
+  "360-hisaab": {
+    "lang": "hi-Latn",
+    "issues": [
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.tour-help (44x44)",
+        "text": "ASHA Didi ka tour"
+      },
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.new-demo-button (44x44)",
+        "text": "Naya demo"
+      }
+    ]
+  },
+  "360-anm": {
+    "lang": "hi-Latn",
+    "issues": [
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.tour-help (44x44)",
+        "text": "ASHA Didi ka tour"
+      },
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.new-demo-button (44x44)",
+        "text": "Naya demo"
+      }
+    ]
+  },
+  "360-offline-home": {
+    "lang": "hi-Latn",
+    "issues": [
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.tour-help (44x44)",
+        "text": "ASHA Didi ka tour"
+      },
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.new-demo-button (44x44)",
+        "text": "Naya demo"
+      },
+      {
+        "severity": "critical",
+        "rule": "button-name",
+        "el": "a.triage-link"
+      }
+    ]
+  },
+  "360-offline-checklist": {
+    "lang": "hi-Latn",
+    "issues": [
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.tour-help (44x44)",
+        "text": "ASHA Didi ka tour"
+      },
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.new-demo-button (44x44)",
+        "text": "Naya demo"
+      },
+      {
+        "severity": "critical",
+        "rule": "button-name",
+        "el": "a.triage-link"
+      }
+    ]
+  },
+  "360-zoom200-home": {
+    "lang": "hi-Latn",
+    "issues": [
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.tour-help (44x44)",
+        "text": "ASHA Didi ka tour"
+      },
+      {
+        "severity": "minor",
+        "rule": "target-size-48",
+        "el": "button.new-demo-button (44x44)",
+        "text": "Naya demo"
+      },
+      {
+        "severity": "critical",
+        "rule": "button-name",
+        "el": "a.triage-link"
+      }
+    ]
+  },
+  "1280-home": {
+    "lang": "hi-Latn",
+    "issues": []
+  },
+  "1280-household": {
+    "lang": "hi-Latn",
+    "issues": []
+  },
+  "1280-hisaab": {
+    "lang": "hi-Latn",
+    "issues": []
+  },
+  "1280-anm": {
+    "lang": "hi-Latn",
+    "issues": []
+  }
+}

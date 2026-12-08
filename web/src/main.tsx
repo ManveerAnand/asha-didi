@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   api, ApiError, type Brain, type ConversationReply, type ConversationScreen,
@@ -7,17 +7,39 @@ import {
   type Today, type VisitType,
 } from "./api";
 import { ConversationCards, type ConversationPanel } from "./conversation";
-import { Anm } from "./anm";
-import { DesktopHome, DesktopVoice } from "./desktop";
-import { HouseholdScreen } from "./household";
+import {
+  displayName, displaySpoken, formatTime, lookupHouseholdName,
+  readSavedLang, sampleAt, saveLang, setActiveLang, t, type Lang,
+} from "./i18n";
 import { draftFrom, type OfflineDraft } from "./nlu/speech.ts";
 import { numberWordsHi } from "./nlu/numbers.ts";
 import { localVisitTime, offlineAlerts, readCache, visitId, visitQueue, writeCache } from "./offline";
-import { SAMPLE_UTTERANCES } from "./samples";
 import { Header, Hisaab, Home, VoiceDock } from "./screens";
 import { urgencyOf } from "./today";
-import { GuidedTour, hasSeenTour, rememberTour } from "./tour";
 import { Icon, Notice } from "./ui";
+
+const Anm = lazy(() => import("./anm").then((m) => ({ default: m.Anm })));
+const GuidedTour = lazy(() => import("./tour").then((m) => ({ default: m.GuidedTour })));
+const DesktopHome = lazy(() => import("./desktop").then((m) => ({ default: m.DesktopHome })));
+const DesktopVoice = lazy(() => import("./desktop").then((m) => ({ default: m.DesktopVoice })));
+const HouseholdScreen = lazy(() => import("./household").then((m) => ({ default: m.HouseholdScreen })));
+const LanguagePicker = lazy(() => import("./settings").then((m) => ({ default: m.LanguagePicker })));
+const SettingsPanel = lazy(() => import("./settings").then((m) => ({ default: m.SettingsPanel })));
+const tourKey = "asha-didi:tour-seen";
+const textScaleKey = "asha-didi:text-scale";
+const hasSeenTour = () => { try { return localStorage.getItem(tourKey) === "1"; } catch { return false; } };
+const rememberTour = () => { try { localStorage.setItem(tourKey, "1"); } catch { /* ignore */ } };
+const readTextScale = () => {
+  try {
+    const raw = Number(localStorage.getItem(textScaleKey));
+    if (raw === 0.9 || raw === 1 || raw === 1.15 || raw === 1.3) return raw;
+  } catch { /* ignore */ }
+  return 1;
+};
+const applyTextScale = (scale: number) => {
+  try { localStorage.setItem(textScaleKey, String(scale)); } catch { /* ignore */ }
+  document.documentElement.style.setProperty("--user-text-scale", String(scale));
+};
 import { AlertCard, OfflineChecklist, OfflineReview, Sheet, TranscriptForm } from "./visit";
 import { cacheNameClips, listenOffline, offlineRecognitionWorks, speakOffline, voiceStatus, type VoiceMode } from "./voice";
 import offlineLines from "./voice/offline-lines.json";
@@ -27,7 +49,7 @@ import type { VoicePhase } from "./voice-orb";
 import "./styles.css";
 
 type Page = ConversationScreen | "anm";
-type InputSheet = "samples" | "typing" | "offline";
+type InputSheet = "samples" | "typing" | "offline" | "settings";
 
 function routeFromHash(): Page {
   if (window.location.hash === "#/anm") return "anm";
@@ -42,36 +64,44 @@ function householdIdFromHash() {
   return Number.isSafeInteger(id) ? id : null;
 }
 
-const retryMessage = "Abhi baat nahi ban paayi. Phir koshish kar sakti hain.";
 const desktopQuery = "(min-width: 1024px)";
 const tourSampleNames = ["Lalita Devi", "Neelam Devi", "Kavita Kumari", "Rekha Devi"];
-const voiceMessages: Record<string, string> = {
-  "not-allowed": "Mic ki anumati nahi mili. Neeche se likh sakti hain.",
-  unsupported: "Is phone mein mic se sunna uplabdh nahi hai. Neeche se likh sakti hain.",
-  "no-speech": "Awaaz saaf nahi aayi. Dobara bol sakti hain ya likh sakti hain.",
-  network: "Awaaz abhi nahi aa rahi. Dobara bol sakti hain ya likh sakti hain.",
-};
-const voiceModes: Record<VoiceMode, string> = { sarvam: "Sarvam", browser: "Browser", none: "Band" };
+const debugMode = (() => {
+  try { return new URLSearchParams(window.location.search).get("debug") === "1"; } catch { return false; }
+})();
+
+const voiceModes: Record<VoiceMode, string> = { sarvam: "Sarvam", browser: "Browser", none: "Off" };
 const brainNames: Record<Brain, string> = { gemini: "Gemini", sarvam: "Sarvam", rules: "Rules" };
-const sheetTitles = { samples: "Sample aazmayein", typing: "Apni baat likhein", offline: "Offline visit" };
-const sampleGroups = [
-  { title: "Visit ke samples", entries: [[0, "Garbh ki jaanch"], [1, "Garbh mein khatre ka sanket"], [2, "Navjaat ko bukhar"], [4, "Teeka lagaya"], [5, "Parivar niyojan"], [6, "Ek jaise naam"]] },
-  { title: "Hisaab aur badlav", entries: [[7, "Mera hisaab"], [3, "Mahina badlein"]] },
+const sampleGroupDefs = [
+  { titleKey: "sampleGroupVisits" as const, indices: [0, 1, 2, 4, 5, 6] as const },
+  { titleKey: "sampleGroupHisaab" as const, indices: [7, 3] as const },
 ] as const;
 
-function nextPrompt({ actions, expect_reply, reply }: ConversationReply) {
+function voiceErrorText(code: string) {
+  if (code === "not-allowed") return t("voiceMicNotAllowed");
+  if (code === "unsupported") return t("voiceMicUnsupported");
+  if (code === "network") return t("voiceNetworkErr");
+  return t("voiceNoSpeech");
+}
+
+function nextPrompt({ actions, expect_reply, reply }: ConversationReply, lang: Lang) {
   if (!expect_reply) return "";
   for (const action of [...actions].reverse()) {
-    if (action.type === "disambiguate") return "Kaun sa ghar? — Card chunein ya bolein";
-    if (action.type === "show_draft") return action.draft.question?.text ?? "Sahi hai? — Haan ya Badlo";
+    if (action.type === "disambiguate") return t("quickPromptPickHome", undefined, lang);
+    if (action.type === "show_draft") {
+      return displaySpoken(action.draft.question, lang) || t("quickPromptConfirm", undefined, lang);
+    }
   }
-  return reply.text.trim().split(/(?<=[.!?])\s+/).reverse().find((sentence) => sentence.endsWith("?")) ?? reply.text;
+  const shown = displaySpoken(reply, lang);
+  return shown.trim().split(/(?<=[.!?।])\s+/).reverse().find((sentence) => sentence.endsWith("?")) ?? shown;
 }
 
 type OfflineTurn = { draft: OfflineDraft; transcript: string };
 type OfflineForm = { initial?: QueuedVisit; audio?: Blob; transcript?: string };
-const offlineYes = /^(haan|han|haa|yes|हाँ|हां|हा|sahi hai|सही है|likh do|लिख दो|theek hai|ठीक है|darj|दर्ज|submit|sabmit|सबमिट)/i;
-const offlineChange = /^(?:badlo|बदलो|galat|गलत|(?:nahi|nahin|no|नहीं|नही)[.!।]*$)/i;
+type UndoEntry = { kind: "offline"; visit: QueuedVisit } | { kind: "online"; transcript: string };
+
+const offlineYes = /^(haan|han|haa|yes|हाँ|हां|हा|sahi hai|सही है|likh do|लिख दो|likh dijiye|लिख दीजिए|theek hai|ठीक है|darj|दर्ज|submit|sabmit|सबमिट)/i;
+const offlineChange = /^(?:badlo|बदलो|badalna|बदलना|galat|गलत|(?:nahi|nahin|no|नहीं|नही)[.!।]*$)/i;
 
 function visitFrom(turn: OfflineTurn): QueuedVisit {
   const fields = turn.draft.fields;
@@ -92,6 +122,30 @@ function keepDraft(panels: ConversationPanel[]) {
 }
 
 function App() {
+  const initialSavedLang = readSavedLang();
+  const [lang, setLangState] = useState<Lang>(() => {
+    const chosen = initialSavedLang ?? "hi";
+    setActiveLang(chosen);
+    return chosen;
+  });
+  const [showLangPicker, setShowLangPicker] = useState(() => !initialSavedLang && !hasSeenTour());
+  const [textScale, setTextScaleState] = useState(() => {
+    const scale = readTextScale();
+    applyTextScale(scale);
+    return scale;
+  });
+
+  function chooseLang(next: Lang) {
+    saveLang(next);
+    setLangState(next);
+    setShowLangPicker(false);
+  }
+
+  function changeTextScale(next: number) {
+    applyTextScale(next);
+    setTextScaleState(next);
+  }
+
   const [page, setPage] = useState(routeFromHash);
   const [desktop, setDesktop] = useState(() => window.matchMedia(desktopQuery).matches);
   const [householdId, setHouseholdId] = useState(householdIdFromHash);
@@ -118,7 +172,6 @@ function App() {
   const offlineTurnRef = useRef<OfflineTurn | null>(null);
   const [mode, setMode] = useState<VoiceMode>("none");
   const [brain, setBrain] = useState<Brain | null>(null);
-  // Show which brain will answer before the first turn (same provider order as the server).
   useEffect(() => {
     fetch("/api/health").then((r) => r.json())
       .then((h) => setBrain((b) => b ?? (h.keys?.gemini ? "gemini" : h.keys?.sarvam ? "sarvam" : "rules")))
@@ -126,6 +179,7 @@ function App() {
   }, []);
   const [highlighted, setHighlighted] = useState(false);
   const [sheet, setSheet] = useState<InputSheet | null>(null);
+  const [typingSeed, setTypingSeed] = useState("");
   const [sampleTurn, setSampleTurn] = useState<string | null>(null);
   const [panels, setPanels] = useState<ConversationPanel[]>([]);
   const [expectReply, setExpectReply] = useState(false);
@@ -137,6 +191,8 @@ function App() {
   const [prompt, setPrompt] = useState("");
   const [voiceMessage, setVoiceMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [undoEntry, setUndoEntry] = useState<UndoEntry | null>(null);
+  const undoTimer = useRef<number>();
   const [tourOpen, setTourOpen] = useState(false);
   const [tourPending, setTourPending] = useState(() => !hasSeenTour());
   const [tourStep, setTourStep] = useState(-1);
@@ -156,6 +212,34 @@ function App() {
   const tourPrior = useRef<{ session: string | null; panels: ConversationPanel[] } | null>(null);
   const tourUsed = useRef(new Set<number>());
   const tourCue = useRef<(() => Promise<void>) | null>(null);
+  const langRef = useRef(lang);
+  langRef.current = lang;
+
+  function armUndo(entry: UndoEntry) {
+    window.clearTimeout(undoTimer.current);
+    setUndoEntry(entry);
+    undoTimer.current = window.setTimeout(() => setUndoEntry(null), 10_000);
+  }
+
+  async function triggerUndo() {
+    const current = undoEntry;
+    if (!current) return;
+    window.clearTimeout(undoTimer.current);
+    setUndoEntry(null);
+    if (current.kind === "offline") {
+      await visitQueue.remove(current.visit.client_id);
+      setQueueCount((count) => Math.max(0, count - 1));
+      openOfflineForm({ initial: current.visit, transcript: current.visit.transcript, audio: current.visit.audio });
+      setVoiceMessage(t("undoDoneNote"));
+    } else {
+      setTypingSeed(current.transcript);
+      if (!desktop) openSheet("typing");
+      else {
+        desktopInput.current?.focus();
+        setVoiceMessage(t("undoDoneNote"));
+      }
+    }
+  }
 
   useEffect(() => {
     const query = window.matchMedia(desktopQuery);
@@ -194,7 +278,7 @@ function App() {
     if (actionLocked.current) return;
     setFailure(null);
     setSheet(null);
-    // Closing drops an unconfirmed offline turn so the next utterance starts a new visit.
+    setTypingSeed("");
     setOfflineTurn(null);
     setOfflineForm(null);
   }
@@ -222,11 +306,12 @@ function App() {
     window.scrollTo(0, 0);
   }
 
-  const tourAvailable = phase === "idle" && !busy && !sheet;
+  const tourAvailable = phase === "idle" && !busy && (!sheet || sheet === "settings") && !showLangPicker;
 
   function openTour() {
     if (!tourAvailable || listening.current || actionLocked.current) return;
     stopVoice();
+    setSheet(null);
     rememberTour();
     moveTour(-1);
     setTourPending(false);
@@ -252,7 +337,7 @@ function App() {
       orb?.focus({ preventScroll: true });
       if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         orb?.querySelector(".voice-orb")?.animate(
-          [{ transform: "scale(1)" }, { transform: "scale(1.15)" }, { transform: "scale(1)" }],
+          [{ transform: "scale(1)" }, { transform: "scale(1.12)" }, { transform: "scale(1)" }],
           { duration: 640, easing: "ease-in-out" },
         );
       }
@@ -260,8 +345,8 @@ function App() {
   }
 
   useEffect(() => {
-    if (tourPending && tourAvailable) openTour();
-  }, [tourPending, tourAvailable]);
+    if (tourPending && !showLangPicker && phase === "idle" && !busy && !sheet) openTour();
+  }, [tourPending, showLangPicker, phase, busy, sheet]);
 
   function moveTour(step: number) {
     tourStage.current = step;
@@ -317,15 +402,16 @@ function App() {
     submit(`${tourSample.name}, ${tourSample.pregnancy_month} mahine, BP check kiya`, undefined, true, true);
   }
 
-  async function run(action: () => Promise<void>, text = retryMessage) {
+  async function run(action: () => Promise<void>, text?: string) {
     if (actionLocked.current) return;
     actionLocked.current = true;
     setBusy(true);
     setFailure(null);
+    const errText = text ?? t("voiceRetryGeneric", undefined, langRef.current);
     try {
       await action();
     } catch {
-      setFailure({ text, retry: () => void run(action, text) });
+      setFailure({ text: errText, retry: () => void run(action, errText) });
     } finally {
       actionLocked.current = false;
       setBusy(false);
@@ -335,7 +421,7 @@ function App() {
   async function loadToday() {
     try {
       setToday(await api.today());
-      setTodayUpdatedAt(new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }));
+      setTodayUpdatedAt(formatTime(new Date(), langRef.current));
       setHomeFailed(false);
     } catch {
       setHomeFailed(true);
@@ -369,7 +455,6 @@ function App() {
         setHouseholdsCachedAt(stamp);
         writeCache("households", data);
         writeCache("households-updated", stamp);
-        // Bulbul clips of each name, so an offline readback can say it (morning pre-load, new household).
         void cacheNameClips(data.map((household) => household.name_hi || household.name));
       }),
       api.rules().then((data) => { setRules(data); writeCache("rules", data); }),
@@ -405,7 +490,10 @@ function App() {
       syncRunning.current = false;
       if (sent) {
         refreshHome();
-        const note = { text: `${sent} ${offlineLines.sent.text}`, speech: `${numberWordsHi(sent)} ${offlineLines.sent.speech}` };
+        const note = {
+          text: t("offlineSyncedLine", { count: sent }, langRef.current),
+          speech: `${numberWordsHi(sent)} ${offlineLines.sent.speech}`,
+        };
         setSyncNote(note.text);
         window.setTimeout(() => setSyncNote(""), 8000);
         if (!listening.current && !actionLocked.current) void sayOffline(note, false);
@@ -420,8 +508,9 @@ function App() {
 
   async function sayOffline(reply: SpokenText, listenAfter: boolean) {
     const epoch = stopVoice();
-    setSpokenCaption(reply.text);
-    setLastReply(reply.text);
+    const visible = displaySpoken(reply, langRef.current);
+    setSpokenCaption(visible);
+    setLastReply(visible);
     setPhase("speaking");
     await speakOffline(reply.speech);
     if (epoch !== voiceEpoch.current) return;
@@ -433,12 +522,12 @@ function App() {
   function openOfflineForm(form: OfflineForm | null) {
     setOfflineTurn(null);
     setOfflineForm(form);
-    setChecklistName(households.find((item) => item.id === form?.initial?.household_id)?.name ?? "");
+    const found = households.find((item) => item.id === form?.initial?.household_id);
+    setChecklistName(found ? displayName(found, langRef.current) : "");
     setFailure(null);
     setSheet("offline");
   }
 
-  // Offline voice: the phone's recogniser if it works without network, else a recording kept for the server.
   async function captureOffline() {
     if (actionLocked.current) return;
     setOfflineDanger([]);
@@ -451,8 +540,7 @@ function App() {
         signal: controller.signal,
         onState: (state) => { if (!controller.signal.aborted && !active.stopped) setPhase(state); },
         onPartial: (text) => { if (!controller.signal.aborted) setPartial(text); },
-        // Shown as the listening caption: no recogniser offline, so we keep the recording instead.
-        onRecording: () => setPartial("Net nahi hai. Boliye, awaaz phone mein rakh rahi hoon."),
+        onRecording: () => setPartial(t("voiceOfflineRecording", undefined, langRef.current)),
       });
       if (epoch !== voiceEpoch.current) return;
       if (heard.transcript.trim()) offlineHeard(heard.transcript.trim());
@@ -464,7 +552,9 @@ function App() {
       if (controller.signal.aborted || active.stopped) return;
       const code = error instanceof Error ? error.message : "no-speech";
       if (code === "unsupported" || code === "not-allowed") openOfflineForm(null);
-      setVoiceMessage(code === "no-speech" ? offlineLines["not-heard"].text : voiceMessages[code] ?? voiceMessages["no-speech"]);
+      setVoiceMessage(code === "no-speech"
+        ? displaySpoken(offlineLines["not-heard"], langRef.current)
+        : voiceErrorText(code));
     } finally {
       if (listening.current?.controller === controller) {
         listening.current = undefined;
@@ -479,11 +569,10 @@ function App() {
     setLastHeard(transcript);
     if (pending && offlineChange.test(transcript)) return changeOffline();
     if (pending && !pending.draft.missing.length && offlineYes.test(transcript)) return confirmOffline();
-    // Like an online correction turn: a later utterance revises the pending draft.
     const draft = draftFrom(transcript, households, undefined, pending?.draft.fields);
     setOfflineTurn({ draft, transcript: pending ? `${pending.transcript}. ${transcript}` : transcript });
     setOfflineForm(null);
-    setChecklistName(draft.fields.beneficiary_name ?? "");
+    setChecklistName(lookupHouseholdName(draft.fields.beneficiary_id, draft.fields.beneficiary_name, households, langRef.current));
     setSheet("offline");
     void sayOffline(draft.question ?? draft.readback, true);
   }
@@ -550,7 +639,6 @@ function App() {
     window.addEventListener("offline", disconnect);
     if (navigator.onLine) reconnect();
     else {
-      // The service worker answers these from the last online copy.
       refreshHome();
       void syncQueue();
     }
@@ -561,6 +649,7 @@ function App() {
       window.removeEventListener("offline", disconnect);
       listening.current?.controller.abort();
       cancelSpeech();
+      window.clearTimeout(undoTimer.current);
     };
   }, []);
 
@@ -591,10 +680,10 @@ function App() {
             if (tourStage.current === 2) {
               const name = tourSample?.aliases.find((alias) => /^[a-z]+$/i.test(alias)) ?? tourSample?.name.split(" ")[0];
               if (name && (transcript.toLowerCase().includes(name.toLowerCase()) || transcript.includes(tourSample!.name_hi.split(" ")[0]))) runTourSample();
-              else setVoiceMessage("Dikhaya hua naam boliye ya sample chalaiye.");
+              else setVoiceMessage(t("tourPracticeMismatch", undefined, langRef.current));
             } else if (tourStage.current === 3) {
               if (/^(haan|han|yes|हाँ|हां|सही है|sahi hai)(?:\s+(?:didi|दीदी))?[.!।]*$/iu.test(transcript.trim())) submit("haan darj karo");
-              else setVoiceMessage("Haan boliye ya darj karne ka button dabaiye.");
+              else setVoiceMessage(t("tourPracticeConfirmHint", undefined, langRef.current));
             } else submit(transcript.trim());
             return;
           }
@@ -605,7 +694,7 @@ function App() {
             setPartial("");
             continue;
           }
-          setVoiceMessage(voiceMessages[code] ?? voiceMessages["no-speech"]);
+          setVoiceMessage(voiceErrorText(code));
           return;
         }
       }
@@ -619,8 +708,9 @@ function App() {
   }
 
   async function say(reply: SpokenText, expectReply: boolean, epoch: number, readToday: boolean, practiceCue = false) {
-    setSpokenCaption(reply.text);
-    setLastReply(reply.text);
+    const visible = displaySpoken(reply, langRef.current);
+    setSpokenCaption(visible);
+    setLastReply(visible);
     setPhase("speaking");
     setHighlighted(readToday);
     await speak(reply.speech);
@@ -653,11 +743,13 @@ function App() {
           setEarned(action.result.earned_total);
           setConfirmedHousehold(action.result.visit.household_id);
           if (action.result.alerts.length) navigator.vibrate?.([160, 80, 160]);
+          else navigator.vibrate?.(40);
+          if (action.result.visit.transcript) armUndo({ kind: "online", transcript: action.result.visit.transcript });
           void loadToday();
           break;
         case "show_today":
           setToday(action.today);
-          setTodayUpdatedAt(new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }));
+          setTodayUpdatedAt(formatTime(new Date(), langRef.current));
           setHomeFailed(false);
           nextPage = infoPage = "home";
           nextPanels ??= [];
@@ -719,11 +811,12 @@ function App() {
             setPanels([]);
             setScreen("household", target);
             setExpectReply(false);
-            setVoiceMessage("Visit darj ho chuki hai.");
+            setVoiceMessage(t("draftAlreadySaved", undefined, langRef.current));
             refreshHome();
-          } else setFailure({ text: "Nayi visit nahi mili. Darj karne ki koshish dobara karein.", retry: () => submit(transcript) });
+          } else setFailure({ text: t("draftNotFoundRetry", undefined, langRef.current), retry: () => submit(transcript) });
         };
-        setFailure({ text: "Visit ka status check karein", retry: () => void run(check, "Visit ka status check karein") });
+        const checkMsg = t("draftCheckSaved", undefined, langRef.current);
+        setFailure({ text: checkMsg, retry: () => void run(check, checkMsg) });
         return;
       }
       if (epoch !== voiceEpoch.current) return;
@@ -742,7 +835,7 @@ function App() {
         setPanels([]);
         goHome();
         moveTour(2);
-        setVoiceMessage("Is ghar ki visit darj hai. Doosra sample taiyaar kar rahe hain.");
+        setVoiceMessage(t("tourPracticeDuplicate", undefined, langRef.current));
         return;
       } else if (stage === 3 && confirmed) {
         setTourSaved(confirmed.result.claim_lines.length > 0);
@@ -755,12 +848,13 @@ function App() {
       if (epoch !== voiceEpoch.current) return;
       setBrain(response.brain);
       setSheet(null);
+      setTypingSeed("");
       const expect = response.expect_reply && !(stage === 3 && confirmed);
       setExpectReply(expect);
-      setPrompt(expect ? nextPrompt(response) : "");
+      setPrompt(expect ? nextPrompt(response, langRef.current) : "");
       const readToday = applyReply(response);
       void say(response.reply, expect || (selectedHousehold !== undefined && beneficiary === selectedHousehold), epoch, readToday, stage === 2);
-    }, isSample ? "Sample abhi nahi chal paaya. Dobara chalayein." : undefined);
+    }, isSample ? t("sampleFailed", undefined, langRef.current) : undefined);
   }
 
   function tapMic() {
@@ -781,21 +875,22 @@ function App() {
       setQueueCount((count) => count + 1);
       setSheet(null);
       setOfflineForm(null);
+      armUndo({ kind: "offline", visit });
       const household = households.find((item) => item.id === visit.household_id);
       const alerts = household && rules && visit.confirmed !== false
         ? offlineAlerts(rules.danger_rules, household, visit.visit_type, visit.symptoms, new Date(visit.recorded_at), visit.child_age_days) : [];
       setOfflineDanger(alerts);
       if (alerts.length) navigator.vibrate?.([160, 80, 160]);
+      else navigator.vibrate?.(40);
       const lines = navigator.onLine ? alerts : [...alerts, offlineLines.saved];
       if (lines.length) void sayOffline({ text: lines.map((line) => line.text).join(" "), speech: lines.map((line) => line.speech).join(" ") }, false);
       void navigator.serviceWorker?.ready
         .then((registration) => (registration as ServiceWorkerRegistration & { sync?: { register(tag: string): Promise<void> } }).sync?.register("visits"))
         .catch(() => {});
       if (navigator.onLine) void syncQueue();
-    }, "Visit phone mein save nahi hui. Phir koshish karein.");
+    }, t("offlineSaveFailed", undefined, langRef.current));
   }
 
-  // The tap form keeps what a voice turn already heard (readings, notes, transcript, recording).
   function saveChecklist(visit: QueuedVisit) {
     const form = offlineForm;
     const initial = form?.initial;
@@ -816,7 +911,7 @@ function App() {
   }
 
   useEffect(() => {
-    if (!desktop || page === "anm" || sheet || (tourOpen && tourStep !== 2 && tourStep !== 3)) return;
+    if (!desktop || page === "anm" || sheet || showLangPicker || (tourOpen && tourStep !== 2 && tourStep !== 3)) return;
     const keyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
       if (event.key === "Escape" && (listening.current || phase !== "idle")) {
@@ -835,112 +930,148 @@ function App() {
   });
 
   const failureNotice = failure && <Notice onRetry={failure.retry}>{failure.text}</Notice>;
-  const openType = () => {
+  const openType = (seed = "") => {
+    setTypingSeed(seed);
     if (!desktop) openSheet("typing");
     else {
       stopVoice();
-      desktopInput.current?.focus();
+      if (desktopInput.current) {
+        if (seed) desktopInput.current.value = seed;
+        desktopInput.current.focus();
+      }
     }
   };
   const quickReply = expectReply && online && !panels.some((panel) => panel.type === "show_draft" || panel.type === "disambiguate" || panel.type === "duplicate");
-  // Haan/Nahi only for yes/no questions; an open question ("Agla ghar kaunsa hai?") gets a household picker or a speak hint.
-  const openQuestion = /\b(kaun|kaunsa|kis|kise|kiske|kiska|kiski|kitne|kitna|kitni|kahan|kab|kaise|naam)\b/i.test(prompt);
-  const houseChoices = openQuestion && /ghar|kiske|naam/i.test(prompt) ? (today?.items ?? []).filter((item) => !item.done_today).slice(0, 6) : [];
+  const openQuestion = /\b(kaun|kaunsa|kis|kise|kiske|kiska|kiski|kitne|kitna|kitni|kahan|kab|kaise|naam)\b|कौन|किस|कितन|कहाँ|कब|कैसे|नाम/iu.test(prompt);
+  const houseChoices = openQuestion && /ghar|kiske|naam|घर|नाम|किसके/iu.test(prompt) ? (today?.items ?? []).filter((item) => !item.done_today).slice(0, 6) : [];
   const quickActions = quickReply && <div className="card stack quick-reply">
     {prompt && <p>{prompt}</p>}
     {openQuestion ? <>
       {houseChoices.length > 0 && <div className="house-choices">
         {houseChoices.map((item) => <button key={item.household_id} type="button" className="button button--outline" disabled={busy}
-          onClick={() => submit(item.name)}>{item.name}</button>)}
+          onClick={() => submit(item.name)}>{displayName(item, lang)}</button>)}
       </div>}
-      <p className="quick-hint"><Icon name="mic" size={18} /> Boliye{houseChoices.length > 0 ? " ya ghar chunein" : ""}</p>
+      <p className="quick-hint"><Icon name="mic" size={18} /> {houseChoices.length > 0 ? t("quickHintSpeakOrPick") : t("quickHintSpeak")}</p>
     </> : <div className="answer-actions">
-      <button className="button button--gold" disabled={busy} onClick={() => submit("haan")}><Icon name="check" /> Haan</button>
-      <button className="button button--outline" disabled={busy} onClick={() => submit("nahi")}>Nahi</button>
+      <button type="button" className="button button--gold" disabled={busy} onClick={() => submit("haan")}><Icon name="check" /> {t("quickYes")}</button>
+      <button type="button" className="button button--outline" disabled={busy} onClick={() => submit("nahi")}>{t("quickNo")}</button>
     </div>}
   </div>;
+
   const openingMic = phase === "opening";
   const viewingInfo = page === "home" || page === "hisaab" || page === "household";
   const suspendedDraft = viewingInfo ? pendingDraft(panels) : undefined;
-  const pendingLine = `Phone mein ${queueCount} visit · net aate hi bhejungi`;
-  // Offline the mic still works (see captureOffline); "Likhein" opens the tap checklist.
+  const pendingLine = t("offlineQueuedLine", { count: queueCount });
   const voice = page === "anm" || desktop ? null : <VoiceDock phase={openingMic ? "idle" : phase} waiting={!openingMic && busy}
     partial={partial} spoken={spokenCaption} prompt={online ? prompt : ""}
-    message={openingMic ? "Mic khul raha hai…" : voiceMessage || (online ? "" : "Net nahi hai · boliye, phone mein likh lungi")}
-    offline={false} failure={!openingMic && !sheet ? failure : null}
-    onMic={tapMic} onSamples={() => openSheet("samples")} onType={online ? openType : () => openOfflineForm(null)} />;
-  const resumeVisit = suspendedDraft && <button className="draft-resume" onClick={() => {
-      setScreen("draft");
-      window.scrollTo(0, 0);
-    }}>
-      <span>Visit jaari hai: <strong>{suspendedDraft.fields.beneficiary_name || "Naam baaki"}</strong></span>
-      <span className="draft-resume-action">· Wapas jaayein <Icon name="arrow" size={17} /></span>
-    </button>;
+    message={openingMic ? t("voiceOpening") : voiceMessage || (online ? "" : t("voiceOfflineHint"))}
+    offline={!online} failure={!openingMic && !sheet ? failure : null}
+    onMic={tapMic} onSamples={() => openSheet("samples")} onType={online ? () => openType() : () => openOfflineForm(null)} />;
+
+  const resumeDraftName = suspendedDraft
+    ? lookupHouseholdName(suspendedDraft.fields.beneficiary_id, suspendedDraft.fields.beneficiary_name, households, lang) || t("draftResumeMissingName")
+    : "";
+  const resumeVisit = suspendedDraft && <button type="button" className="draft-resume" onClick={() => {
+    setScreen("draft");
+    window.scrollTo(0, 0);
+  }}>
+    <span>{t("draftResumeLabel", { name: resumeDraftName })}</span>
+    <span className="draft-resume-action">· {t("draftResumeAction")} <Icon name="arrow" size={17} /></span>
+  </button>;
+
   const offlineStatus = !online && page !== "anm" && <p className="offline-status" role="status"><Icon name="offline" size={19} />
-    {queueCount > 0 ? pendingLine : "Internet band hai"}</p>;
+    {queueCount > 0 ? pendingLine : t("offlineBanner")}</p>;
+
   const offlineAlertCard = page !== "anm" && offlineDanger.length > 0 && <AlertCard alerts={offlineDanger} action={
-    <button className="button button--danger" type="button" onClick={() => setOfflineDanger([])}>Theek hai</button>
+    <button className="button button--danger" type="button" onClick={() => setOfflineDanger([])}>{t("dangerDismiss")}</button>
   } />;
+
+  const undoBanner = undoEntry && page !== "anm" && <div className="undo-bar" role="status">
+    <span>{t("undoSavedMessage")}</span>
+    <button type="button" className="button button--outline" onClick={() => void triggerUndo()}>
+      <Icon name="undo" size={18} /> {t("undoButton")}
+    </button>
+  </div>;
+
   const surface = <>
-    {(page === "draft" || page === "result") && <ConversationCards panels={panels} expectReply={expectReply}
+    {(page === "draft" || page === "result") && <ConversationCards panels={panels} households={households} expectReply={expectReply}
       reviewing={phase === "speaking"} prompt={prompt} busy={busy || !online}
-      onTurn={submit} onType={openType} onDone={goHome} />}
-    {page === "household" && householdId !== null && <HouseholdScreen key={householdId} id={householdId}
+      onTurn={submit} onType={() => openType()} onEditField={(field) => openType(`${field} `)} onDone={goHome} />}
+    {page === "household" && householdId !== null && <Suspense fallback={null}><HouseholdScreen key={householdId} id={householdId}
       added={householdAdded === householdId}
       offline={!online} busy={busy} onStart={(household) =>
-        submit(`${household.name} (${household.summary_text})`, household.id, true)} />}
+        submit(`${household.name} (${household.summary_text})`, household.id, true)} /></Suspense>}
     {page === "hisaab" && <Hisaab
-      data={hisaab} failed={hisaabFailed} onRetry={() => void loadHisaab()} onSpeak={() => submit("Mera hisaab")}
+      data={hisaab} households={households} failed={hisaabFailed} onRetry={() => void loadHisaab()} onSpeak={() => submit("Mera hisaab")}
       busy={busy || !online}
     />}
   </>;
+
   const featured = desktop ? today?.items.find((item) => urgencyOf(item) === "danger") ?? today?.items.find((item) => !item.done_today) : undefined;
-  const home = <Home today={today} updatedAt={todayUpdatedAt} earned={earned} highlighted={highlighted} offline={!online} actions={desktop ? undefined : quickActions} voice={voice} sidebar={desktop} featuredId={featured?.household_id}
-      failed={homeFailed} onRetry={() => void loadToday()} onSpeak={() => submit("Aaj kahan jaana hai?")}
-      onHisaab={() => submit("Mera hisaab")} busy={busy} confirmedHousehold={confirmedHousehold} />;
+  const home = <Home today={today} updatedAt={todayUpdatedAt} earned={earned} highlighted={highlighted} offline={!online}
+    actions={desktop ? undefined : quickActions} voice={voice} sidebar={desktop} featuredId={featured?.household_id}
+    failed={homeFailed} onRetry={() => void loadToday()} onSpeak={() => submit("Aaj kahan jaana hai?")}
+    onHisaab={() => submit("Mera hisaab")} busy={busy} confirmedHousehold={confirmedHousehold} />;
+
   const queueNotice = page !== "anm" && online && queueCount > 0 && <Notice onRetry={syncFailed ? () => void syncQueue() : undefined}>
-      <Icon name="offline" /> Phone mein save hai · {queueCount} {queueCount === 1 ? "visit" : "visits"}
-      {queueConflict && <><br />Ek visit pehle se judi hai. Uski offline copy phone mein hai.</>}
-    </Notice>;
-  const syncStatus = page !== "anm" && syncNote && <p className="offline-status" role="status"><Icon name="check" size={19} /> {syncNote}</p>;
+    <Icon name="offline" /> {t("offlineOnlineQueued", { count: queueCount })}
+    {queueConflict && <><br />{t("offlineConflictNote")}</>}
+  </Notice>;
+
+  const syncStatus = page !== "anm" && syncNote && <p className="offline-status offline-status--synced" role="status">
+    <Icon name="check" size={19} /> {syncNote}
+  </p>;
+
   const heard = partial || lastHeard;
   const desktopScreen = desktop && page !== "anm";
-  const practiceName = tourSample?.aliases.find((alias) => /^[a-z]+$/i.test(alias)) ?? tourSample?.name.split(" ")[0];
-  const guideTryBox = desktop && tourStep === 2 && !!practiceName && !!voiceMessage && phase === "idle";
+  const practiceAudioKey = tourSample?.aliases.find((alias) => /^[a-z]+$/i.test(alias)) ?? tourSample?.name.split(" ")[0];
+  const practiceDisplayName = tourSample ? displayName(tourSample, lang).split(" ")[0] : undefined;
+  const guideTryBox = desktop && tourStep === 2 && !!practiceDisplayName && !!voiceMessage && phase === "idle";
+  const sheetTitles: Record<InputSheet, string> = {
+    samples: t("sheetExamples"),
+    typing: t("sheetTyping"),
+    offline: t("sheetOffline"),
+    settings: t("settingsTitle"),
+  };
+
   return <div className={`app${page === "anm" ? " app--anm" : desktop ? " app--workspace" : " app--has-dock"}${!desktop && page === "home" ? " app--today" : ""}`}>
-    <Header anm={page === "anm"} desktop={desktop} today={today} earned={earned} onTour={openTour} tourAvailable={tourAvailable} onHome={(event) => {
-      if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-        event.preventDefault();
-        if (tourOpen && page === "anm") closeTour(false);
-        goHome();
-      }
-    }} />
+    <Header anm={page === "anm"} desktop={desktop} today={today} earned={earned}
+      onSettings={() => openSheet("settings")}
+      onHome={(event) => {
+        if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+          event.preventDefault();
+          if (tourOpen && page === "anm") closeTour(false);
+          goHome();
+        }
+      }} />
     {desktopScreen && <div className="desktop-workspace">
-      <aside className="desktop-sidebar" aria-label="Aaj ki visits aur kamai" data-tour="sidebar">{home}</aside>
+      <aside className="desktop-sidebar" aria-label={t("desktopSidebarAria")} data-tour="sidebar">{home}</aside>
       <div className="desktop-center" ref={center}>
         <div className="desktop-center-content">
-        {resumeVisit}
-        {offlineStatus}
-        {offlineAlertCard}
-        {heard && <div className="desktop-context"><Icon name="mic" size={20} /><div><strong>Aapne kaha</strong><p>{heard}</p></div></div>}
-        {page === "home" && <DesktopHome today={today} featured={featured} hisaab={hisaab} earned={earned} offline={!online} busy={busy}
-          onStart={(item) => submit(item.name, item.household_id, true)} />}
-        {surface}
-        {quickActions}
-        {lastReply && <div className="desktop-context desktop-context--reply"><Icon name="speaker" size={21} /><div><strong>Didi ka jawab</strong><p>{lastReply}</p></div></div>}
-        {queueNotice}
-        {syncStatus}
+          {resumeVisit}
+          {offlineStatus}
+          {undoBanner}
+          {offlineAlertCard}
+          {heard && <div className="desktop-context"><Icon name="mic" size={20} /><div><strong>{t("voiceHeardLabel")}</strong><p>{heard}</p></div></div>}
+          {page === "home" && <Suspense fallback={null}><DesktopHome today={today} featured={featured} hisaab={hisaab} earned={earned} offline={!online} busy={busy}
+            onStart={(item) => submit(item.name, item.household_id, true)} /></Suspense>}
+          {surface}
+          {quickActions}
+          {lastReply && <div className="desktop-context desktop-context--reply"><Icon name="speaker" size={21} /><div><strong>{t("voiceReplyLabel")}</strong><p>{lastReply}</p></div></div>}
+          {queueNotice}
+          {syncStatus}
         </div>
       </div>
-      <DesktopVoice phase={phase} busy={busy} online={online}
+      <Suspense fallback={null}><DesktopVoice phase={phase} busy={busy} online={online}
         caption={voiceMessage || (phase === "listening" ? partial : spokenCaption || prompt)} failure={!sheet ? failure : null}
         inputRef={desktopInput} onMic={tapMic} onTurn={submit} onSample={(text) => submit(text, undefined, false, true)}
-        practiceName={guideTryBox ? practiceName : undefined} onPractice={runTourSample} />
+        practiceName={guideTryBox ? practiceDisplayName : undefined} onPractice={runTourSample} /></Suspense>
     </div>}
-    {page === "anm" && <Anm households={households} />}
+    {page === "anm" && <Suspense fallback={null}><Anm households={households} desktop={desktop} /></Suspense>}
     {!desktop && <>
       {resumeVisit}
       {offlineStatus}
+      {undoBanner}
       {offlineAlertCard}
       {surface}
       {page === "home" && home}
@@ -949,42 +1080,52 @@ function App() {
       {syncStatus}
       {page !== "home" && voice}
     </>}
-    {sheet && <Sheet title={sheetTitles[sheet]} subtitle={sheet === "offline" ? checklistName : undefined} short={sheet !== "offline"} onClose={closeSheet} locked={busy}>
-      {sheet !== "samples" && failureNotice}
+    {sheet && <Sheet title={sheetTitles[sheet]} subtitle={sheet === "offline" ? checklistName : undefined}
+      short={sheet !== "offline" && sheet !== "settings"} onClose={closeSheet} locked={busy}>
+      {sheet !== "samples" && sheet !== "settings" && failureNotice}
       {sheet === "samples" && <div className="stack samples">
-        {sampleGroups.map(({ title, entries }) => <section key={title} className="stack">
-          <h3>{title}</h3>
-          {entries.map(([index, label]) => {
-            const sample = SAMPLE_UTTERANCES[index];
+        {sampleGroupDefs.map(({ titleKey, indices }) => <section key={titleKey} className="stack">
+          <h3>{t(titleKey)}</h3>
+          {indices.map((index) => {
+            const sample = sampleAt(index, lang);
             return <div key={sample.transcript} className="stack">
-          {failure && sampleTurn === sample.transcript && <div role="status" tabIndex={-1} ref={(el) => el?.focus({ preventScroll: true })}>{failure.text}</div>}
-          <button className="sample-choice" disabled={busy || !online}
-          onClick={() => { setSampleTurn(sample.transcript); submit(sample.transcript, undefined, false, true); }}>
-          <Icon name="speaker" size={27} /><span><strong>{label}</strong><span>{sample.transcript}</span></span><Icon name="arrow" size={22} />
-          </button></div>;
+              {failure && sampleTurn === sample.transcript && <div role="status" tabIndex={-1} ref={(el) => el?.focus({ preventScroll: true })}>{failure.text}</div>}
+              <button type="button" className="sample-choice" disabled={busy || !online}
+                onClick={() => { setSampleTurn(sample.transcript); submit(sample.transcript, undefined, false, true); }}>
+                <Icon name="speaker" size={26} />
+                <span><strong>{sample.title}</strong><span>{sample.display}</span></span>
+                <Icon name="arrow" size={20} />
+              </button>
+            </div>;
           })}
         </section>)}
-        <details className="samples-providers"><summary>Demo details</summary><small>Samajh: {brain ? brainNames[brain] : "…"} · Awaaz: {voiceModes[mode]}</small></details>
+        {debugMode && <details className="samples-providers">
+          <summary>{t("debugTitle")}</summary>
+          <small>{t("debugSummary", { brain: brain ? brainNames[brain] : "…", voice: voiceModes[mode] })}</small>
+        </details>}
       </div>}
-      {sheet === "typing" && <TranscriptForm correction={page === "draft"} onSubmit={submit} disabled={busy || !online} />}
-      {sheet === "offline" && offlineTurn && <OfflineReview draft={offlineTurn.draft} transcript={offlineTurn.transcript}
+      {sheet === "typing" && <TranscriptForm correction={page === "draft"} initialText={typingSeed} onSubmit={submit} disabled={busy || !online} />}
+      {sheet === "offline" && offlineTurn && <OfflineReview draft={offlineTurn.draft} households={households} transcript={offlineTurn.transcript}
         listening={phase === "listening" || phase === "opening"} partial={partial} busy={busy}
         onYes={confirmOffline} onChange={changeOffline} onMic={tapMic} />}
       {sheet === "offline" && !offlineTurn && <OfflineChecklist key={offlineForm?.initial?.client_id ?? "blank"} households={households}
         cachedAt={householdsCachedAt} rules={rules} onSave={saveChecklist} busy={busy} onHouseholdChange={setChecklistName}
         initial={offlineForm?.initial} onSaveAudio={offlineForm?.audio ? saveAudioOnly : undefined}
         onRetry={() => void cacheChecklist()} />}
+      {sheet === "settings" && <Suspense fallback={null}><SettingsPanel lang={lang} onLang={chooseLang} textScale={textScale} onTextScale={changeTextScale}
+        onTour={openTour} tourAvailable={tourAvailable} /></Suspense>}
     </Sheet>}
-    {tourOpen && <GuidedTour index={tourStep} onMove={guideTo} onClose={closeTour} todayReady={Boolean(today)}
-      desktop={desktop} page={page} practiceName={practiceName} tryBox={guideTryBox} practiceCue={tourCue}
+    {showLangPicker && <Suspense fallback={null}><LanguagePicker current={lang} onSelect={chooseLang} /></Suspense>}
+    {tourOpen && <Suspense fallback={null}><GuidedTour index={tourStep} onMove={guideTo} onClose={closeTour} todayReady={Boolean(today)}
+      desktop={desktop} page={page} practiceName={practiceDisplayName} practiceAudioKey={practiceAudioKey}
+      tryBox={guideTryBox} practiceCue={tourCue}
       sampleMissing={tourSample === null} onSample={runTourSample} saved={tourSaved} phase={phase}
-      message={failure?.text || voiceMessage} busy={busy} />}
+      message={failure?.text || voiceMessage} busy={busy} /></Suspense>}
   </div>;
 }
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   void navigator.serviceWorker.register("/sw.js").catch(() => {});
-  // Keep the cached app, lists and queued visits from being evicted on a full phone.
   void navigator.storage?.persist?.().catch(() => false);
 }
 

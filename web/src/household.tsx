@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, type Category, type HouseholdCard, type HouseholdDetail } from "./api";
-import { claimLabel, Icon, money, Notice, RateSource, shortDate, Status, visitTypeInfo } from "./ui";
-
-const stages: Record<Category, string> = {
-  pregnant: "Garbhvati", newborn: "Navjaat", child: "Bachcha", eligible_couple: "Parivar niyojan",
-};
+import { api, ApiError, type HouseholdCard, type HouseholdDetail } from "./api";
+import {
+  categoryLabel, displayName, displaySpoken, displayTodayReason,
+  formatHouseholdIdentity, getActiveLang, t,
+} from "./i18n";
+import { claimLabel, Icon, money, Notice, RateSource, shortDate, SkeletonList, Status, visitTypeMeta } from "./ui";
 
 export function HouseholdScreen({ id, added, offline, busy, onStart }: {
   id: number; added: boolean; offline: boolean; busy: boolean; onStart: (household: HouseholdCard) => void;
@@ -12,6 +12,8 @@ export function HouseholdScreen({ id, added, offline, busy, onStart }: {
   const [detail, setDetail] = useState<HouseholdDetail | null>(null);
   const [failure, setFailure] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const lang = getActiveLang();
+
   useEffect(() => {
     let active = true;
     setFailure("");
@@ -20,80 +22,90 @@ export function HouseholdScreen({ id, added, offline, busy, onStart }: {
     }).catch((error) => {
       if (!active) return;
       setFailure(error instanceof ApiError && error.status === 404
-        ? "Yeh ghar register mein nahi mila." : "Ghar ki jankari abhi nahi aa rahi.");
+        ? t("householdNotFound") : t("householdLoadFailed"));
     });
     return () => { active = false; };
-  }, [id, attempt]);
+  }, [id, attempt, lang]);
 
   const household = detail?.household;
   const due = detail?.next_due;
-  const identification = household && [
-    household.husband_name && `${household.husband_name} ji ki patni`,
-    household.father_name && `Pita ${household.father_name} ji`,
-    household.tola, household.landmark,
-  ].filter(Boolean).join(" · ");
+  const identification = household ? formatHouseholdIdentity(household, lang) : "";
+  const fullPhone = household?.phone_last4 && /^\+?\d{10,}$/.test(household.phone_last4) ? household.phone_last4 : null;
+  const openClaimsTotal = detail?.open_claims.reduce((sum, line) => sum + line.amount, 0) ?? 0;
 
   return <main className="stack household-screen">
-    <a className="household-back" href="#/" data-tour="household-back"><Icon name="back" size={20} /> Aaj ki visits</a>
+    <a className="household-back" href="#/" data-tour="household-back"><Icon name="back" size={20} /> {t("householdBack")}</a>
     {failure && <Notice onRetry={() => setAttempt((value) => value + 1)}>{failure}</Notice>}
-    {!detail && !failure && <p role="status">Ghar ki jankari aa rahi hai…</p>}
+    {!detail && !failure && <>
+      <p role="status" className="loading-text">{t("householdLoading")}</p>
+      <SkeletonList rows={3} />
+    </>}
     {detail && household && <>
       <article className="card household-profile">
-        {added && <p className="household-added" role="status"><Icon name="check" /> Ghar jud gaya</p>}
-        <span className="tile-icon"><Icon name="home" size={29} /></span>
-        <h1>{household.name}</h1>
+        {added && <p className="household-added" role="status"><Icon name="check" /> {t("householdAdded")}</p>}
+        <span className="tile-icon"><Icon name="home" size={28} /></span>
+        <h1>{displayName(household, lang)}</h1>
         {identification && <p>{identification}</p>}
         <div className="tags">
-          <span className="tag">{stages[household.category]}</span>
-          {household.pregnancy_month !== null && <span className="tag">{household.pregnancy_month} mahine</span>}
-          {household.child_dob && <span className="tag">Janm <time dateTime={household.child_dob}>{shortDate(household.child_dob)}</time></span>}
+          <span className="tag">{categoryLabel(household.category, lang)}</span>
+          {household.pregnancy_month !== null && <span className="tag">{t("householdMonths", { n: household.pregnancy_month })}</span>}
+          {household.child_dob && <span className="tag">{t("householdBorn", { date: shortDate(household.child_dob) })}</span>}
+          {openClaimsTotal > 0 && <span className="tag tag--money num">{money(openClaimsTotal)}</span>}
         </div>
       </article>
-      {!!detail.open_alerts?.length && <section className="alert-card household-alert">
-        <div className="alert-heading"><Icon name="warning" size={28} /><h2>Khatre ka sanket</h2></div>
+      {!!detail.open_alerts?.length && <section className="alert-card household-alert" role="alert">
+        <div className="alert-heading"><Icon name="warning" size={28} /><h2>{t("dangerTitle")}</h2></div>
         <ul>{detail.open_alerts.map((alert) => <li key={alert.id}>
           <time dateTime={alert.date}>{shortDate(alert.date)}</time>
-          <p>{alert.text}</p>
+          <p>{displaySpoken(alert, lang)}</p>
         </li>)}</ul>
+        <a className="button button--danger" href="tel:108"><Icon name="phone" size={20} /> {t("dangerCall108")}</a>
       </section>}
-      <button className="button button--gold household-start" disabled={busy || offline} onClick={() => onStart(household)}>
-        <Icon name="mic" size={26} /> Is ghar ki visit bolein
-      </button>
+      <div className="household-actions">
+        <button type="button" className="button button--gold household-start" disabled={busy || offline} onClick={() => onStart(household)}>
+          <Icon name="mic" size={24} /> {t("householdStartVisit")}
+        </button>
+        {fullPhone && <a className="button button--outline" href={`tel:${fullPhone}`}>
+          <Icon name="phone" size={20} /> {t("householdCallFamily")}
+        </a>}
+      </div>
       <section className="card household-history">
-        <h2>Agli visit</h2>
+        <h2>{t("householdNextDue")}</h2>
         {due ? <div className="household-due">
-          <Icon name={visitTypeInfo[due.kind].icon} />
+          <Icon name={visitTypeMeta(due.kind).icon} />
           <div>
-            <strong>{visitTypeInfo[due.kind].label}</strong>
+            <strong>{visitTypeMeta(due.kind).label}</strong>
             {due.due_by && <time dateTime={due.due_by}>{shortDate(due.due_by)}</time>}
-            <p>{due.why_text || due.reason_text}</p>
+            <p>{displayTodayReason(due, lang)}</p>
           </div>
-        </div> : <p>Abhi koi agli visit tay nahi hai.</p>}
+        </div> : <p>{t("householdNoNextDue")}</p>}
       </section>
       <section className="card household-history">
-        <h2>Pichhli visits</h2>
-        {detail.recent_visits.length ? <ul className="household-items">
-          {detail.recent_visits.slice(0, 3).map((visit) => <li key={visit.id}>
-            <Icon name={visitTypeInfo[visit.visit_type].icon} />
-            <div>
-              <strong>{visitTypeInfo[visit.visit_type].label}</strong>
-              <p><time dateTime={visit.visit_date}>{shortDate(visit.visit_date)}</time></p>
-              {visit.summary_text && <p>{visit.summary_text}</p>}
+        <h2>{t("householdHistory")}</h2>
+        {detail.recent_visits.length ? <ol className="household-timeline">
+          {detail.recent_visits.slice(0, 5).map((visit) => <li key={visit.id}>
+            <span className="timeline-marker" aria-hidden="true"><Icon name={visitTypeMeta(visit.visit_type).icon} size={18} /></span>
+            <div className="timeline-body">
+              <div className="timeline-head">
+                <strong>{visitTypeMeta(visit.visit_type).label}</strong>
+                <time dateTime={visit.visit_date}>{shortDate(visit.visit_date)}</time>
+              </div>
+              {visit.summary_text && lang !== "hi" && <p>{visit.summary_text}</p>}
             </div>
           </li>)}
-        </ul> : <p>Ab tak koi visit darj nahi hai.</p>}
+        </ol> : <p>{t("householdNoHistory")}</p>}
       </section>
       <section className="card household-history">
-        <h2>Baaki claims</h2>
-        {detail.open_claims.length ? <>
-          <RateSource />
-          <ul className="household-items">
-            {detail.open_claims.map((line) => <li key={line.id}>
-              <div><strong>{claimLabel(line.code)}</strong><p><Status status={line.status} /></p></div>
-              <strong className="line-amount">{money(line.amount)}</strong>
-            </li>)}
-          </ul>
-        </> : <p>Koi claim baaki nahi hai.</p>}
+        <div className="section-heading">
+          <h2>{t("householdIncentives")}</h2>
+          {detail.open_claims.length > 0 && <RateSource />}
+        </div>
+        {detail.open_claims.length ? <ul className="household-items">
+          {detail.open_claims.map((line) => <li key={line.id}>
+            <div><strong>{claimLabel(line.code)}</strong><p><Status status={line.status} /></p></div>
+            <strong className="line-amount num">{money(line.amount)}</strong>
+          </li>)}
+        </ul> : <p>{t("householdNoIncentives")}</p>}
       </section>
     </>}
   </main>;
