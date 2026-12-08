@@ -1,0 +1,207 @@
+"""Playwright E2E proof for Engine Mode toggle (auto / online / local) & silent 429 degradation:
+1. Local-only mode (?engine=local and Settings toggle) with network UP makes ZERO /api/stt, /api/tts, /api/converse calls
+   during voice visit, typed visit, and readback, while playing stitched Bulbul clips (0 speechSynthesis).
+2. Debug view shows the active engine mode label (?debug=1).
+3. Online mode (?engine=online) sends engine_mode="online" on /api/converse.
+4. In auto mode, a 429 from /api/converse or /api/tts degrades silently to local rules + stitched clips (zero 429 UI error).
+
+Run:
+    uv run --no-project --with playwright --with-requirements backend/requirements.txt python web/qa/engine_mode_qa.py
+"""
+import asyncio
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+from playwright.async_api import async_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[2]
+PORT = 8819
+BASE = f"http://localhost:{PORT}"
+PHONE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "is_mobile": True, "has_touch": True}
+
+FAKE_RECOGNITION = """
+window.__fakeSpeech = [];
+window.__browserTtsCalls = 0;
+if (window.speechSynthesis) {
+  const origSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis);
+  window.speechSynthesis.speak = (...args) => { window.__browserTtsCalls += 1; return origSpeak(...args); };
+}
+class FakeRecognition {
+  start() {
+    setTimeout(() => {
+      this.onstart?.();
+      const text = window.__fakeSpeech.shift();
+      if (text === undefined) { this.onerror?.({ error: "no-speech" }); this.onend?.(); return; }
+      setTimeout(() => {
+        this.onspeechstart?.();
+        this.onresult?.({ results: [{ 0: { transcript: text }, isFinal: true }] });
+        this.onspeechend?.();
+      }, 150);
+    }, 40);
+  }
+  stop() { setTimeout(() => this.onend?.(), 20); }
+  abort() {}
+}
+window.SpeechRecognition = window.webkitSpeechRecognition = FakeRecognition;
+"""
+
+
+def start_server(temp: str):
+    env = {
+        **os.environ,
+        "STATIC_DIR": str(ROOT / "web" / "dist"),
+        "DB_DIR": temp,
+        "SARVAM_API_KEY": "",
+        "SARVAM_API_KEY_2": "",
+        "GEMINI_API_KEY": "",
+        "GEMINI_API_KEY_2": "",
+    }
+    server = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(PORT)],
+        cwd=ROOT / "backend", env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    for _ in range(60):
+        try:
+            urllib.request.urlopen(f"{BASE}/api/health", timeout=1)
+            return server
+        except OSError:
+            time.sleep(0.25)
+    server.kill()
+    raise SystemExit("server did not start")
+
+
+async def run_checks():
+    with tempfile.TemporaryDirectory() as temp:
+        server = start_server(temp)
+        try:
+            async with async_playwright() as p:
+                browser = await p.chromium.launch(args=[
+                    "--use-fake-device-for-media-stream",
+                    "--use-fake-ui-for-media-stream",
+                    "--autoplay-policy=no-user-gesture-required",
+                ])
+
+                # --- TEST 1: Local-only mode with network UP makes ZERO /api/stt, /api/tts, /api/converse calls ---
+                ctx = await browser.new_context(**PHONE, permissions=["microphone"])
+                await ctx.add_init_script("try { localStorage.setItem('asha-didi:tour-seen', '1'); localStorage.setItem('asha-didi:lang', 'hi'); } catch {}")
+                await ctx.add_init_script(FAKE_RECOGNITION)
+                page = await ctx.new_page()
+
+                # Prime village cache once online (normal startup), then switch to Local only via Settings AND test ?engine=local.
+                await page.goto(f"{BASE}/?demo=engine-qa&debug=1")
+                await page.wait_for_selector(".brand")
+                await page.wait_for_timeout(1200)
+                await expect(page.locator("#asha-voice-debug")).to_contain_text("engine=auto")
+
+                # Switch to Local only in Settings UI.
+                await page.locator("button[aria-label*='सेटिंग्स'], button[aria-label*='Settings']").first.click()
+                await page.locator("button[data-engine-mode='local']").click()
+                await page.locator(".sheet-close, button[aria-label='बंद करें'], button[aria-label='Close']").first.click()
+                await expect(page.locator("#asha-voice-debug")).to_contain_text("engine=local")
+
+                # Now attach request spy and reload with ?engine=local&debug=1 (network stays UP!).
+                forbidden_calls = []
+                def spy(req):
+                    if any(ep in req.url for ep in ("/api/stt", "/api/tts", "/api/converse")):
+                        forbidden_calls.append(f"{req.method} {req.url}")
+
+                ctx.on("request", spy)
+
+                await page.goto(f"{BASE}/?demo=engine-qa&engine=local&debug=1")
+                await page.wait_for_selector(".brand")
+                await expect(page.locator("#asha-voice-debug")).to_contain_text("engine=local")
+                await expect(page.get_by_text("सिर्फ़ फ़ोन मोड · कोई ऑनलाइन कॉल नहीं")).to_be_visible()
+
+                # Check debug summary inside Examples sheet also shows the mode.
+                await page.get_by_role("button", name="उदाहरण").click()
+                await page.locator(".samples-providers summary").click()
+                await expect(page.locator(".samples-providers")).to_contain_text("सिर्फ़ फ़ोन")
+                await page.locator("button[aria-label='बंद करें']").click()
+
+                # Voice visit in local-only mode with network UP.
+                await page.evaluate(
+                    "(texts) => { window.__fakeSpeech.push(...texts) }",
+                    ["Lalita, chaar mahine, BP 130/85, iron ki goli di", "haan likh do"],
+                )
+                await page.locator(".mic-button").click()
+                review = page.locator(".offline-review")
+                await expect(review.get_by_role("heading", name="ललिता देवी")).to_be_visible(timeout=10_000)
+                await expect(page.get_by_text("फ़ोन में 1 जाँच · नेट आते ही भेजूँगी")).to_be_visible(timeout=20_000)
+
+                # Typed visit in local-only mode with network UP.
+                await page.get_by_role("button", name="लिखिए").click()
+                await page.locator("#visit-text").fill("Mamta Devi, teen mahine, BP 150/95")
+                await page.locator(".transcript-form button[type='submit']").click()
+                await expect(page.locator(".offline-review").get_by_role("heading", name="ममता देवी")).to_be_visible(timeout=10_000)
+                await page.locator(".offline-review").get_by_role("button", name="हाँ, लिख दीजिए", exact=True).click()
+                await expect(page.get_by_role("alert")).to_contain_text("ममता देवी")
+
+                assert forbidden_calls == [], f"Local-only mode made forbidden API calls: {forbidden_calls}"
+                assert await page.evaluate("window.__browserTtsCalls") == 0, "speechSynthesis was called in local mode"
+                print("OK TEST 1 (local-only request spy): 0 /api/stt, 0 /api/tts, 0 /api/converse calls with network UP!")
+                await ctx.close()
+
+                # --- TEST 2: Online mode (?engine=online) sends engine_mode="online" on /api/converse ---
+                ctx2 = await browser.new_context(**PHONE)
+                await ctx2.add_init_script("try { localStorage.setItem('asha-didi:tour-seen', '1'); localStorage.setItem('asha-didi:lang', 'en'); } catch {}")
+                converse_bodies = []
+
+                async def capture_converse(route):
+                    converse_bodies.append(route.request.post_data_json)
+                    await route.continue_()
+
+                await ctx2.route("**/api/converse", capture_converse)
+                page2 = await ctx2.new_page()
+                await page2.goto(f"{BASE}/?demo=engine-online-qa&engine=online&debug=1")
+                await page2.wait_for_selector(".brand")
+                await expect(page2.locator("#asha-voice-debug")).to_contain_text("engine=online")
+                await page2.get_by_role("button", name="Type").click()
+                await page2.locator("#visit-text").fill("Lalita, chaar mahine, BP check kiya")
+                await page2.locator(".transcript-form button[type='submit']").click()
+                await page2.wait_for_timeout(1500)
+                assert converse_bodies and converse_bodies[0].get("engine_mode") == "online", converse_bodies
+                print("OK TEST 2 (?engine=online): debug label + engine_mode='online' sent on /api/converse")
+                await ctx2.close()
+
+                # --- TEST 3: Silent 429 degradation in auto mode (never shows 429 or try-later error) ---
+                ctx3 = await browser.new_context(**PHONE)
+                await ctx3.add_init_script("try { localStorage.setItem('asha-didi:tour-seen', '1'); localStorage.setItem('asha-didi:lang', 'hi'); } catch {}")
+                await ctx3.add_init_script(FAKE_RECOGNITION)
+                page3 = await ctx3.new_page()
+                await page3.goto(f"{BASE}/?demo=engine-429-qa")
+                await page3.wait_for_selector(".brand")
+                await page3.wait_for_timeout(1000)
+
+                await ctx3.route("**/api/converse", lambda route: route.fulfill(
+                    status=429, content_type="application/json",
+                    body=json.dumps({"error": "rate_limited", "text": "Try later", "speech": "बाद में"}),
+                ))
+                await ctx3.route("**/api/tts", lambda route: route.fulfill(
+                    status=429, content_type="application/json",
+                    body=json.dumps({"error": "rate_limited"}),
+                ))
+
+                await page3.get_by_role("button", name="लिखिए").click()
+                await page3.locator("#visit-text").fill("Lalita, chaar mahine, BP 130/85, iron ki goli di")
+                await page3.locator(".transcript-form button[type='submit']").click()
+                await expect(page3.locator(".offline-review").get_by_role("heading", name="ललिता देवी")).to_be_visible(timeout=10_000)
+                body_text = await page3.locator("body").inner_text()
+                assert "429" not in body_text and "Try later" not in body_text, "429 surfaced to user!"
+                assert await page3.evaluate("window.__browserTtsCalls") == 0
+                print("OK TEST 3 (silent 429 degradation): degraded to local rules + stitched clips with 0 error UI!")
+                await ctx3.close()
+
+                await browser.close()
+        finally:
+            server.kill()
+            server.wait()
+
+
+if __name__ == "__main__":
+    asyncio.run(run_checks())

@@ -226,6 +226,7 @@ export interface QueuedVisit {
   sync_error?: { status: number; message: string; at: string };
 }
 
+import { getEngineMode, isLocalOnlyMode } from "./engine";
 import { clearLocalData, syncQueuedVisits, visitQueue } from "./offline";
 
 async function base64(blob: Blob) {
@@ -347,8 +348,12 @@ export const api = {
   households: () => request<Household[]>("/households"),
   household: (id: number) => request<HouseholdDetail>(`/households/${id}`),
   today: () => request<Today>("/today"),
-  converse: (session_id: string | null, transcript: string, screen: ConversationScreen, household_id?: number, guided?: boolean) =>
-    request<ConversationReply>("/converse", { session_id, transcript, screen, household_id, guided }),
+  converse: (session_id: string | null, transcript: string, screen: ConversationScreen, household_id?: number, guided?: boolean) => {
+    if (isLocalOnlyMode()) return Promise.reject(new ApiError(0, "local-only"));
+    return request<ConversationReply>("/converse", {
+      session_id, transcript, screen, household_id, guided, engine_mode: getEngineMode(),
+    });
+  },
   referral: (visitId: number) => request<Visit>(`/visits/${visitId}/referral`, {}),
   sync: syncVisit,
   rules: () => request<RuleData>("/rules"),

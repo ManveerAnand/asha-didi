@@ -127,6 +127,11 @@ jobs:
           env -u GEMINI_API_KEY -u GEMINI_API_KEY_2 -u SARVAM_API_KEY \
             python web/qa/quota_and_offline_mic_qa.py
 
+      - name: Run Engine Mode (local-only spy + 429 silent degrade) E2E proof
+        run: |
+          env -u GEMINI_API_KEY -u GEMINI_API_KEY_2 -u SARVAM_API_KEY \
+            python web/qa/engine_mode_qa.py
+
       - name: Upload Playwright screenshots
         if: always()
         uses: actions/upload-artifact@v4

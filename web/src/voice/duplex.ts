@@ -4,6 +4,7 @@
 // Reconnects cleanly after Sarvam's 60 s idle close without losing the draft; falls back to classic (and
 // offline Bulbul clips) if Sarvam is out of credits or unavailable.
 import { api, ApiError, workspaceId, type ConversationReply, type ConversationScreen } from "../api";
+import { isLocalOnlyMode } from "../engine";
 import { diag } from "./debug";
 import * as classic from "./index";
 
@@ -294,7 +295,7 @@ async function open(): Promise<WebSocket> {
 const NOISE = /^(?:\s|[.,!?।]|arre|are|arey|oh|o|hai|hain|hmm|hm|um|uh|अरे|ओह|ओ|है|हैं|हम्म|ह्म्म|अं)*$/i;
 
 export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
-  if (broken) return classic.listenOnce(opts);
+  if (broken || isLocalOnlyMode()) return classic.listenOnce(opts);
   opts.onState?.("opening");
   try { await open(); } catch { return classic.listenOnce(opts); }
   if (opts.signal?.aborted) throw new Error("no-speech");
@@ -342,13 +343,13 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
 let stopNow: () => void = () => {};
 
 export function stopListening(): void {
-  if (broken) return classic.stopListening();
+  if (broken || isLocalOnlyMode()) return classic.stopListening();
   stopNow();
 }
 
 export async function converse(session_id: string | null, transcript: string, screen: ConversationScreen,
   household_id?: number, guided?: boolean): Promise<ConversationReply> {
-  if (broken) return api.converse(session_id, transcript, screen, household_id, guided);
+  if (broken || isLocalOnlyMode()) return api.converse(session_id, transcript, screen, household_id, guided);
   if (socket?.readyState !== WebSocket.OPEN) {
     // Reconnect transparently after Sarvam's 60 s idle close, keeping session_id and draft intact.
     try { await open(); } catch { return api.converse(session_id, transcript, screen, household_id, guided); }
@@ -374,7 +375,7 @@ export async function converse(session_id: string | null, transcript: string, sc
 }
 
 export async function speak(text: string, localAudio?: HTMLAudioElement): Promise<void> {
-  if (broken || localAudio || socket?.readyState !== WebSocket.OPEN) {
+  if (broken || isLocalOnlyMode() || localAudio || socket?.readyState !== WebSocket.OPEN) {
     gate = "idle";
     speech = undefined;
     return classic.speak(text, localAudio);

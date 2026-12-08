@@ -121,9 +121,9 @@ DEFAULT_CORS_ORIGINS = (
 )
 
 _BUCKET_LIMITS = {
-    "/api/stt": ("RATE_LIMIT_STT", 30),
-    "/api/tts": ("RATE_LIMIT_TTS", 120),
-    "/api/converse": ("RATE_LIMIT_CONVERSE", 60),
+    "/api/stt": ("RATE_LIMIT_STT", 120),
+    "/api/tts": ("RATE_LIMIT_TTS", 400),
+    "/api/converse": ("RATE_LIMIT_CONVERSE", 240),
 }
 
 

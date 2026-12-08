@@ -39,6 +39,7 @@ class ConverseInput(BaseModel):
     household_id: int | None = Field(default=None, strict=True, gt=0)
     guided: bool = False
     screen: Literal["home", "draft", "result", "hisaab", "household"] = "home"
+    engine_mode: Literal["auto", "online", "local"] = "auto"
 
 
 @contextmanager
@@ -185,7 +186,9 @@ async def run_conversation(payload, budget):
     session, state, draft, households = await asyncio.to_thread(load_session, payload.session_id, budget)
     session_id = payload.session_id if session else uuid4().hex
     turn = await converse_turn(transcript, payload.screen, state, draft, households, budget,
-                               household_id=payload.household_id, allow_model=not payload.guided)
+                               household_id=payload.household_id,
+                               allow_model=not payload.guided and payload.engine_mode != "local",
+                               engine_mode=payload.engine_mode)
     turn.resume_draft_after_query()
     household_add = bool(turn.write and turn.write[0] == "add")
     continuation = None

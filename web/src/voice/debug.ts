@@ -1,5 +1,6 @@
 // On-screen phone diagnostics enabled only with `?debug=1`.
 // Strict privacy rule: never log transcript text, spoken words, or household names (levels/codes/bytes only).
+import { getEngineMode, subscribeEngineMode } from "../engine.ts";
 
 export interface DiagEntry {
   at: string;
@@ -18,6 +19,7 @@ const MAX_ENTRIES = 120;
 const entries: DiagEntry[] = [];
 let state = {
   online: typeof navigator !== "undefined" ? navigator.onLine : true,
+  engine: getEngineMode(),
   sarvam: "unknown",
   stt: "unknown",
 };
@@ -53,7 +55,7 @@ function formatEntry(entry: DiagEntry): string {
 
 function renderPanel() {
   if (!panel || !statusEl || !listEl) return;
-  statusEl.textContent = `online=${state.online} | sarvam=${state.sarvam} | stt=${state.stt}`;
+  statusEl.textContent = `online=${state.online} | engine=${state.engine} | sarvam=${state.sarvam} | stt=${state.stt}`;
   listEl.textContent = entries.map(formatEntry).join("\n");
   listEl.scrollTop = listEl.scrollHeight;
 }
@@ -90,7 +92,7 @@ export function mountDebugPanel() {
     panel.setAttribute("role", "region");
     panel.setAttribute("aria-label", "Voice diagnostics");
     panel.style.cssText = [
-      "position:fixed", "top:8px", "right:8px", "z-index:99999",
+      "position:fixed", "top:60px", "right:8px", "z-index:99999",
       "width:min(360px,92vw)", "background:rgba(17,24,39,0.94)", "color:#f3f4f6",
       "font:11px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace",
       "border:1px solid #374151", "border-radius:10px", "padding:8px",
@@ -116,7 +118,7 @@ export function mountDebugPanel() {
     copyBtn.onclick = () => {
       const payload = [
         `# ASHA Didi Voice Diagnostics (${new Date().toISOString()})`,
-        `online=${state.online} sarvam=${state.sarvam} stt=${state.stt}`,
+        `online=${state.online} engine=${state.engine} sarvam=${state.sarvam} stt=${state.stt}`,
         `ua=${navigator.userAgent}`,
         ...entries.map(formatEntry),
       ].join("\n");
@@ -189,6 +191,10 @@ if (typeof window !== "undefined") {
   window.addEventListener("offline", () => {
     updateDiagState({ online: false });
     diag("net:offline");
+  });
+  subscribeEngineMode((mode) => {
+    updateDiagState({ engine: mode });
+    diag("engine:mode", { mode });
   });
   mountDebugPanel();
 }

@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { api, workspaceId } from "./api";
-import { LANG_OPTIONS, t, type Lang } from "./i18n";
+import type { EngineMode } from "./engine";
+import { LANG_OPTIONS, t, type Lang, type StringKey } from "./i18n";
 import { Icon } from "./ui";
+
+const ENGINE_OPTIONS: readonly { mode: EngineMode; labelKey: StringKey; hintKey: StringKey }[] = [
+  { mode: "auto", labelKey: "engineModeAuto", hintKey: "engineModeAutoHint" },
+  { mode: "online", labelKey: "engineModeOnline", hintKey: "engineModeOnlineHint" },
+  { mode: "local", labelKey: "engineModeLocal", hintKey: "engineModeLocalHint" },
+];
 
 export const APP_VERSION = "0.1.0";
 export const TEXT_SCALES = [0.9, 1, 1.15, 1.3] as const;
@@ -42,11 +49,13 @@ export function LanguagePicker({ current, onSelect }: { current: Lang; onSelect:
   </dialog>;
 }
 
-export function SettingsPanel({ lang, onLang, textScale, onTextScale, onTour, tourAvailable }: {
+export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode, onEngineMode, onTour, tourAvailable }: {
   lang: Lang;
   onLang: (lang: Lang) => void;
   textScale: number;
   onTextScale: (scale: number) => void;
+  engineMode: EngineMode;
+  onEngineMode: (mode: EngineMode) => void;
   onTour: () => void;
   tourAvailable: boolean;
 }) {
@@ -115,6 +124,24 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, onTour, to
           {t("textSizeLarger")}
         </button>
       </div>
+    </section>
+
+    <section className="card settings-section" aria-labelledby="settings-engine-title">
+      <h3 id="settings-engine-title">{t("engineSectionTitle")}</h3>
+      <div className="settings-lang-grid" role="group" aria-label={t("engineSectionTitle")}>
+        {ENGINE_OPTIONS.map((opt) => (
+          <button key={opt.mode} type="button"
+            data-engine-mode={opt.mode}
+            className={`button ${opt.mode === engineMode ? "button--ink" : "button--outline"}`}
+            aria-pressed={opt.mode === engineMode}
+            onClick={() => onEngineMode(opt.mode)}>
+            {t(opt.labelKey)}
+          </button>
+        ))}
+      </div>
+      <p className="settings-privacy-body">
+        {t(ENGINE_OPTIONS.find((opt) => opt.mode === engineMode)?.hintKey ?? "engineModeAutoHint")}
+      </p>
     </section>
 
     <section className="card settings-section">

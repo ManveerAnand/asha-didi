@@ -1,3 +1,4 @@
+import { isLocalOnlyMode, isOnlineForcedMode } from "../engine.ts";
 import { numberWordsHi } from "../nlu/numbers.ts";
 import { diag, updateDiagState } from "./debug.ts";
 
@@ -184,6 +185,7 @@ function recognitionClass() {
 }
 
 export async function sarvamHealth(): Promise<SarvamStatus> {
+  if (isLocalOnlyMode()) return "missing";
   if (sessionSarvamStatus !== undefined) return sessionSarvamStatus;
   if (typeof navigator !== "undefined" && !navigator.onLine) return "missing";
   if (!healthRequest) {
@@ -211,6 +213,7 @@ async function sarvamAvailable(): Promise<boolean> {
 }
 
 async function loadBundledIndex(): Promise<BundledIndex | null> {
+  if (isLocalOnlyMode()) return null;
   if (bundledIndex !== undefined) return bundledIndex;
   if (typeof navigator !== "undefined" && !navigator.onLine) return null;
   if (!bundledRequest) {
@@ -610,6 +613,7 @@ function recordAudio(
 }
 
 async function sarvamListen(capture: Capture): Promise<string> {
+  if (isLocalOnlyMode()) throw new Error("local-only");
   const audio = await recordAudio(capture, { allowLowSignalKeep: false });
   const extension = audio.type.includes("mp4") ? "mp4" : audio.type.includes("ogg") ? "ogg" : "webm";
   const form = new FormData();
@@ -626,15 +630,20 @@ async function sarvamListen(capture: Capture): Promise<string> {
     diag("stt:http", { status });
     if (status === 401 || status === 402 || status === 403) {
       markSarvamUnavailable(`stt-${status}`);
-      throw new Error("sarvam-no-credits");
+      throw new Error("stt-recorded-fallback");
+    }
+    if (status === 429 || status >= 500) {
+      // Never show 429 / try-later to the ASHA: keep the recorded audio locally for transcription later.
+      throw new Error("stt-recorded-fallback");
     }
     if (!response.ok) throw new Error("network");
     const { transcript } = await response.json();
     if (typeof transcript !== "string") throw new Error("network");
     return transcript.trim();
   } catch (error) {
-    if (error instanceof Error && error.message === "sarvam-no-credits") throw error;
+    if (error instanceof Error && (error.message === "sarvam-no-credits" || error.message === "stt-recorded-fallback")) throw error;
     if (status === undefined) logVoice("stt-status", capture.signal.aborted ? "aborted" : "network");
+    if (!capture.signal.aborted && lastAudioRecording?.size) throw new Error("stt-recorded-fallback");
     throw new Error(capture.signal.aborted ? "no-speech" : "network");
   }
 }
@@ -648,6 +657,7 @@ function warmAudioContext() {
 }
 
 export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
+  if (isLocalOnlyMode()) throw new Error("local-only");
   if (speaking || listening || opts.signal?.aborted || (typeof document !== "undefined" && document.hidden)) {
     throw new Error("no-speech");
   }
@@ -675,6 +685,7 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
         logVoice("transcript-length", transcript.length);
         return transcript;
       } catch (error) {
+        if (error instanceof Error && error.message === "stt-recorded-fallback") throw error;
         if (!(error instanceof Error) || error.message !== "sarvam-no-credits") throw error;
         // Sarvam just ran out of credits; fall through to phone recognition if available (with honest notice).
         if (!recognitionClass()) throw new Error("unsupported");
@@ -894,6 +905,7 @@ function splitSentences(text: string): string[] {
 }
 
 async function fetchTtsBlob(normalizedText: string, signal: AbortSignal, timeoutMs: number): Promise<Blob | undefined> {
+  if (isLocalOnlyMode()) return undefined;
   const cached = audioCache.get(normalizedText);
   if (cached) return cached;
   if (signal.aborted || (typeof navigator !== "undefined" && !navigator.onLine)) return undefined;
@@ -911,6 +923,11 @@ async function fetchTtsBlob(normalizedText: string, signal: AbortSignal, timeout
     });
     if (response.status === 401 || response.status === 402 || response.status === 403) {
       markSarvamUnavailable(`tts-${response.status}`);
+      return undefined;
+    }
+    if (response.status === 429) {
+      // Transient rate limit: degrade silently to stitched Bulbul clips without latching no_credits.
+      diag("tts:rate-limited");
       return undefined;
     }
     if (!response.ok) {
@@ -953,6 +970,22 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
       if (!await playAudio(localAudio, signal)) await clipFallback(speech);
       return;
     }
+    if (isLocalOnlyMode()) {
+      await clipFallback(speech);
+      return;
+    }
+    const localFirst = !isOnlineForcedMode();
+    const clipsMap = localFirst ? await offlineClips() : {};
+    const hasExactOfflineClip = (raw: string) => {
+      if (!localFirst) return false;
+      const key = clipKey(spokenNumbers(raw));
+      return Boolean(key && clipsMap[key]);
+    };
+    // Whole-reply exact baked offline clip -> zero network /api/tts calls in local-first (auto) mode.
+    if (hasExactOfflineClip(speech)) {
+      await clipFallback(speech);
+      return;
+    }
     // Whole-reply baked/cached hit plays in one shot without splitting.
     const wholeCached = audioCache.get(fullNormalized);
     if (wholeCached) {
@@ -967,17 +1000,22 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
     // Stream sentence-by-sentence: start playing sentence 1 while sentence 2 synthesises in parallel.
     const rawSentences = splitSentences(speech);
     const normSentences = rawSentences.map(speechText);
-    let nextFetch: Promise<Blob | undefined> | undefined = normSentences[0]
-      ? fetchTtsBlob(normSentences[0], signal, Math.min(10_000, lineCap))
-      : undefined;
+    const fetchForIndex = (idx: number): Promise<Blob | undefined> | undefined => {
+      if (idx >= rawSentences.length || !normSentences[idx]) return undefined;
+      if (hasExactOfflineClip(rawSentences[idx])) return undefined;
+      return fetchTtsBlob(normSentences[idx], signal, Math.min(10_000, lineCap));
+    };
+    let nextFetch = fetchForIndex(0);
 
     for (let i = 0; i < rawSentences.length; i++) {
       if (signal.aborted) return;
       const currentFetch = nextFetch;
       // Prefetch the next sentence while current one finishes downloading/playing.
-      nextFetch = i + 1 < normSentences.length
-        ? fetchTtsBlob(normSentences[i + 1], signal, Math.min(10_000, lineCap))
-        : undefined;
+      nextFetch = fetchForIndex(i + 1);
+      if (hasExactOfflineClip(rawSentences[i])) {
+        await clipFallback(rawSentences[i]);
+        continue;
+      }
       const blob = currentFetch ? await currentFetch : undefined;
       if (signal.aborted) return;
       if (blob?.size) {
@@ -985,7 +1023,7 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
         if (played) continue;
         if (!signal.aborted) audioCache.delete(normSentences[i]);
       }
-      // /api/tts unavailable, quota exhausted, 5xx, or timeout -> play stitched Bulbul clips immediately.
+      // /api/tts unavailable, quota exhausted, 429, 5xx, or timeout -> play stitched Bulbul clips immediately.
       await clipFallback(rawSentences[i]);
     }
   } catch { /* speech is optional */ }
@@ -1035,6 +1073,7 @@ const NAME_CLIP_THROTTLE_MS = 150;
 
 /** While online: keep a capped, throttled set of Bulbul household-name clips so offline readbacks never trip TTS rate limits. */
 export async function cacheNameClips(names: string[], maxFetches = MAX_NAME_CLIP_FETCHES): Promise<void> {
+  if (isLocalOnlyMode()) return;
   const sarvamOutOfCredits = () => sessionSarvamStatus === "no_credits";
   if (typeof caches === "undefined" || !navigator.onLine) return;
   if (sarvamOutOfCredits()) return;

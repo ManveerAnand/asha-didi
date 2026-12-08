@@ -28,7 +28,7 @@ async def close_clients() -> None:
             await client.aclose()
     _clients.clear()
 
-from app.nlu.extract import _household_age
+from app.nlu.extract import _household_age, apply_correction
 from app.nlu.intent import classify, is_filler, is_no_symptoms, is_uncertain, readback_assent
 from app.nlu.lexicon import contains, normalize_token, tokenize
 
@@ -189,7 +189,7 @@ def _rules_fully_understood(transcript, fields):
     return True
 
 
-async def converse_turn(transcript, screen, state, draft, households, budget, *, allow_model=True, household_id=None):
+async def converse_turn(transcript, screen, state, draft, households, budget, *, allow_model=True, household_id=None, engine_mode="auto"):
     intent = classify(transcript, draft_open=draft is not None)
     if intent == "unknown" and draft and has_recent_readback(draft, state):
         name_tokens = {
@@ -323,11 +323,13 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
             return turn
     fast_intent = (clear_response or is_uncertain(transcript) or intent in {"hisaab", "today_list"}
                    or (add and not (add[1] or add[2] or "").strip()))
-    # Never wait on Gemini when deterministic rules already extract a complete, unambiguous visit or pronoun follow-up.
-    if not fast_intent and not draft and not state.get("pending") and not state.get("new_household") and not add:
+    # Local-first (auto): never wait on an LLM when deterministic rules already understand the turn.
+    # In explicit `online` test mode, skip this shortcut so configured LLMs are always exercised on visits.
+    if (engine_mode != "online" and not fast_intent and not state.get("pending")
+            and not state.get("new_household") and not add):
         is_question = ("?" in transcript or household_question(transcript)
                        or contains(tokenize(transcript), "kya|kaun|kaunsa|kitna|kitne|kitni|what|which|how|क्या|कौन|कौनसा|कितना|कितने|कितनी"))
-        if not is_question and len(split_visits(transcript, households)) == 1:
+        if not is_question and not draft and len(split_visits(transcript, households)) == 1:
             preview = rule_extract(transcript, households)
             pf = preview["fields"]
             has_clinical = bool(pf["symptoms"] or pf["services_given"] or pf.get("readings") or pf.get("other"))
@@ -340,7 +342,16 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
                   and contains(tokenize(transcript), PRONOUN_REF)
                   and _rules_fully_understood(transcript, pf)):
                 fast_intent = True
-    configured = tuple(llm.providers()) if allow_model and not discarded and not fast_intent else ()
+        elif not is_question and draft and draft.get("source") == "rules":
+            preview = apply_correction(draft["fields"], transcript, households)
+            pf = preview["fields"]
+            changed = any(
+                pf.get(key) != draft["fields"].get(key)
+                for key in ("pregnancy_month", "child_age_days", "symptoms", "services_given", "readings", "other", "visit_type")
+            )
+            if changed and not preview["candidates"] and not preview["low_confidence"] and _rules_fully_understood(transcript, pf):
+                fast_intent = True
+    configured = tuple(llm.providers()) if allow_model and engine_mode != "local" and not discarded and not fast_intent else ()
     if configured:
         visit_statement = intent == "log_visit" and not (
             "?" in transcript or household_question(transcript) or re.match(ADD, transcript, re.I)

@@ -7,6 +7,7 @@ import {
   type Today, type VisitType,
 } from "./api";
 import type { ConversationPanel } from "./conversation";
+import { getEngineMode, isLocalOnlyMode, setEngineMode, type EngineMode } from "./engine";
 import {
   displayName, displaySpoken, formatTime, lookupHouseholdName,
   readSavedLang, sampleAt, saveLang, setActiveLang, t, type Lang,
@@ -45,7 +46,7 @@ const applyTextScale = (scale: number) => {
   document.documentElement.style.setProperty("--user-text-scale", String(scale));
 };
 import { AlertCard, Sheet, TranscriptForm } from "./visit";
-import { cacheNameClips, listenOffline, offlineRecognitionWorks, speakOffline, voiceStatus, type VoiceMode } from "./voice";
+import { cacheNameClips, lastRecordedAudio, listenOffline, offlineRecognitionWorks, speakOffline, voiceStatus, type VoiceMode } from "./voice";
 import offlineLines from "./voice/offline-lines.json";
 // `?duplex=1` streams voice over one WebSocket; without the flag these are the classic ./voice functions.
 import { bargedIn, cancelSpeech, converse, listenOnce, speak, stopListening } from "./voice/duplex";
@@ -139,6 +140,9 @@ function App() {
     applyTextScale(scale);
     return scale;
   });
+  const [engineMode, setEngineModeState] = useState<EngineMode>(getEngineMode);
+  const engineModeRef = useRef<EngineMode>(engineMode);
+  engineModeRef.current = engineMode;
 
   function chooseLang(next: Lang) {
     saveLang(next);
@@ -151,15 +155,33 @@ function App() {
     setTextScaleState(next);
   }
 
+  function chooseEngineMode(next: EngineMode) {
+    const prev = engineModeRef.current;
+    setEngineMode(next);
+    engineModeRef.current = next;
+    setEngineModeState(next);
+    if (next === "local") {
+      stopVoice();
+      setBrain("rules");
+      return;
+    }
+    if (prev === "local" && navigator.onLine) {
+      refreshHome();
+      void cacheChecklist();
+      void syncQueue();
+      void voiceStatus().then(({ stt }) => setMode(stt)).catch(() => {});
+    }
+  }
+
   const [page, setPage] = useState(routeFromHash);
   const [desktop, setDesktop] = useState(() => window.matchMedia(desktopQuery).matches);
   const [householdId, setHouseholdId] = useState(householdIdFromHash);
   const [householdAdded, setHouseholdAdded] = useState<number | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
-  const [today, setToday] = useState<Today | null>(null);
+  const [today, setToday] = useState<Today | null>(() => readCache<Today>("today") ?? null);
   const [todayUpdatedAt, setTodayUpdatedAt] = useState<string | null>(null);
-  const [hisaab, setHisaab] = useState<HisaabData | null>(null);
-  const [earned, setEarned] = useState<number | null>(null);
+  const [hisaab, setHisaab] = useState<HisaabData | null>(() => readCache<HisaabData>("hisaab") ?? null);
+  const [earned, setEarned] = useState<number | null>(() => readCache<HisaabData>("hisaab")?.earned ?? null);
   const [confirmedHousehold, setConfirmedHousehold] = useState<number | null>(null);
   const [households, setHouseholds] = useState(() => readCache<Household[]>("households") ?? []);
   const [householdsCachedAt, setHouseholdsCachedAt] = useState(() => readCache<string>("households-updated"));
@@ -178,6 +200,10 @@ function App() {
   const [mode, setMode] = useState<VoiceMode>("none");
   const [brain, setBrain] = useState<Brain | null>(null);
   useEffect(() => {
+    if (isLocalOnlyMode() || !navigator.onLine) {
+      setBrain((b) => b ?? "rules");
+      return;
+    }
     fetch("/api/health").then((r) => r.json())
       .then((h) => setBrain((b) => b ?? (h.keys?.gemini ? "gemini" : h.keys?.sarvam ? "sarvam" : "rules")))
       .catch(() => {});
@@ -426,8 +452,11 @@ function App() {
   }
 
   async function loadToday() {
+    if (isLocalOnlyMode()) return;
     try {
-      setToday(await api.today());
+      const data = await api.today();
+      setToday(data);
+      writeCache("today", data);
       setTodayUpdatedAt(formatTime(new Date(), langRef.current));
       setHomeFailed(false);
     } catch {
@@ -438,10 +467,12 @@ function App() {
   function applyHisaab(data: HisaabData) {
     setHisaab(data);
     setEarned(data.earned);
+    writeCache("hisaab", data);
     setHisaabFailed(false);
   }
 
   async function loadHisaab() {
+    if (isLocalOnlyMode()) return;
     try {
       applyHisaab(await api.hisaab());
     } catch {
@@ -455,6 +486,7 @@ function App() {
   }
 
   async function cacheChecklist() {
+    if (isLocalOnlyMode()) return;
     await Promise.allSettled([
       api.households().then((data) => {
         const stamp = new Date().toISOString();
@@ -476,7 +508,7 @@ function App() {
     try {
       const queued = await visitQueue.list();
       setQueueCount(queued.length);
-      if (!navigator.onLine) return;
+      if (!navigator.onLine || isLocalOnlyMode()) return;
       setQueueConflict(false);
       for (const visit of queued) {
         try {
@@ -523,7 +555,7 @@ function App() {
     if (epoch !== voiceEpoch.current) return;
     setSpokenCaption("");
     setPhase("idle");
-    if (listenAfter && !navigator.onLine && offlineRecognitionWorks()) void captureOffline();
+    if (listenAfter && (!navigator.onLine || isLocalOnlyMode()) && offlineRecognitionWorks()) void captureOffline();
   }
 
   function openOfflineForm(form: OfflineForm | null) {
@@ -603,6 +635,10 @@ function App() {
   useEffect(() => {
     const reconnect = () => {
       setOnline(true);
+      if (isLocalOnlyMode()) {
+        void visitQueue.list().then((queued) => setQueueCount(queued.length));
+        return;
+      }
       refreshHome();
       void cacheChecklist();
       void syncQueue();
@@ -645,9 +681,9 @@ function App() {
     window.addEventListener("hashchange", navigate);
     window.addEventListener("online", reconnect);
     window.addEventListener("offline", disconnect);
-    if (navigator.onLine) reconnect();
+    if (navigator.onLine && !isLocalOnlyMode()) reconnect();
     else {
-      refreshHome();
+      if (!isLocalOnlyMode()) refreshHome();
       void syncQueue();
     }
     return () => {
@@ -698,6 +734,19 @@ function App() {
         } catch (error) {
           if (controller.signal.aborted || activeListen.stopped) return;
           const code = error instanceof Error ? error.message : "no-speech";
+          if (code === "local-only") {
+            void captureOffline();
+            return;
+          }
+          if (code === "stt-recorded-fallback") {
+            // Rate limit / budget / Sarvam hiccup: silently keep the recorded audio locally for transcription later.
+            const audio = lastRecordedAudio();
+            if (audio?.size) {
+              openOfflineForm({ audio });
+              void sayOffline(offlineLines.recorded, false);
+              return;
+            }
+          }
           if (auto && code === "no-speech") {
             setPartial("");
             continue;
@@ -728,7 +777,7 @@ function App() {
     setHighlighted(false);
     if (practiceCue) await tourCue.current?.();
     if (epoch !== voiceEpoch.current) return;
-    if ((bargedIn() || expectReply) && navigator.onLine) void capture(true);
+    if ((bargedIn() || expectReply) && navigator.onLine && !isLocalOnlyMode()) void capture(true);
   }
 
   function applyReply(response: ConversationReply) {
@@ -798,6 +847,14 @@ function App() {
     const draft = pendingDraft(panels);
     const stage = tourStage.current;
     const guided = stage === 2 || stage === 3;
+    if ((!online || isLocalOnlyMode()) && !guided) {
+      stopVoice();
+      setBrain("rules");
+      setTypingSeed("");
+      setEditFieldHint("");
+      offlineHeard(transcript);
+      return;
+    }
     const target = draft?.fields.beneficiary_id;
     const saving = target != null && /^(haan|han|yes|हाँ|हां|sahi hai|save kar|darj kar|nayi visit darj karein)/i.test(transcript.trim());
     void run(async () => {
@@ -809,6 +866,14 @@ function App() {
       try {
         response = await converse(startHousehold ? null : sessionId.current, transcript, screen, selectedHousehold, guided || undefined);
       } catch (error) {
+        if (!previous && !guided && error instanceof ApiError && (error.status === 429 || error.status === 503 || error.status === 0)) {
+          // Never show 429 or try-later walls: degrade silently to the local rules brain + stitched Bulbul clips.
+          setBrain("rules");
+          setTypingSeed("");
+          setEditFieldHint("");
+          offlineHeard(transcript);
+          return;
+        }
         if (!previous || target == null || !(error instanceof ApiError) || (error.status !== 0 && error.status < 500)) throw error;
         const check = async () => {
           const latest = await api.household(target);
@@ -873,7 +938,7 @@ function App() {
       stopListening();
       return;
     }
-    if (!online) void captureOffline();
+    if (!online || isLocalOnlyMode()) void captureOffline();
     else if (!actionLocked.current) void capture(false);
   }
 
@@ -890,12 +955,15 @@ function App() {
       setOfflineDanger(alerts);
       if (alerts.length) navigator.vibrate?.([160, 80, 160]);
       else navigator.vibrate?.(40);
-      const lines = navigator.onLine ? alerts : [...alerts, offlineLines.saved];
+      const willSyncNow = navigator.onLine && !isLocalOnlyMode();
+      const lines = willSyncNow ? alerts : [...alerts, offlineLines.saved];
       if (lines.length) void sayOffline({ text: lines.map((line) => line.text).join(" "), speech: lines.map((line) => line.speech).join(" ") }, false);
-      void navigator.serviceWorker?.ready
-        .then((registration) => (registration as ServiceWorkerRegistration & { sync?: { register(tag: string): Promise<void> } }).sync?.register("visits"))
-        .catch(() => {});
-      if (navigator.onLine) void syncQueue();
+      if (willSyncNow) {
+        void navigator.serviceWorker?.ready
+          .then((registration) => (registration as ServiceWorkerRegistration & { sync?: { register(tag: string): Promise<void> } }).sync?.register("visits"))
+          .catch(() => {});
+        void syncQueue();
+      }
     }, t("offlineSaveFailed", undefined, langRef.current));
   }
 
@@ -988,8 +1056,13 @@ function App() {
     <span className="draft-resume-action">· {t("draftResumeAction")} <Icon name="arrow" size={17} /></span>
   </button>;
 
-  const offlineStatus = !online && page !== "anm" && <p className="offline-status" role="status"><Icon name="offline" size={19} />
-    {queueCount > 0 ? pendingLine : t("offlineBanner")}</p>;
+  const localOnly = engineMode === "local";
+  const effectiveOnline = online && !localOnly;
+  const engineLabel = engineMode === "online" ? t("engineModeOnline")
+    : engineMode === "local" ? t("engineModeLocal")
+    : t("engineModeAuto");
+  const offlineStatus = !effectiveOnline && page !== "anm" && <p className="offline-status" role="status"><Icon name="offline" size={19} />
+    {queueCount > 0 ? pendingLine : (localOnly && online ? t("engineLocalBanner") : t("offlineBanner"))}</p>;
 
   const offlineAlertCard = page !== "anm" && offlineDanger.length > 0 && <AlertCard alerts={offlineDanger} action={
     <button className="button button--danger" type="button" onClick={() => setOfflineDanger([])}>{t("dangerDismiss")}</button>
@@ -1099,7 +1172,7 @@ function App() {
             const sample = sampleAt(index, lang);
             return <div key={sample.transcript} className="stack">
               {failure && sampleTurn === sample.transcript && <div role="status" tabIndex={-1} ref={(el) => el?.focus({ preventScroll: true })}>{failure.text}</div>}
-              <button type="button" className="sample-choice" disabled={busy || !online}
+              <button type="button" className="sample-choice" disabled={busy || (!online && !localOnly)}
                 onClick={() => { setSampleTurn(sample.transcript); submit(sample.transcript, undefined, false, true); }}>
                 <Icon name="speaker" size={26} />
                 <span><strong>{sample.title}</strong><span>{sample.display}</span></span>
@@ -1110,10 +1183,10 @@ function App() {
         </section>)}
         {debugMode && <details className="samples-providers">
           <summary>{t("debugTitle")}</summary>
-          <small>{t("debugSummary", { brain: brain ? brainNames[brain] : "…", voice: voiceModes[mode] })}</small>
+          <small>{t("debugSummary", { brain: brain ? brainNames[brain] : "…", voice: voiceModes[mode], engine: engineLabel })}</small>
         </details>}
       </div>}
-      {sheet === "typing" && <TranscriptForm correction={page === "draft"} fieldHint={editFieldHint} initialText={typingSeed} onSubmit={submit} disabled={busy || !online} />}
+      {sheet === "typing" && <TranscriptForm correction={page === "draft"} fieldHint={editFieldHint} initialText={typingSeed} onSubmit={submit} disabled={busy || (!online && !localOnly)} />}
       {sheet === "offline" && offlineTurn && <Suspense fallback={null}><OfflineReview draft={offlineTurn.draft} households={households} transcript={offlineTurn.transcript}
         listening={phase === "listening" || phase === "opening"} partial={partial} busy={busy}
         onYes={confirmOffline} onChange={changeOffline} onMic={tapMic} /></Suspense>}
@@ -1122,6 +1195,7 @@ function App() {
         initial={offlineForm?.initial} onSaveAudio={offlineForm?.audio ? saveAudioOnly : undefined}
         onRetry={() => void cacheChecklist()} /></Suspense>}
       {sheet === "settings" && <Suspense fallback={null}><SettingsPanel lang={lang} onLang={chooseLang} textScale={textScale} onTextScale={changeTextScale}
+        engineMode={engineMode} onEngineMode={chooseEngineMode}
         onTour={openTour} tourAvailable={tourAvailable} /></Suspense>}
     </Sheet>}
     {showLangPicker && <Suspense fallback={null}><LanguagePicker current={lang} onSelect={chooseLang} /></Suspense>}

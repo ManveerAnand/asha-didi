@@ -145,7 +145,7 @@ const hi = {
   sampleGroupHisaab: "हिसाब और बदलाव",
   sampleFailed: "यह उदाहरण अभी नहीं चल पाया। दोबारा कोशिश करें।",
   debugTitle: "तकनीकी विवरण",
-  debugSummary: "समझ: {brain} · आवाज़: {voice}",
+  debugSummary: "समझ: {brain} · आवाज़: {voice} · मोड: {engine}",
 
   draftHeading: "जानकारी सही है?",
   draftFallbackName: "घर की जाँच",
@@ -371,6 +371,14 @@ const hi = {
 
   retry: "फिर कोशिश करें",
   dash: "—",
+  engineSectionTitle: "इंजन मोड (जाँच के लिए)",
+  engineModeAuto: "ऑटो",
+  engineModeOnline: "ऑनलाइन",
+  engineModeLocal: "सिर्फ़ फ़ोन",
+  engineModeAutoHint: "पहले फ़ोन पर, ज़रूरत होने पर ही नेट सेवा",
+  engineModeOnlineHint: "हमेशा ऑनलाइन सेवा का उपयोग (गुणवत्ता जाँच)",
+  engineModeLocalHint: "कोई ऑनलाइन कॉल नहीं — पूरी तरह फ़ोन पर",
+  engineLocalBanner: "सिर्फ़ फ़ोन मोड · कोई ऑनलाइन कॉल नहीं",
 } as const;
 
 export type StringKey = keyof typeof hi;
@@ -493,7 +501,7 @@ const hinglish: Record<StringKey, string> = {
   sampleGroupHisaab: "Hisaab aur badlav",
   sampleFailed: "Yeh udaharan abhi nahi chal paaya. Dobara koshish karein.",
   debugTitle: "Takneeki vivaran",
-  debugSummary: "Samajh: {brain} · Awaaz: {voice}",
+  debugSummary: "Samajh: {brain} · Awaaz: {voice} · Mode: {engine}",
 
   draftHeading: "Jankari sahi hai?",
   draftFallbackName: "Ghar ki jaanch",
@@ -719,6 +727,14 @@ const hinglish: Record<StringKey, string> = {
 
   retry: "Phir koshish karein",
   dash: "—",
+  engineSectionTitle: "Engine mode (testing)",
+  engineModeAuto: "Auto",
+  engineModeOnline: "Online",
+  engineModeLocal: "Local only",
+  engineModeAutoHint: "Pehle phone par, zaroorat hone par hi online seva",
+  engineModeOnlineHint: "Hamesha online seva ka upyog (quality test)",
+  engineModeLocalHint: "Koi online call nahi — poori tarah phone par",
+  engineLocalBanner: "Local only mode · koi online call nahi",
 };
 
 const en: Record<StringKey, string> = {
@@ -839,7 +855,7 @@ const en: Record<StringKey, string> = {
   sampleGroupHisaab: "Earnings and edits",
   sampleFailed: "Could not run this example. Please try again.",
   debugTitle: "Technical details",
-  debugSummary: "Parser: {brain} · Voice: {voice}",
+  debugSummary: "Parser: {brain} · Voice: {voice} · Mode: {engine}",
 
   draftHeading: "Are these details correct?",
   draftFallbackName: "Home visit",
@@ -1065,6 +1081,14 @@ const en: Record<StringKey, string> = {
 
   retry: "Try again",
   dash: "—",
+  engineSectionTitle: "Engine mode (testing)",
+  engineModeAuto: "Auto",
+  engineModeOnline: "Online",
+  engineModeLocal: "Local only",
+  engineModeAutoHint: "Local-first, calls online services only when needed",
+  engineModeOnlineHint: "Always use online APIs to test online quality",
+  engineModeLocalHint: "No API calls at all — works like airplane mode",
+  engineLocalBanner: "Local only mode · no online API calls",
 };
 
 const DICT: Record<Lang, Record<StringKey, string>> = { hi, hinglish, en };
