@@ -490,6 +490,27 @@ function App() {
     void loadHisaab();
   }
 
+  function handleServerChanged() {
+    setHomeFailed(false);
+    setHisaabFailed(false);
+    if (!navigator.onLine || isLocalOnlyMode()) return;
+    fetch(apiUrl("/api/health")).then((r) => r.json())
+      .then((h) => setBrain(h.keys?.gemini ? "gemini" : h.keys?.sarvam ? "sarvam" : "rules"))
+      .catch(() => {});
+    refreshHome();
+    void cacheChecklist();
+    void syncQueue();
+    void voiceStatus().then(({ stt }) => setMode(stt)).catch(() => {});
+  }
+
+  function openHisaabScreen() {
+    stopVoice();
+    setFailure(null);
+    setScreen("hisaab");
+    window.scrollTo(0, 0);
+    void loadHisaab();
+  }
+
   async function cacheChecklist() {
     if (isLocalOnlyMode()) return;
     await Promise.allSettled([
@@ -611,6 +632,20 @@ function App() {
   function offlineHeard(transcript: string) {
     const pending = offlineTurnRef.current;
     setLastHeard(transcript);
+    if (!pending) {
+      if (/\b(hisaab|hisab|earning|earnings|kamai|paise)\b|हिसाब|कमाई|पैसे/iu.test(transcript)) {
+        setSheet(null);
+        setScreen("hisaab");
+        window.scrollTo(0, 0);
+        return;
+      }
+      if (/\b(aaj kahan|today'?s?\s+homes?)\b|आज\s+कहाँ/iu.test(transcript)) {
+        setSheet(null);
+        setScreen("home");
+        window.scrollTo(0, 0);
+        return;
+      }
+    }
     if (pending && offlineChange.test(transcript)) return changeOffline();
     if (pending && !pending.draft.missing.length && offlineYes.test(transcript)) return confirmOffline();
     const draft = draftFrom(transcript, households, undefined, pending?.draft.fields);
@@ -1141,7 +1176,7 @@ function App() {
   const home = <Home today={today} updatedAt={todayUpdatedAt} earned={earned} highlighted={highlighted} offline={!online}
     actions={desktop ? undefined : quickActions} voice={voice} sidebar={desktop} featuredId={featured?.household_id}
     failed={homeFailed} onRetry={() => void loadToday()} onSpeak={() => submit("Aaj kahan jaana hai?")}
-    onHisaab={() => submit("Mera hisaab")} busy={busy} confirmedHousehold={confirmedHousehold} />;
+    onHisaab={() => (!online || isLocalOnlyMode() ? openHisaabScreen() : submit("Mera hisaab"))} busy={busy} confirmedHousehold={confirmedHousehold} />;
 
   const queueNotice = page !== "anm" && online && queueCount > 0 && <Notice onRetry={syncFailed ? () => void syncQueue() : undefined}>
     <Icon name="offline" /> {t("offlineOnlineQueued", { count: queueCount })}
@@ -1243,7 +1278,7 @@ function App() {
         initial={offlineForm?.initial} onSaveAudio={offlineForm?.audio ? saveAudioOnly : undefined}
         onRetry={() => void cacheChecklist()} /></Suspense>}
       {sheet === "settings" && <Suspense fallback={null}><SettingsPanel lang={lang} onLang={chooseLang} textScale={textScale} onTextScale={changeTextScale}
-        engineMode={engineMode} onEngineMode={chooseEngineMode}
+        engineMode={engineMode} onEngineMode={chooseEngineMode} onServerChanged={handleServerChanged}
         onTour={openTour} tourAvailable={tourAvailable} /></Suspense>}
     </Sheet>}
     {showLangPicker && <Suspense fallback={null}><LanguagePicker current={lang} onSelect={chooseLang} /></Suspense>}

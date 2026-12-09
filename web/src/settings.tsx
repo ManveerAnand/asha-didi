@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, workspaceId } from "./api";
 import {
-  apiUrl, getApiBaseUrl, hasCustomApiBaseUrl, isNativeApp, normalizeBaseUrl, setCustomApiBaseUrl,
+  apiUrl, checkServerHealth, getApiBaseUrl, hasCustomApiBaseUrl, isNativeApp, normalizeBaseUrl, setCustomApiBaseUrl,
 } from "./api-base";
 import type { EngineMode } from "./engine";
 import { LANG_OPTIONS, t, type Lang, type StringKey } from "./i18n";
@@ -89,13 +89,14 @@ export function MicRationaleDialog({ onAllow, onUseForm }: {
   </dialog>;
 }
 
-export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode, onEngineMode, onTour, tourAvailable }: {
+export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode, onEngineMode, onServerChanged, onTour, tourAvailable }: {
   lang: Lang;
   onLang: (lang: Lang) => void;
   textScale: number;
   onTextScale: (scale: number) => void;
   engineMode: EngineMode;
   onEngineMode: (mode: EngineMode) => void;
+  onServerChanged?: () => void;
   onTour: () => void;
   tourAvailable: boolean;
 }) {
@@ -105,8 +106,10 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode
   const [speechInfo, setSpeechInfo] = useState<OfflineSpeechAvailability | null>(null);
   const [packFeedback, setPackFeedback] = useState(false);
   const [serverInput, setServerInput] = useState(() => (native ? getApiBaseUrl() : ""));
-  const [serverStatus, setServerStatus] = useState<"idle" | "saved" | "invalid">("idle");
+  const [serverStatus, setServerStatus] = useState<"idle" | "checking" | "saved" | "invalid" | "unreachable">("idle");
   const [hasCustomServer, setHasCustomServer] = useState(() => (native ? hasCustomApiBaseUrl() : false));
+  const resolvedPreview = normalizeBaseUrl(serverInput);
+  const showResolvedPreview = Boolean(resolvedPreview && resolvedPreview !== serverInput.trim().replace(/\/+$/, ""));
   const idx = TEXT_SCALES.indexOf(textScale as (typeof TEXT_SCALES)[number]);
   const scaleIndex = idx >= 0 ? idx : 1;
 
@@ -124,15 +127,23 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode
     if (res.opened || res.triggeredDownload) setPackFeedback(true);
   }
 
-  function doSaveServer() {
-    if (!normalizeBaseUrl(serverInput)) {
+  async function doSaveServer() {
+    const normalized = normalizeBaseUrl(serverInput);
+    if (!normalized) {
       setServerStatus("invalid");
       return;
     }
-    const next = setCustomApiBaseUrl(serverInput);
+    setServerStatus("checking");
+    const health = await checkServerHealth(normalized);
+    if (!health.ok) {
+      setServerStatus("unreachable");
+      return;
+    }
+    const next = setCustomApiBaseUrl(normalized);
     setServerInput(next);
     setHasCustomServer(hasCustomApiBaseUrl());
     setServerStatus("saved");
+    onServerChanged?.();
   }
 
   function doResetServer() {
@@ -140,6 +151,7 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode
     setServerInput(next);
     setHasCustomServer(false);
     setServerStatus("saved");
+    onServerChanged?.();
   }
 
   async function doReset() {
@@ -236,21 +248,23 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode
     {native && <section className="card settings-section" aria-labelledby="settings-server-title">
       <h3 id="settings-server-title"><Icon name="globe" size={20} /> {t("nativeServerTitle")}</h3>
       <p className="settings-privacy-body">{t("nativeServerHint")}</p>
-      <input type="url" inputMode="url" className="text-input"
+      <input type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} className="text-input"
         aria-label={t("nativeServerTitle")}
         placeholder={t("nativeServerPlaceholder")}
         value={serverInput}
         onChange={(e) => { setServerInput(e.target.value); setServerStatus("idle"); }} />
+      {showResolvedPreview && <p className="settings-privacy-body" role="status">{t("nativeServerResolved", { url: resolvedPreview })}</p>}
       <div className="answer-actions">
-        <button type="button" className="button button--ink" onClick={doSaveServer}>
-          {t("nativeServerSave")}
+        <button type="button" className="button button--ink" disabled={serverStatus === "checking"} onClick={() => void doSaveServer()}>
+          {serverStatus === "checking" ? t("nativeServerChecking") : t("nativeServerSave")}
         </button>
-        {hasCustomServer && <button type="button" className="button button--outline" onClick={doResetServer}>
+        {hasCustomServer && <button type="button" className="button button--outline" disabled={serverStatus === "checking"} onClick={doResetServer}>
           {t("nativeServerReset")}
         </button>}
       </div>
       {serverStatus === "saved" && <p className="anm-feedback" role="status">{t("nativeServerSaved")}</p>}
       {serverStatus === "invalid" && <p className="anm-feedback" role="status">{t("nativeServerInvalid")}</p>}
+      {serverStatus === "unreachable" && <p className="anm-feedback" role="status">{t("nativeServerUnreachable")}</p>}
     </section>}
 
     <section className="card settings-section">

@@ -390,12 +390,15 @@ const hi = {
   nativeOfflinePackButton: "हिंदी पैक डाउनलोड खोलें",
   nativeOfflinePackOpened: "फ़ोन की भाषा सेटिंग खुल गई है। हिंदी पैक डाउनलोड करके वापस आइए।",
   nativeServerTitle: "सर्वर का पता",
-  nativeServerHint: "लैपटॉप या सर्वर से जुड़ने के लिए पता बदल सकती हैं।",
-  nativeServerPlaceholder: "सर्वर का पता लिखिए",
+  nativeServerHint: "पूरा पता या सिर्फ़ टनल का नाम लिखें — पूरा पता अपने आप बन जाएगा और जुड़कर जाँचा जाएगा।",
+  nativeServerPlaceholder: "टनल का नाम या पूरा पता लिखिए",
   nativeServerSave: "पता सुरक्षित करें",
   nativeServerReset: "डिफ़ॉल्ट करें",
+  nativeServerChecking: "सर्वर जाँच रहे हैं…",
   nativeServerSaved: "सर्वर का पता बदल गया।",
-  nativeServerInvalid: "कृपया सही सर्वर पता लिखिए।",
+  nativeServerInvalid: "कृपया सही सर्वर पता या टनल का नाम लिखिए।",
+  nativeServerUnreachable: "इस पते पर सर्वर नहीं मिला। टनल का नाम और सर्वर फिर से जाँचिए।",
+  nativeServerResolved: "पूरा पता: {url}",
 } as const;
 
 export type StringKey = keyof typeof hi;
@@ -763,12 +766,15 @@ const hinglish: Record<StringKey, string> = {
   nativeOfflinePackButton: "Hindi pack download kholein",
   nativeOfflinePackOpened: "Phone ki bhasha setting khul gayi hai. Hindi pack download karke wapas aaiye.",
   nativeServerTitle: "Server ka pata",
-  nativeServerHint: "Laptop ya server se judne ke liye pata badal sakti hain.",
-  nativeServerPlaceholder: "https://your-tunnel.trycloudflare.com",
+  nativeServerHint: "Poora URL ya sirf Cloudflare tunnel ka naam likhein — https:// aur .trycloudflare.com apne aap jud jayega.",
+  nativeServerPlaceholder: "jaise: my-tunnel ya https://my-tunnel.trycloudflare.com",
   nativeServerSave: "Pata save karein",
   nativeServerReset: "Default karein",
+  nativeServerChecking: "Server jaanch rahe hain…",
   nativeServerSaved: "Server ka pata badal gaya.",
-  nativeServerInvalid: "Kripya https:// ya http:// se shuru hone wala sahi pata likhiye.",
+  nativeServerInvalid: "Kripya sahi URL ya tunnel ka naam likhiye.",
+  nativeServerUnreachable: "Is pate par server nahi mila. Tunnel ka naam aur server dobara jaanchiye.",
+  nativeServerResolved: "Poora pata: {url}",
 };
 
 const en: Record<StringKey, string> = {
@@ -1134,12 +1140,15 @@ const en: Record<StringKey, string> = {
   nativeOfflinePackButton: "Download offline Hindi pack",
   nativeOfflinePackOpened: "Opened phone speech settings. Download Hindi and return to the app.",
   nativeServerTitle: "Server address",
-  nativeServerHint: "Change the API server URL (for example your laptop tunnel URL) without reinstalling.",
-  nativeServerPlaceholder: "https://your-tunnel.trycloudflare.com",
+  nativeServerHint: "Enter the full URL or just the Cloudflare tunnel name — https:// and .trycloudflare.com are added automatically and verified before saving.",
+  nativeServerPlaceholder: "e.g. my-tunnel or https://my-tunnel.trycloudflare.com",
   nativeServerSave: "Save URL",
   nativeServerReset: "Reset default",
+  nativeServerChecking: "Checking server…",
   nativeServerSaved: "Server URL saved.",
-  nativeServerInvalid: "Please enter a valid http:// or https:// URL.",
+  nativeServerInvalid: "Please enter a valid server URL or tunnel name.",
+  nativeServerUnreachable: "Could not reach the server at this address. Check the tunnel name and make sure the server is running.",
+  nativeServerResolved: "Will connect to: {url}",
 };
 
 const DICT: Record<Lang, Record<StringKey, string>> = { hi, hinglish, en };

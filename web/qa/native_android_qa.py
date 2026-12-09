@@ -198,7 +198,7 @@ async def run_checks():
                     "--autoplay-policy=no-user-gesture-required",
                 ])
 
-                context = await browser.new_context(**PHONE)
+                context = await browser.new_context(**PHONE, bypass_csp=True)
                 await context.add_init_script(NATIVE_CAPACITOR_MOCK)
                 await context.add_init_script(
                     "localStorage.setItem('asha-didi:tour-seen','1'); localStorage.setItem('asha-didi:lang','hi');"
@@ -291,6 +291,20 @@ async def run_checks():
                 print("OK TEST 3 (Online auto mode: uses OfflineSpeechPlugin before /api/stt)")
 
                 # --- TEST 4: Native Settings -> Offline Hindi pack button & Server URL config ---
+                await page.route(
+                    "https://demo-tunnel.trycloudflare.com/api/health",
+                    lambda route: route.fulfill(
+                        status=200,
+                        headers={"Access-Control-Allow-Origin": "*"},
+                        content_type="application/json",
+                        body='{"ok":true}',
+                    ),
+                )
+                await page.route(
+                    "https://dead-tunnel.trycloudflare.com/api/health",
+                    lambda route: route.abort("failed"),
+                )
+
                 await page.get_by_role("button", name="सेटिंग्स और भाषा").click()
                 await expect(page.get_by_role("heading", name="ऑफ़लाइन हिंदी आवाज़ पैक")).to_be_visible(timeout=5000)
                 await page.get_by_role("button", name="हिंदी पैक डाउनलोड खोलें").click()
@@ -300,13 +314,30 @@ async def run_checks():
 
                 await expect(page.get_by_role("heading", name="सर्वर का पता")).to_be_visible(timeout=5000)
                 url_input = page.get_by_role("textbox", name="सर्वर का पता")
-                await url_input.fill("https://demo-tunnel.trycloudflare.com/")
+                # Short Cloudflare slug expands automatically & validates /api/health
+                await url_input.fill("demo-tunnel")
+                await expect(page.get_by_text("पूरा पता: https://demo-tunnel.trycloudflare.com")).to_be_visible(timeout=5000)
                 await page.get_by_role("button", name="पता सुरक्षित करें").click()
                 await expect(page.get_by_text("सर्वर का पता बदल गया।")).to_be_visible(timeout=5000)
                 saved_url = await page.evaluate("() => localStorage.getItem('asha-didi:api-base-url')")
                 assert saved_url == "https://demo-tunnel.trycloudflare.com", f"Unexpected saved URL: {saved_url}"
+
+                # Unreachable URL is rejected and keeps the working saved URL intact
+                await url_input.fill("dead-tunnel")
+                await page.get_by_role("button", name="पता सुरक्षित करें").click()
+                await expect(page.get_by_text("इस पते पर सर्वर नहीं मिला")).to_be_visible(timeout=5000)
+                still_saved = await page.evaluate("() => localStorage.getItem('asha-didi:api-base-url')")
+                assert still_saved == "https://demo-tunnel.trycloudflare.com", f"Unreachable URL overwrote saved URL: {still_saved}"
+
+                # --- TEST 5: Local-only mode -> "View earning" opens Hisaab screen, never asks "किसके घर से आ रही हैं?" ---
+                await page.locator('[data-engine-mode="local"]').click()
+                await page.get_by_role("button", name="बंद करें").click()
+                await page.get_by_role("link", name="आशा दीदी").click()
+                await page.locator('[data-tour="earnings"]').click()
+                await expect(page.get_by_role("heading", name="मेरा हिसाब")).to_be_visible(timeout=5000)
+                assert await page.get_by_text("किसके घर से आ रही हैं").count() == 0, "View earning should not trigger visit missing-name prompt"
                 assert not page_errors, f"Unexpected page errors: {page_errors}"
-                print("OK TEST 4 (Native Settings: offline Hindi pack launcher + configurable server URL)")
+                print("OK TEST 4 & 5 (Native Settings: tunnel slug + /api/health validation + local-only View earnings)")
 
                 await browser.close()
         finally:

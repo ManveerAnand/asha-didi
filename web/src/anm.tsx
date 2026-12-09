@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, workspaceId, type ClaimWithVisit, type Household, type Line } from "./api";
 import { apiUrl } from "./api-base";
+import { isLocalOnlyMode } from "./engine";
 import { displaySpoken, formatMonthYear, getActiveLang, lookupHouseholdName, t, type StringKey } from "./i18n";
+import { readCache, writeCache } from "./offline";
 import { Icon, money, RateSource, shortDate, SkeletonList, Status, symptomLabel, visitTypeMeta } from "./ui";
 
 const filterDefs: ReadonlyArray<readonly ["all" | "danger" | "pending" | "approved", StringKey]> = [
@@ -79,7 +81,7 @@ async function anmRequest<T>(path: string, pin: string, body?: object): Promise<
 
 export function Anm({ households, desktop = false }: { households: Household[]; desktop?: boolean }) {
   const lang = getActiveLang();
-  const [lines, setLines] = useState<ClaimWithVisit[] | null>(null);
+  const [lines, setLines] = useState<ClaimWithVisit[] | null>(() => readCache<ClaimWithVisit[]>("anm-claims") ?? null);
   const [pin, setPin] = useState(readPin);
   const [pinRequired, setPinRequired] = useState(false);
   const [pinInput, setPinInput] = useState("");
@@ -97,12 +99,23 @@ export function Anm({ households, desktop = false }: { households: Household[]; 
   const quickNotes = [t("anmQuickNote1"), t("anmQuickNote2"), t("anmQuickNote3")];
 
   async function load(attemptPin = pin) {
+    if (isLocalOnlyMode()) {
+      const cached = readCache<ClaimWithVisit[]>("anm-claims");
+      if (cached) {
+        setLines(cached);
+        setProblem("");
+      } else {
+        setProblem(t("anmLoadFailed"));
+      }
+      return;
+    }
     setProblem("");
     setPinError(false);
     setBusy(true);
     try {
       const data = await anmRequest<{ lines: ClaimWithVisit[] }>("/anm/claims", attemptPin);
       setLines(data.lines);
+      writeCache("anm-claims", data.lines);
       setPinRequired(false);
       if (attemptPin) savePin(attemptPin);
     } catch (err) {
