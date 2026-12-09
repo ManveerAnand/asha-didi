@@ -227,6 +227,7 @@ export interface QueuedVisit {
   sync_error?: { status: number; message: string; at: string };
 }
 
+import { apiUrl } from "./api-base";
 import { getEngineMode, isLocalOnlyMode } from "./engine";
 import { clearLocalData, syncQueuedVisits, visitQueue } from "./offline";
 
@@ -307,7 +308,7 @@ async function fetchOnce(path: string, body: object | undefined, timeoutMs: numb
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(`/api${path}`, {
+    return await fetch(apiUrl(`/api${path}`), {
       cache: "no-store",
       signal: controller.signal,
       headers: { "X-Demo-Workspace": workspaceId, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
@@ -368,5 +369,5 @@ export const api = {
     await clearLocalData();
     return result;
   },
-  claimForm: (month?: string) => `/api/claim-form?ws=${workspaceId}${month ? `&month=${encodeURIComponent(month)}` : ""}`,
+  claimForm: (month?: string) => apiUrl(`/api/claim-form?ws=${workspaceId}${month ? `&month=${encodeURIComponent(month)}` : ""}`),
 };

@@ -4,6 +4,7 @@
 // Reconnects cleanly after Sarvam's 60 s idle close without losing the draft; falls back to classic (and
 // offline Bulbul clips) if Sarvam is out of credits or unavailable.
 import { api, ApiError, workspaceId, type ConversationReply, type ConversationScreen } from "../api";
+import { wsApiUrl } from "../api-base";
 import { isLocalOnlyMode } from "../engine";
 import { diag } from "./debug";
 import * as classic from "./index";
@@ -213,7 +214,7 @@ async function open(): Promise<WebSocket> {
     }
     await capture.context.resume();
     const ws = new WebSocket(
-      `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/voice/stream?ws=${encodeURIComponent(workspaceId)}`,
+      wsApiUrl(`/api/voice/stream?ws=${encodeURIComponent(workspaceId)}`),
     );
     ws.binaryType = "arraybuffer";
     await new Promise<void>((resolve, reject) => {

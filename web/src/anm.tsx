@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, workspaceId, type ClaimWithVisit, type Household, type Line } from "./api";
+import { apiUrl } from "./api-base";
 import { displaySpoken, formatMonthYear, getActiveLang, lookupHouseholdName, t, type StringKey } from "./i18n";
 import { Icon, money, RateSource, shortDate, SkeletonList, Status, symptomLabel, visitTypeMeta } from "./ui";
 
@@ -66,7 +67,7 @@ async function anmRequest<T>(path: string, pin: string, body?: object): Promise<
   const headers: Record<string, string> = { "X-Demo-Workspace": workspaceId };
   if (pin) headers["X-ANM-Pin"] = pin;
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(apiUrl(`/api${path}`), {
     cache: "no-store",
     headers,
     ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),

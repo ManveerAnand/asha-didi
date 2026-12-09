@@ -1,8 +1,10 @@
+import { apiUrl, isNativeApp } from "../api-base.ts";
 import { isLocalOnlyMode, isOnlineForcedMode } from "../engine.ts";
 import { numberWordsHi } from "../nlu/numbers.ts";
 import { diag, updateDiagState } from "./debug.ts";
+import { checkNativeSpeech, nativeListen } from "./native-speech.ts";
 
-export type VoiceMode = "sarvam" | "browser" | "none";
+export type VoiceMode = "sarvam" | "browser" | "native" | "none";
 export type SarvamStatus = "ok" | "no_credits" | "missing";
 
 type RecognitionResult = { 0: { transcript: string }; isFinal: boolean };
@@ -114,6 +116,7 @@ export function resetVoiceSessionForTest(): void {
   bundledIndex = undefined;
   bundledRequest = undefined;
   offlineRecognition = true;
+  nativeOfflineRecognition = true;
 }
 
 function closeMicrophone() {
@@ -189,7 +192,7 @@ export async function sarvamHealth(): Promise<SarvamStatus> {
   if (sessionSarvamStatus !== undefined) return sessionSarvamStatus;
   if (typeof navigator !== "undefined" && !navigator.onLine) return "missing";
   if (!healthRequest) {
-    healthRequest = fetch("/api/health", { signal: AbortSignal.timeout(2500), cache: "no-store" })
+    healthRequest = fetch(apiUrl("/api/health"), { signal: AbortSignal.timeout(2500), cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) return "missing" as SarvamStatus;
         const data = await response.json();
@@ -217,7 +220,7 @@ async function loadBundledIndex(): Promise<BundledIndex | null> {
   if (bundledIndex !== undefined) return bundledIndex;
   if (typeof navigator !== "undefined" && !navigator.onLine) return null;
   if (!bundledRequest) {
-    bundledRequest = fetch("/api/tts/bundled", { signal: AbortSignal.timeout(2500) })
+    bundledRequest = fetch(apiUrl("/api/tts/bundled"), { signal: AbortSignal.timeout(2500) })
       .then(async (response) => {
         if (!response.ok) return null;
         const data = await response.json() as { model?: string; speaker?: string; keys?: string[] };
@@ -255,7 +258,18 @@ export async function voiceStatus(): Promise<{ stt: VoiceMode; tts: VoiceMode; s
   const ready = sarvam === "ok";
   const canRecord = typeof MediaRecorder !== "undefined" && typeof navigator !== "undefined"
     && typeof navigator.mediaDevices?.getUserMedia === "function";
-  const stt: VoiceMode = ready && canRecord ? "sarvam" : recognitionClass() ? "browser" : "none";
+  let stt: VoiceMode;
+  if (isNativeApp()) {
+    const nativeInfo = await checkNativeSpeech();
+    const nativeOk = Boolean(nativeInfo?.available);
+    if (isOnlineForcedMode()) {
+      stt = ready && canRecord ? "sarvam" : nativeOk ? "native" : recognitionClass() ? "browser" : "none";
+    } else {
+      stt = nativeOk ? "native" : ready && canRecord ? "sarvam" : recognitionClass() ? "browser" : "none";
+    }
+  } else {
+    stt = ready && canRecord ? "sarvam" : recognitionClass() ? "browser" : "none";
+  }
   updateDiagState({ sarvam, stt });
   return {
     stt,
@@ -620,7 +634,7 @@ async function sarvamListen(capture: Capture): Promise<string> {
   form.append("audio", audio, `visit.${extension}`);
   let status: number | undefined;
   try {
-    const response = await fetch("/api/stt", {
+    const response = await fetch(apiUrl("/api/stt"), {
       method: "POST",
       body: form,
       signal: AbortSignal.any([capture.signal, AbortSignal.timeout(15_000)]),
@@ -669,15 +683,41 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
   opts.signal?.addEventListener("abort", abort, { once: true });
   try {
     opts.onState?.("opening");
-    const status = await voiceStatus();
-    if (controller.signal.aborted) throw new Error("no-speech");
-    const stt = status.stt;
-    if (stt === "none") throw new Error("unsupported");
     const capture = {
       signal: controller.signal,
       setStop: (stop: () => void) => { session.stop = stop; },
       onReady: () => opts.onState?.("listening"),
     };
+    let triedNative = false;
+    if (isNativeApp() && !isOnlineForcedMode() && nativeOfflineRecognition) {
+      triedNative = true;
+      try {
+        const transcript = await nativeListen(capture, opts.onPartial, {
+          lang: "hi-IN",
+          preferOffline: true,
+          skipNativeRationale: true,
+        });
+        if (!transcript || controller.signal.aborted) throw new Error("no-speech");
+        logVoice("stt-status", "native");
+        logVoice("transcript-length", transcript.length);
+        return transcript;
+      } catch (error) {
+        if (controller.signal.aborted) throw new Error("no-speech");
+        const code = error instanceof Error ? error.message : "no-speech";
+        if (code === "not-allowed" || code === "no-speech") throw error;
+        if (code === "unsupported") nativeOfflineRecognition = false;
+        diag("native:online-fallback", { reason: code });
+        // Fall through to Sarvam / MediaRecorder when offline Hindi pack is missing or plugin unavailable.
+      }
+    }
+    const status = await voiceStatus();
+    if (controller.signal.aborted) throw new Error("no-speech");
+    const canRecordNow = typeof MediaRecorder !== "undefined" && typeof navigator !== "undefined"
+      && typeof navigator.mediaDevices?.getUserMedia === "function";
+    const stt = triedNative && status.stt === "native"
+      ? (status.sarvam === "ok" && canRecordNow ? "sarvam" : recognitionClass() ? "browser" : "none")
+      : status.stt;
+    if (stt === "none") throw new Error("unsupported");
     if (stt === "sarvam") {
       try {
         const transcript = await sarvamListen(capture);
@@ -688,9 +728,30 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
         if (error instanceof Error && error.message === "stt-recorded-fallback") throw error;
         if (!(error instanceof Error) || error.message !== "sarvam-no-credits") throw error;
         // Sarvam just ran out of credits; fall through to phone recognition if available (with honest notice).
+        if (!triedNative && isNativeApp() && nativeOfflineRecognition) {
+          const transcript = await nativeListen(capture, opts.onPartial, {
+            lang: "hi-IN",
+            preferOffline: true,
+            skipNativeRationale: true,
+          });
+          if (!transcript || controller.signal.aborted) throw new Error("no-speech");
+          logVoice("stt-status", "native");
+          logVoice("transcript-length", transcript.length);
+          return transcript;
+        }
         if (!recognitionClass()) throw new Error("unsupported");
         opts.onPartial?.(phoneSttNotice());
       }
+    } else if (!triedNative && stt === "native" && isNativeApp() && nativeOfflineRecognition) {
+      const transcript = await nativeListen(capture, opts.onPartial, {
+        lang: "hi-IN",
+        preferOffline: true,
+        skipNativeRationale: true,
+      });
+      if (!transcript || controller.signal.aborted) throw new Error("no-speech");
+      logVoice("stt-status", "native");
+      logVoice("transcript-length", transcript.length);
+      return transcript;
     } else {
       // Honest one-line notice before browser recognition starts (so Android's Google beep is expected).
       opts.onPartial?.(phoneSttNotice());
@@ -724,8 +785,10 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
   }
 }
 
-// Offline turns: always capture with MediaRecorder; run browser recognition only as a bonus (at most once if it fails).
+// Offline turns: on native Capacitor, run on-device Android SpeechRecognizer first;
+// in browsers, always capture with MediaRecorder and run browser recognition only as a bonus.
 let offlineRecognition = true;
+let nativeOfflineRecognition = true;
 
 export async function listenOffline(opts: ListenOptions = {}): Promise<{ transcript: string; audio?: Blob }> {
   if (speaking || listening || opts.signal?.aborted || (typeof document !== "undefined" && document.hidden)) {
@@ -741,6 +804,30 @@ export async function listenOffline(opts: ListenOptions = {}): Promise<{ transcr
     && typeof navigator.mediaDevices?.getUserMedia === "function";
   try {
     opts.onState?.("opening");
+    if (isNativeApp() && nativeOfflineRecognition) {
+      const nativeCapture: Capture = {
+        signal: controller.signal,
+        setStop: (stop) => { session.stop = stop; },
+        onReady: () => opts.onState?.("listening"),
+      };
+      try {
+        const transcript = await nativeListen(nativeCapture, opts.onPartial, {
+          lang: "hi-IN",
+          preferOffline: true,
+          skipNativeRationale: true,
+        });
+        logVoice("stt-status", "offline-native");
+        logVoice("transcript-length", transcript.length);
+        return { transcript };
+      } catch (error) {
+        if (controller.signal.aborted) throw new Error("no-speech");
+        const reason = error instanceof Error ? error.message : "unknown";
+        if (reason === "not-allowed" || reason === "no-speech") throw error;
+        if (reason === "unsupported") nativeOfflineRecognition = false;
+        diag("native:offline-fallback", { reason });
+        // Fall through cleanly to local MediaRecorder capture or tap form.
+      }
+    }
     if (offlineRecognition && recognitionClass()) {
       const recAbort = new AbortController();
       let recStop: (() => void) | undefined;
@@ -831,7 +918,8 @@ export async function listenOffline(opts: ListenOptions = {}): Promise<{ transcr
   }
 }
 
-export const offlineRecognitionWorks = () => offlineRecognition && !!recognitionClass();
+export const offlineRecognitionWorks = () =>
+  (isNativeApp() && nativeOfflineRecognition) || (offlineRecognition && !!recognitionClass());
 
 export function stopListening(): void {
   listening?.stop();
@@ -916,7 +1004,7 @@ async function fetchTtsBlob(normalizedText: string, signal: AbortSignal, timeout
     if (!await isBundledOnServer(normalizedText)) return undefined;
   }
   try {
-    const response = await fetch("/api/tts", {
+    const response = await fetch(apiUrl("/api/tts"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text: normalizedText, lang: "hi-IN" }),
@@ -1086,7 +1174,7 @@ export async function cacheNameClips(names: string[], maxFetches = MAX_NAME_CLIP
       if (await cache.match(nameUrl(name))) continue;
       if (fetched > 0) await new Promise((resolve) => window.setTimeout(resolve, NAME_CLIP_THROTTLE_MS));
       if (!navigator.onLine || sarvamOutOfCredits()) return;
-      const response = await fetch("/api/tts", {
+      const response = await fetch(apiUrl("/api/tts"), {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: name, lang: "hi-IN" }), signal: AbortSignal.timeout(15_000),
       });

@@ -1,0 +1,321 @@
+"""Playwright E2E proof for the Capacitor Android native speech & settings bridge:
+1. Hindi mic permission rationale appears on first native mic tap; declining/denying degrades cleanly to the tap checklist form without crashing.
+2. Airplane mode (offline) on native Android uses OfflineSpeech plugin (hi-IN, preferOffline=true), streams partial text, feeds final Hindi transcript into the existing TypeScript NLU to populate the visit card, plays Bulbul clips (0 speechSynthesis), and makes 0 /api/stt or /api/converse calls.
+3. Online auto mode on native Android uses OfflineSpeech plugin before Sarvam / MediaRecorder.
+4. Native Settings shows Offline Hindi voice pack button (invokes openOfflinePackSettings) and configurable Server URL (saves/resets custom tunnel URL).
+
+Run:
+    uv run --no-project --with playwright --with-requirements backend/requirements.txt python web/qa/native_android_qa.py
+"""
+import asyncio
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+from playwright.async_api import async_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[2]
+PORT = 8821
+BASE = f"http://localhost:{PORT}"
+PHONE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "is_mobile": True, "has_touch": True}
+
+NATIVE_CAPACITOR_MOCK = f"""
+window.__nativeState = {{
+  permission: "prompt",
+  grantOnRequest: false,
+  nextPartials: [],
+  nextFinal: "",
+  nextQueue: [],
+  starts: [],
+  stops: [],
+  timers: [],
+  packOpens: 0,
+  listeners: {{ partial: [], final: [], error: [], end: [] }},
+  browserTtsCalls: 0,
+}};
+
+if (window.speechSynthesis) {{
+  const origSpeak = window.speechSynthesis.speak.bind(window.speechSynthesis);
+  window.speechSynthesis.speak = (...args) => {{
+    window.__nativeState.browserTtsCalls += 1;
+    return origSpeak(...args);
+  }};
+}}
+
+// Point native API base URL at our local QA uvicorn server so online/preload calls succeed.
+try {{
+  localStorage.setItem("asha-didi:api-base-url", "{BASE}");
+}} catch (e) {{}}
+
+window.androidBridge = {{}};
+window.Capacitor = {{
+  PluginHeaders: [
+    {{
+      name: "OfflineSpeech",
+      methods: [
+        {{ name: "isAvailable", rtype: "promise" }},
+        {{ name: "checkPermissions", rtype: "promise" }},
+        {{ name: "requestMicPermission", rtype: "promise" }},
+        {{ name: "start", rtype: "promise" }},
+        {{ name: "stop", rtype: "promise" }},
+        {{ name: "openOfflinePackSettings", rtype: "promise" }},
+        {{ name: "addListener", rtype: "callback" }},
+        {{ name: "removeListener", rtype: "callback" }},
+      ],
+    }},
+  ],
+  nativePromise(pluginName, methodName, options) {{
+    const st = window.__nativeState;
+    if (pluginName !== "OfflineSpeech") return Promise.reject(new Error("unknown plugin"));
+    if (methodName === "isAvailable") {{
+      return Promise.resolve({{
+        available: true,
+        onDevice: true,
+        hindiInstalled: true,
+        hindiSupported: true,
+        permission: st.permission,
+        sdkInt: 34,
+      }});
+    }}
+    if (methodName === "checkPermissions") {{
+      return Promise.resolve({{ microphone: st.permission }});
+    }}
+    if (methodName === "requestMicPermission") {{
+      st.permission = st.grantOnRequest ? "granted" : "denied";
+      return Promise.resolve({{ granted: st.grantOnRequest, permission: st.permission }});
+    }}
+    if (methodName === "openOfflinePackSettings") {{
+      st.packOpens += 1;
+      return Promise.resolve({{ opened: true, triggeredDownload: true, target: "google_offline_pack" }});
+    }}
+    if (methodName === "stop") {{
+      st.stops.push(options || {{}});
+      while (st.timers.length) clearTimeout(st.timers.pop());
+      return Promise.resolve();
+    }}
+    if (methodName === "start") {{
+      if (st.permission !== "granted") {{
+        return Promise.reject(new Error("not-allowed"));
+      }}
+      while (st.timers.length) clearTimeout(st.timers.pop());
+      st.starts.push(options || {{}});
+      const nextItem = st.nextQueue.length ? st.nextQueue.shift() : {{ partials: [...st.nextPartials], finalText: st.nextFinal }};
+      st.nextPartials = [];
+      st.nextFinal = "";
+      const partials = nextItem.partials || [];
+      const finalText = nextItem.finalText || "";
+      const t1 = setTimeout(() => {{
+        for (const p of partials) {{
+          for (const cb of [...st.listeners.partial]) cb({{ text: p }});
+        }}
+        const t2 = setTimeout(() => {{
+          if (finalText) {{
+            for (const cb of [...st.listeners.final]) cb({{ text: finalText, alternatives: [finalText] }});
+          }} else {{
+            for (const cb of [...st.listeners.error]) cb({{ code: "no-speech", nativeCode: 7, message: "No speech" }});
+          }}
+          for (const cb of [...st.listeners.end]) cb({{ reason: finalText ? "results" : "no-speech" }});
+        }}, 120);
+        st.timers.push(t2);
+      }}, 80);
+      st.timers.push(t1);
+      return Promise.resolve({{ started: true, onDevice: true }});
+    }}
+    return Promise.reject(new Error("unimplemented: " + methodName));
+  }},
+  nativeCallback(pluginName, methodName, options, callback) {{
+    const st = window.__nativeState;
+    if (pluginName === "OfflineSpeech" && methodName === "addListener") {{
+      const ev = options && options.eventName;
+      if (ev && st.listeners[ev]) st.listeners[ev].push(callback);
+      return "cb_" + Math.random().toString(36).slice(2);
+    }}
+    if (pluginName === "OfflineSpeech" && methodName === "removeListener") {{
+      const ev = options && options.eventName;
+      if (ev && st.listeners[ev]) {{
+        const idx = st.listeners[ev].indexOf(callback);
+        if (idx >= 0) st.listeners[ev].splice(idx, 1);
+      }}
+      return "";
+    }}
+    return "";
+  }},
+  addListener(pluginName, eventName, callback) {{
+    const st = window.__nativeState;
+    if (pluginName === "OfflineSpeech" && st.listeners[eventName]) {{
+      st.listeners[eventName].push(callback);
+    }}
+    return Promise.resolve({{
+      remove() {{
+        const list = st.listeners[eventName];
+        if (!list) return Promise.resolve();
+        const idx = list.indexOf(callback);
+        if (idx >= 0) list.splice(idx, 1);
+        return Promise.resolve();
+      }},
+    }});
+  }},
+}};
+"""
+
+
+def start_server(temp: str):
+    env = {
+        **os.environ,
+        "STATIC_DIR": str(ROOT / "web" / "dist"),
+        "DB_DIR": temp,
+        "SARVAM_API_KEY": "",
+        "SARVAM_API_KEY_2": "",
+        "GEMINI_API_KEY": "",
+        "GEMINI_API_KEY_2": "",
+    }
+    server = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(PORT)],
+        cwd=ROOT / "backend", env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    for _ in range(60):
+        try:
+            urllib.request.urlopen(f"{BASE}/api/health", timeout=1)
+            return server
+        except OSError:
+            time.sleep(0.25)
+    server.kill()
+    raise SystemExit("server did not start")
+
+
+async def run_checks():
+    with tempfile.TemporaryDirectory() as temp:
+        server = start_server(temp)
+        try:
+            async with async_playwright() as p:
+                browser = await p.chromium.launch(args=[
+                    "--use-fake-device-for-media-stream",
+                    "--use-fake-ui-for-media-stream",
+                    "--autoplay-policy=no-user-gesture-required",
+                ])
+
+                context = await browser.new_context(**PHONE)
+                await context.add_init_script(NATIVE_CAPACITOR_MOCK)
+                await context.add_init_script(
+                    "localStorage.setItem('asha-didi:tour-seen','1'); localStorage.setItem('asha-didi:lang','hi');"
+                )
+
+                page = await context.new_page()
+                page_errors = []
+                page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+                stt_calls = []
+                converse_calls = []
+                page.on("request", lambda req: (
+                    stt_calls.append(req.url) if "/api/stt" in req.url else None,
+                    converse_calls.append(req.url) if "/api/converse" in req.url else None,
+                ))
+
+                await page.goto(f"{BASE}/?demo=native-qa", wait_until="networkidle")
+                await expect(page.get_by_text("आज के घर")).to_be_visible(timeout=10000)
+
+                # --- TEST 1: Native mic permission rationale in Hindi & denial degrades to tap form ---
+                mic = page.locator('[data-tour="orb"]')
+                await mic.click()
+                await expect(page.get_by_role("heading", name="माइक की अनुमति चाहिए")).to_be_visible(timeout=5000)
+                await expect(page.get_by_text("आवाज़ से घर की जाँच लिखने के लिए माइक की अनुमति दीजिए")).to_be_visible()
+
+                # Deny mic permission when requested -> must degrade to offline tap form without crash
+                await page.get_by_role("button", name="माइक की अनुमति दें").click()
+                await expect(page.get_by_text("ऑफ़लाइन घर की जाँच")).to_be_visible(timeout=5000)
+                await expect(page.get_by_text("घर का नाम चुनिए")).to_be_visible(timeout=5000)
+                assert not page_errors, f"Unexpected page errors on mic denial: {page_errors}"
+                print("OK TEST 1 (Hindi mic rationale + denial degrades cleanly to tap form)")
+
+                # Close checklist sheet
+                await page.get_by_role("button", name="बंद करें").click()
+
+                # --- TEST 2: Airplane mode -> OfflineSpeechPlugin -> TS NLU -> visit fills in ---
+                await context.set_offline(True)
+                await page.evaluate("""() => {
+                  window.__nativeState.permission = "granted";
+                  window.__nativeState.nextQueue = [
+                    {
+                      partials: ["ललिता देवी, चार महीने"],
+                      finalText: "ललिता देवी, चार महीने की गर्भवती, बीपी 130/85, आयरन की गोली दी",
+                    },
+                  ];
+                }""")
+                stt_before = len(stt_calls)
+                converse_before = len(converse_calls)
+
+                await mic.click()
+                dialog = page.get_by_role("dialog", name="ऑफ़लाइन घर की जाँच")
+                await expect(dialog).to_be_visible(timeout=8000)
+                await expect(dialog.get_by_role("heading", name="ललिता देवी")).to_be_visible(timeout=5000)
+                await expect(dialog.get_by_text("4 महीने")).to_be_visible(timeout=5000)
+                await expect(dialog.get_by_text("बीपी 130/85")).to_be_visible(timeout=5000)
+                await expect(dialog.get_by_text("आयरन की गोली")).to_be_visible(timeout=5000)
+
+                starts = await page.evaluate("() => window.__nativeState.starts")
+                assert len(starts) >= 1, f"Expected OfflineSpeech.start call, got {starts}"
+                assert starts[0]["lang"] == "hi-IN" and starts[0]["preferOffline"] is True, f"Unexpected start opts: {starts[0]}"
+                assert len(stt_calls) == stt_before, f"Unexpected /api/stt call in airplane mode: {stt_calls}"
+                assert len(converse_calls) == converse_before, f"Unexpected /api/converse call in airplane mode: {converse_calls}"
+                browser_tts = await page.evaluate("() => window.__nativeState.browserTtsCalls")
+                assert browser_tts == 0, f"Browser speechSynthesis must remain 0, got {browser_tts}"
+                print("OK TEST 2 (Airplane mode: OfflineSpeechPlugin hi-IN -> TS NLU -> visit populated, 0 API/TTS calls)")
+
+                await dialog.get_by_role("button", name="बंद करें").click()
+
+                # --- TEST 3: Online auto mode uses OfflineSpeechPlugin FIRST before Sarvam /api/stt ---
+                await context.set_offline(False)
+                starts_before = await page.evaluate("() => window.__nativeState.starts.length")
+                await page.evaluate("""() => {
+                  window.__nativeState.nextQueue = [
+                    {
+                      partials: ["ललिता देवी का बीपी"],
+                      finalText: "ललिता देवी, चार महीने की गर्भवती, बीपी 120/80, आयरन की गोली दी",
+                    },
+                  ];
+                }""")
+                stt_before = len(stt_calls)
+                await mic.click()
+                draft_region = page.get_by_role("region", name="घर की जाँच")
+                await expect(draft_region).to_be_visible(timeout=10000)
+                await expect(draft_region.get_by_role("heading", name="ललिता देवी")).to_be_visible(timeout=5000)
+                await expect(draft_region.get_by_text("4 महीने")).to_be_visible(timeout=5000)
+                await expect(draft_region.get_by_text("आयरन की गोली")).to_be_visible(timeout=5000)
+                starts_after = await page.evaluate("() => window.__nativeState.starts.length")
+                assert starts_after > starts_before, f"Expected native plugin in auto online mode too ({starts_before} -> {starts_after})"
+                assert len(stt_calls) == stt_before, f"Auto mode on native should use plugin before /api/stt, got {stt_calls}"
+                print("OK TEST 3 (Online auto mode: uses OfflineSpeechPlugin before /api/stt)")
+
+                # --- TEST 4: Native Settings -> Offline Hindi pack button & Server URL config ---
+                await page.get_by_role("button", name="सेटिंग्स और भाषा").click()
+                await expect(page.get_by_role("heading", name="ऑफ़लाइन हिंदी आवाज़ पैक")).to_be_visible(timeout=5000)
+                await page.get_by_role("button", name="हिंदी पैक डाउनलोड खोलें").click()
+                await expect(page.get_by_text("फ़ोन की भाषा सेटिंग खुल गई है")).to_be_visible(timeout=5000)
+                pack_opens = await page.evaluate("() => window.__nativeState.packOpens")
+                assert pack_opens == 1, f"Expected 1 openOfflinePackSettings call, got {pack_opens}"
+
+                await expect(page.get_by_role("heading", name="सर्वर का पता")).to_be_visible(timeout=5000)
+                url_input = page.get_by_role("textbox", name="सर्वर का पता")
+                await url_input.fill("https://demo-tunnel.trycloudflare.com/")
+                await page.get_by_role("button", name="पता सुरक्षित करें").click()
+                await expect(page.get_by_text("सर्वर का पता बदल गया।")).to_be_visible(timeout=5000)
+                saved_url = await page.evaluate("() => localStorage.getItem('asha-didi:api-base-url')")
+                assert saved_url == "https://demo-tunnel.trycloudflare.com", f"Unexpected saved URL: {saved_url}"
+                assert not page_errors, f"Unexpected page errors: {page_errors}"
+                print("OK TEST 4 (Native Settings: offline Hindi pack launcher + configurable server URL)")
+
+                await browser.close()
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+
+
+if __name__ == "__main__":
+    asyncio.run(run_checks())

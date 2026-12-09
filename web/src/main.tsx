@@ -6,6 +6,7 @@ import {
   type HisaabData, type Household, type QueuedVisit, type RuleData, type Service, type SpokenText, type Symptom,
   type Today, type VisitType,
 } from "./api";
+import { apiUrl, isNativeApp } from "./api-base";
 import type { ConversationPanel } from "./conversation";
 import { getEngineMode, isLocalOnlyMode, setEngineMode, type EngineMode } from "./engine";
 import {
@@ -27,6 +28,7 @@ const DesktopVoice = lazy(() => import("./desktop").then((m) => ({ default: m.De
 const HouseholdScreen = lazy(() => import("./household").then((m) => ({ default: m.HouseholdScreen })));
 const Hisaab = lazy(() => import("./hisaab").then((m) => ({ default: m.Hisaab })));
 const LanguagePicker = lazy(() => import("./settings").then((m) => ({ default: m.LanguagePicker })));
+const MicRationaleDialog = lazy(() => import("./settings").then((m) => ({ default: m.MicRationaleDialog })));
 const SettingsPanel = lazy(() => import("./settings").then((m) => ({ default: m.SettingsPanel })));
 const OfflineChecklist = lazy(() => import("./offline-ui").then((m) => ({ default: m.OfflineChecklist })));
 const OfflineReview = lazy(() => import("./offline-ui").then((m) => ({ default: m.OfflineReview })));
@@ -47,6 +49,7 @@ const applyTextScale = (scale: number) => {
 };
 import { AlertCard, Sheet, TranscriptForm } from "./visit";
 import { cacheNameClips, lastRecordedAudio, listenOffline, offlineRecognitionWorks, speakOffline, voiceStatus, type VoiceMode } from "./voice";
+import { checkNativeMicPermission, requestNativeMicPermission } from "./voice/native-speech";
 import offlineLines from "./voice/offline-lines.json";
 // `?duplex=1` streams voice over one WebSocket; without the flag these are the classic ./voice functions.
 import { bargedIn, cancelSpeech, converse, listenOnce, speak, stopListening } from "./voice/duplex";
@@ -76,7 +79,7 @@ const debugMode = (() => {
   try { return new URLSearchParams(window.location.search).get("debug") === "1"; } catch { return false; }
 })();
 
-const voiceModes: Record<VoiceMode, string> = { sarvam: "Sarvam", browser: "Browser", none: "Off" };
+const voiceModes: Record<VoiceMode, string> = { sarvam: "Sarvam", browser: "Browser", native: "Phone", none: "Off" };
 const brainNames: Record<Brain, string> = { gemini: "Gemini", sarvam: "Sarvam", rules: "Rules" };
 const sampleGroupDefs = [
   { titleKey: "sampleGroupVisits" as const, indices: [0, 1, 2, 4, 5, 6] as const },
@@ -204,11 +207,12 @@ function App() {
       setBrain((b) => b ?? "rules");
       return;
     }
-    fetch("/api/health").then((r) => r.json())
+    fetch(apiUrl("/api/health")).then((r) => r.json())
       .then((h) => setBrain((b) => b ?? (h.keys?.gemini ? "gemini" : h.keys?.sarvam ? "sarvam" : "rules")))
       .catch(() => {});
   }, []);
   const [highlighted, setHighlighted] = useState(false);
+  const [showMicRationale, setShowMicRationale] = useState(false);
   const [sheet, setSheet] = useState<InputSheet | null>(null);
   const [typingSeed, setTypingSeed] = useState("");
   const [editFieldHint, setEditFieldHint] = useState("");
@@ -308,6 +312,7 @@ function App() {
 
   function closeSheet() {
     if (actionLocked.current) return;
+    if (sheet === "offline") stopVoice();
     setFailure(null);
     setSheet(null);
     setTypingSeed("");
@@ -751,6 +756,7 @@ function App() {
             setPartial("");
             continue;
           }
+          if (code === "not-allowed" && isNativeApp()) openOfflineForm(null);
           setVoiceMessage(voiceErrorText(code));
           return;
         }
@@ -945,6 +951,11 @@ function App() {
     }, isSample ? t("sampleFailed", undefined, langRef.current) : undefined);
   }
 
+  function startMicCapture() {
+    if (!online || isLocalOnlyMode()) void captureOffline();
+    else if (!actionLocked.current) void capture(false);
+  }
+
   function tapMic() {
     if (listening.current) {
       listening.current.stopped = true;
@@ -953,8 +964,30 @@ function App() {
       stopListening();
       return;
     }
-    if (!online || isLocalOnlyMode()) void captureOffline();
-    else if (!actionLocked.current) void capture(false);
+    if (isNativeApp()) {
+      void checkNativeMicPermission().then((perm) => {
+        if (perm === "granted") startMicCapture();
+        else setShowMicRationale(true);
+      });
+      return;
+    }
+    startMicCapture();
+  }
+
+  async function allowNativeMic() {
+    setShowMicRationale(false);
+    const result = await requestNativeMicPermission({ skipNativeRationale: true });
+    if (result.granted) {
+      startMicCapture();
+    } else {
+      openOfflineForm(null);
+      setVoiceMessage(t("voiceMicNotAllowed", undefined, langRef.current));
+    }
+  }
+
+  function declineNativeMic() {
+    setShowMicRationale(false);
+    openOfflineForm(null);
   }
 
   function saveOffline(visit: QueuedVisit) {
@@ -1214,6 +1247,7 @@ function App() {
         onTour={openTour} tourAvailable={tourAvailable} /></Suspense>}
     </Sheet>}
     {showLangPicker && <Suspense fallback={null}><LanguagePicker current={lang} onSelect={chooseLang} /></Suspense>}
+    {showMicRationale && <Suspense fallback={null}><MicRationaleDialog onAllow={() => void allowNativeMic()} onUseForm={declineNativeMic} /></Suspense>}
     {tourOpen && <Suspense fallback={null}><GuidedTour index={tourStep} onMove={guideTo} onClose={closeTour} todayReady={Boolean(today)}
       desktop={desktop} page={page} practiceName={practiceDisplayName} practiceAudioKey={practiceAudioKey}
       tryBox={guideTryBox} practiceCue={tourCue}
@@ -1222,7 +1256,7 @@ function App() {
   </div>;
 }
 
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
+if (import.meta.env.PROD && !isNativeApp() && "serviceWorker" in navigator) {
   void navigator.serviceWorker.register("/sw.js").catch(() => {});
   void navigator.storage?.persist?.().catch(() => false);
 }

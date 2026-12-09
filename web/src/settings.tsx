@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { api, workspaceId } from "./api";
+import {
+  apiUrl, getApiBaseUrl, hasCustomApiBaseUrl, isNativeApp, normalizeBaseUrl, setCustomApiBaseUrl,
+} from "./api-base";
 import type { EngineMode } from "./engine";
 import { LANG_OPTIONS, t, type Lang, type StringKey } from "./i18n";
 import { Icon } from "./ui";
+import {
+  checkNativeSpeech, openOfflineHindiPackSettings, type OfflineSpeechAvailability,
+} from "./voice/native-speech";
 
 const ENGINE_OPTIONS: readonly { mode: EngineMode; labelKey: StringKey; hintKey: StringKey }[] = [
   { mode: "auto", labelKey: "engineModeAuto", hintKey: "engineModeAutoHint" },
@@ -49,6 +55,40 @@ export function LanguagePicker({ current, onSelect }: { current: Lang; onSelect:
   </dialog>;
 }
 
+export function MicRationaleDialog({ onAllow, onUseForm }: {
+  onAllow: () => void;
+  onUseForm: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    const el = dialog.current;
+    el?.showModal();
+    heading.current?.focus({ preventScroll: true });
+    return () => el?.close();
+  }, []);
+
+  return <dialog className="lang-picker-dialog" ref={dialog} aria-labelledby="mic-rationale-title"
+    onCancel={(e) => { e.preventDefault(); onUseForm(); }}>
+    <div className="lang-picker-card stack">
+      <div className="lang-picker-brand">
+        <Icon name="mic" size={32} />
+        <h2 id="mic-rationale-title" ref={heading} tabIndex={-1}>{t("micRationaleTitle")}</h2>
+      </div>
+      <p className="settings-privacy-body">{t("micRationaleBody")}</p>
+      <div className="stack">
+        <button type="button" className="button button--gold" onClick={onAllow}>
+          <Icon name="mic" size={20} /> {t("micRationaleAllow")}
+        </button>
+        <button type="button" className="button button--outline" onClick={onUseForm}>
+          {t("micRationaleUseForm")}
+        </button>
+      </div>
+    </div>
+  </dialog>;
+}
+
 export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode, onEngineMode, onTour, tourAvailable }: {
   lang: Lang;
   onLang: (lang: Lang) => void;
@@ -61,8 +101,46 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode
 }) {
   const [resetState, setResetState] = useState<"idle" | "confirm" | "busy" | "failed">("idle");
   const [deleteState, setDeleteState] = useState<"idle" | "confirm" | "busy" | "failed" | "done">("idle");
+  const native = isNativeApp();
+  const [speechInfo, setSpeechInfo] = useState<OfflineSpeechAvailability | null>(null);
+  const [packFeedback, setPackFeedback] = useState(false);
+  const [serverInput, setServerInput] = useState(() => (native ? getApiBaseUrl() : ""));
+  const [serverStatus, setServerStatus] = useState<"idle" | "saved" | "invalid">("idle");
+  const [hasCustomServer, setHasCustomServer] = useState(() => (native ? hasCustomApiBaseUrl() : false));
   const idx = TEXT_SCALES.indexOf(textScale as (typeof TEXT_SCALES)[number]);
   const scaleIndex = idx >= 0 ? idx : 1;
+
+  useEffect(() => {
+    if (!native) return;
+    let active = true;
+    void checkNativeSpeech().then((info) => {
+      if (active) setSpeechInfo(info);
+    });
+    return () => { active = false; };
+  }, [native]);
+
+  async function doOpenOfflinePack() {
+    const res = await openOfflineHindiPackSettings({ triggerDownload: true });
+    if (res.opened || res.triggeredDownload) setPackFeedback(true);
+  }
+
+  function doSaveServer() {
+    if (!normalizeBaseUrl(serverInput)) {
+      setServerStatus("invalid");
+      return;
+    }
+    const next = setCustomApiBaseUrl(serverInput);
+    setServerInput(next);
+    setHasCustomServer(hasCustomApiBaseUrl());
+    setServerStatus("saved");
+  }
+
+  function doResetServer() {
+    const next = setCustomApiBaseUrl("");
+    setServerInput(next);
+    setHasCustomServer(false);
+    setServerStatus("saved");
+  }
 
   async function doReset() {
     setResetState("busy");
@@ -77,7 +155,7 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode
   async function doDelete() {
     setDeleteState("busy");
     try {
-      const res = await fetch("/api/workspace", {
+      const res = await fetch(apiUrl("/api/workspace"), {
         method: "DELETE",
         headers: { "X-Demo-Workspace": workspaceId },
       });
@@ -143,6 +221,37 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode
         {t(ENGINE_OPTIONS.find((opt) => opt.mode === engineMode)?.hintKey ?? "engineModeAutoHint")}
       </p>
     </section>
+
+    {native && <section className="card settings-section" aria-labelledby="settings-offline-pack-title">
+      <h3 id="settings-offline-pack-title"><Icon name="mic" size={20} /> {t("nativeOfflinePackTitle")}</h3>
+      <p className="settings-privacy-body">
+        {speechInfo?.hindiInstalled ? t("nativeOfflinePackReady") : t("nativeOfflinePackMissing")}
+      </p>
+      <button type="button" className="button button--outline" onClick={() => void doOpenOfflinePack()}>
+        {t("nativeOfflinePackButton")}
+      </button>
+      {packFeedback && <p className="anm-feedback" role="status">{t("nativeOfflinePackOpened")}</p>}
+    </section>}
+
+    {native && <section className="card settings-section" aria-labelledby="settings-server-title">
+      <h3 id="settings-server-title"><Icon name="globe" size={20} /> {t("nativeServerTitle")}</h3>
+      <p className="settings-privacy-body">{t("nativeServerHint")}</p>
+      <input type="url" inputMode="url" className="text-input"
+        aria-label={t("nativeServerTitle")}
+        placeholder={t("nativeServerPlaceholder")}
+        value={serverInput}
+        onChange={(e) => { setServerInput(e.target.value); setServerStatus("idle"); }} />
+      <div className="answer-actions">
+        <button type="button" className="button button--ink" onClick={doSaveServer}>
+          {t("nativeServerSave")}
+        </button>
+        {hasCustomServer && <button type="button" className="button button--outline" onClick={doResetServer}>
+          {t("nativeServerReset")}
+        </button>}
+      </div>
+      {serverStatus === "saved" && <p className="anm-feedback" role="status">{t("nativeServerSaved")}</p>}
+      {serverStatus === "invalid" && <p className="anm-feedback" role="status">{t("nativeServerInvalid")}</p>}
+    </section>}
 
     <section className="card settings-section">
       <button type="button" className="button button--outline" disabled={!tourAvailable} onClick={onTour}>
