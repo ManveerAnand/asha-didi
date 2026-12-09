@@ -55,7 +55,7 @@ def test_readbacks_and_offline_lines_are_covered_by_clips(village):  # noqa: F81
         draft = draft_details(prepare_draft(result["fields"], village, candidates=result["candidates"],
                                             missing=result["missing"], low_confidence=result["low_confidence"]), village)
         for spoken in (draft["readback"], draft["question"]):
-            if spoken and (missing := set(unspoken(spoken["speech"], PLANNED_CLIPS)) - names):
+            if spoken and (missing := set(unspoken(spoken["speech"], CLIPS)) - names):
                 gaps[spoken["speech"]] = sorted(missing)
     for line in json.loads(OFFLINE_LINES.read_text(encoding="utf-8")).values():
         if missing := unspoken(f"तीन {line['speech']}", CLIPS):
@@ -63,4 +63,18 @@ def test_readbacks_and_offline_lines_are_covered_by_clips(village):  # noqa: F81
     for rule in RULES:
         if missing := set(unspoken(rule["speech"].format(name=""), CLIPS)):
             gaps[rule["speech"]] = sorted(missing)
-    assert not gaps, "missing from bake_speech.offline_speech() / manifest:\n" + json.dumps(gaps, ensure_ascii=False, indent=1)
+    assert not gaps, "missing from baked offline manifest:\n" + json.dumps(gaps, ensure_ascii=False, indent=1)
+
+
+def test_samples_abc_covered_by_baked_clips():
+    samples = {
+        "A": ("ललिता", "ठीक है। ललिता जी चार महीने से गर्भवती हैं, उनका बीपी एक सौ तीस बाय पचासी आया, और आपने उन्हें आयरन की गोली दी है। यही लिख दूँ?"),
+        "B": ("ममता", "अच्छा, ममता जी का बीपी एक सौ पचास बाय पचानवे आया है। ये ज़्यादा है, ख़तरे का संकेत है, उन्हें आज ही पीएचसी ले जाइए। और वो सात महीने की गर्भवती हैं, पैरों में सूजन भी है। यही लिख दूँ?"),
+        "C": ("रेखा", "रेखा जी के बच्चे का आज तीसरा दिन है। बच्चा ठीक से दूध पी रहा है, और उसका वज़न ढाई किलो है। यही लिख दूँ?"),
+    }
+    for label, (name_word, text) in samples.items():
+        missing = set(unspoken(text, CLIPS)) - {name_word}
+        assert not missing, f"Sample {label} missing baked offline clips: {sorted(missing)}"
+    for phrase, filename in CLIPS.items():
+        clip_path = OFFLINE_DIR / filename
+        assert clip_path.is_file() and clip_path.stat().st_size > 0, f"Missing baked clip {filename} for {phrase!r}"

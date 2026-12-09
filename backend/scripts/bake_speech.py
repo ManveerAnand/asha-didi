@@ -38,7 +38,7 @@ APP_DIR = ROOT / "backend" / "app"
 MAX_BUNDLE_BYTES = 8_000_000
 OFFLINE_DIR = ROOT / "web" / "public" / "audio" / "offline"
 OFFLINE_LINES = ROOT / "web" / "src" / "voice" / "offline-lines.json"
-MAX_OFFLINE_BYTES = 2_500_000
+MAX_OFFLINE_BYTES = 8_000_000
 
 
 def offline_key(text):
@@ -174,15 +174,51 @@ async def _synthesize_strict(text: str) -> bytes:
 def bake_offline(ffmpeg):
     phrases = sorted({phrase for text in offline_speech() for phrase in offline_phrases(text)})
     files = {phrase: f"{hashlib.sha1(phrase.encode('utf-8')).hexdigest()[:12]}.mp3" for phrase in phrases}
+    missing_count = sum(
+        1 for name in files.values()
+        if not ((OFFLINE_DIR / name).is_file() and (OFFLINE_DIR / name).stat().st_size)
+    )
+    stats = {"sarvam_calls": 0, "sarvam_ok": 0, "baked": 0, "skipped": len(files) - missing_count, "quota_error": None}
 
     async def render_all():
-        limiter = asyncio.Semaphore(4)
+        limiter = asyncio.Semaphore(2)
+        stop_event = asyncio.Event()
 
         async def render(phrase, path):
             if path.is_file() and path.stat().st_size:
                 return
+            if stop_event.is_set():
+                return
             async with limiter:
-                wav = await _synthesize_strict(phrase)
+                if stop_event.is_set():
+                    return
+                wav = None
+                for attempt in range(6):
+                    if stop_event.is_set():
+                        return
+                    stats["sarvam_calls"] += 1
+                    try:
+                        wav = await _synthesize_strict(phrase)
+                        stats["sarvam_ok"] += 1
+                        break
+                    except RuntimeError as exc:
+                        stats["quota_error"] = str(exc)
+                        stop_event.set()
+                        return
+                    except httpx.HTTPError as exc:
+                        status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+                        retryable = status is None or status in {429, 500, 502, 503, 504}
+                        if not retryable or attempt == 5:
+                            raise RuntimeError(f"Sarvam request failed for {path.name}: {exc}") from None
+                        wait_s = 10 * (attempt + 1) if status == 429 else (1 + attempt)
+                        if status == 429 and isinstance(exc, httpx.HTTPStatusError):
+                            ra = exc.response.headers.get("retry-after")
+                            if ra and ra.isdigit():
+                                wait_s = max(wait_s, int(ra))
+                        await asyncio.sleep(wait_s)
+                if wav is None:
+                    return
+                await asyncio.sleep(0.25)
             # 48 kbps mono: half the bundled replies' bitrate, still clear for short phrases.
             mp3 = await asyncio.to_thread(lambda: subprocess.run(
                 [ffmpeg, "-v", "error", "-f", "wav", "-i", "pipe:0", "-ac", "1", "-codec:a", "libmp3lame",
@@ -190,12 +226,33 @@ def bake_offline(ffmpeg):
             if not mp3:
                 raise RuntimeError(f"FFmpeg produced no audio for {path.name}")
             cache.write_audio(path, mp3)
+            stats["baked"] += 1
+            if stats["baked"] % 25 == 0 or stats["baked"] == missing_count:
+                print(
+                    f"Progress: {stats['baked']}/{missing_count} baked "
+                    f"(Sarvam ok: {stats['sarvam_ok']}, attempts: {stats['sarvam_calls']})",
+                    flush=True,
+                )
 
-        await asyncio.gather(*(render(phrase, OFFLINE_DIR / name) for phrase, name in files.items()))
+        try:
+            await asyncio.gather(*(render(phrase, OFFLINE_DIR / name) for phrase, name in files.items()))
+        finally:
+            print(
+                f"Run summary: baked={stats['baked']}/{missing_count}, "
+                f"sarvam_ok={stats['sarvam_ok']}, sarvam_attempts={stats['sarvam_calls']}",
+                flush=True,
+            )
 
     OFFLINE_DIR.mkdir(parents=True, exist_ok=True)
-    print(f"Baking {len(files)} offline phrases.", flush=True)
+    print(f"Offline clips: {len(files)} total, {stats['skipped']} already baked, {missing_count} new to bake.", flush=True)
     asyncio.run(render_all())
+    if stats["quota_error"]:
+        print(
+            f"STOPPED on quota/no-credits error: {stats['quota_error']} | "
+            f"baked={stats['baked']}/{missing_count} | sarvam_calls={stats['sarvam_calls']}",
+            flush=True,
+        )
+        raise SystemExit(2)
     for path in OFFLINE_DIR.glob("*.mp3"):
         if path.name not in files.values():
             path.unlink()
@@ -204,7 +261,7 @@ def bake_offline(ffmpeg):
         raise SystemExit(f"Offline clips exceed {MAX_OFFLINE_BYTES:,} bytes ({total:,})")
     manifest = {"language": LANG, "model": sarvam.TTS_MODEL, "speaker": sarvam.TTS_SPEAKER, "clips": files}
     cache.write_audio(OFFLINE_DIR / "manifest.json", (json.dumps(manifest, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
-    print(f"Verified {len(files)} offline clips, {total:,} bytes.")
+    print(f"Verified {len(files)} offline clips, {total:,} bytes (newly baked: {stats['baked']}, Sarvam calls: {stats['sarvam_calls']}).")
 
 
 def literal_speech():
