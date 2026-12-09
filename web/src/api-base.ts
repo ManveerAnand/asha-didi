@@ -1,7 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 
 const STORAGE_KEY = "asha-didi:api-base-url";
-const DEFAULT_NATIVE_BASE_URL = "http://127.0.0.1:8000";
+const DEFAULT_NATIVE_BASE_URL = "http://127.0.0.1:3700";
 
 export function isNativeApp(): boolean {
   try {

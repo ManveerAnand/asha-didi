@@ -63,12 +63,12 @@ npm run cap:sync
 > **Note:** Normal browser builds (`npm run build` served by FastAPI or Render) ignore `VITE_API_BASE_URL` and keep using relative `/api/*` paths.
 
 ### Option C — Talk directly to your laptop over USB (`adb reverse`, no tunnel needed!)
-If `VITE_API_BASE_URL` is unset, the Android app defaults to `http://127.0.0.1:8000`. Forward port `8000` over USB:
+If `VITE_API_BASE_URL` is unset, the Android app defaults to `http://127.0.0.1:3700`. Forward port `3700` over USB:
 
 ```powershell
-adb reverse tcp:8000 tcp:8000
+adb reverse tcp:3700 tcp:3700
 ```
-Now the phone's `http://127.0.0.1:8000` reaches your laptop's local `uvicorn` server directly over the USB cable — zero Wi-Fi or Cloudflare tunnel needed while developing!
+Now the phone's `http://127.0.0.1:3700` reaches your laptop's local `uvicorn` server directly over the USB cable — zero Wi-Fi or Cloudflare tunnel needed while developing!
 
 ---
 
@@ -136,10 +136,10 @@ During development, you can see every React/CSS/NLU edit on your real phone **in
 ### Option A — USB `adb reverse` Live Reload (Recommended on Windows)
 No Wi-Fi IP changes, no Windows Firewall prompts, and `http://localhost:5173` is a secure context on Android WebView.
 
-1. Forward Vite (`5173`) and FastAPI (`8000`) over USB:
+1. Forward Vite (`5173`) and FastAPI (`3700`) over USB:
    ```powershell
    adb reverse tcp:5173 tcp:5173
-   adb reverse tcp:8000 tcp:8000
+   adb reverse tcp:3700 tcp:3700
    ```
 2. Point Capacitor at your dev server and copy config once (no APK reinstall needed after the first run):
    ```powershell

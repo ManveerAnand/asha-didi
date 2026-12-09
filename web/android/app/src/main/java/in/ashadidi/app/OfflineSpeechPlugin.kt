@@ -1,4 +1,4 @@
-package in.ashadidi.app
+package `in`.ashadidi.app
 
 import android.Manifest
 import android.app.AlertDialog
