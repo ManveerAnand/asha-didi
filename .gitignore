@@ -10,3 +10,11 @@ workspaces/
 
 # Personal study pack (not part of the product)
 study/
+
+# QA screenshot and audit outputs (scripts in web/qa/ stay tracked)
+web/qa/*.png
+web/qa/**/*.png
+web/qa/offline/
+web/qa/ui-after/
+web/qa/ui-before/
+demo-workspaces/
