@@ -203,6 +203,8 @@ def test_anm_pin_brute_force_locks_out_after_five_wrong_attempts(client, monkeyp
 def test_cors_allows_configured_origin_and_blocks_third_party(client):
     good = client.get("/api/health", headers={"Origin": "https://asha-didi.onrender.com"})
     assert good.headers.get("access-control-allow-origin") == "https://asha-didi.onrender.com"
+    native = client.get("/api/health", headers={"Origin": "https://localhost"})
+    assert native.headers.get("access-control-allow-origin") == "https://localhost"
     bad = client.get("/api/health", headers={"Origin": "https://evil.example"})
     assert "access-control-allow-origin" not in bad.headers
 

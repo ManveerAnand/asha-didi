@@ -113,6 +113,9 @@ anm_pin_limiter = SlidingWindowLimiter(window_seconds=900.0)
 
 DEFAULT_CORS_ORIGINS = (
     "https://asha-didi.onrender.com",
+    "https://localhost",
+    "http://localhost",
+    "capacitor://localhost",
     "http://localhost:5173",
     "http://localhost:3000",
     "http://127.0.0.1:5173",
