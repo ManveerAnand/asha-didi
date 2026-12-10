@@ -130,6 +130,32 @@ async def check_transparent(page, label):
     assert boxes and worst <= 3, f"orb canvas shows on the paper ({label}): {worst}"
 
 
+CROSSINGS = """(selector) => {
+  const targets = [...document.querySelectorAll(selector)];
+  const words = [...document.querySelectorAll('.face > h1, .face > p, .stage-words p, .fact.is-born > .fact-chip, .born')];
+  const paths = [...document.querySelectorAll('.threads path')].filter(p => p.getAttribute('d') && +p.style.opacity > 0.05);
+  const hits = [];
+  document.querySelectorAll('.threads path').forEach((path, i) => {
+    if (!path.getAttribute('d') || +path.style.opacity <= 0.05) return;
+    const at = path.ownerSVGElement.getBoundingClientRect(), length = path.getTotalLength();
+    for (let step = 0; step <= 120; step++) {
+      const point = path.getPointAtLength(length * step / 120), x = point.x + at.x, y = point.y + at.y;
+      const hit = words.find(el => { if (el === targets[i] || +getComputedStyle(el).opacity < 0.05) return false;
+        const r = el.getBoundingClientRect(); return x > r.left + 3 && x < r.right - 3 && y > r.top + 3 && y < r.bottom - 3; });
+      if (hit) { hits.push(i + ' crosses ' + hit.textContent.slice(0, 30)); break; }
+    }
+  });
+  return { threads: paths.length, chips: targets.length, hits };
+}"""
+LIVE_CHIPS = ".stage .live--orbit .fact.is-born > .fact-chip"
+
+
+async def check_threads(page, label, chips):
+    found = await page.evaluate(CROSSINGS, chips)
+    print(f"  threads {label}: {found['threads']} for {found['chips']} chips, crossings {found['hits']}".encode("ascii", "replace").decode())
+    assert found["chips"] and found["threads"] == found["chips"] and not found["hits"], f"threads ({label}): {found}"
+
+
 async def no_orb(page, label):
     assert await page.locator(".orb, .stage").count() == 0, f"an orb on a normal screen ({label})"
 
@@ -183,6 +209,7 @@ async def main():
                 await page.wait_for_selector(".intro-chips .is-money", timeout=20_000)
                 await page.wait_for_timeout(1500)
                 await shot(page, "02-intro-slips-390")
+                await check_threads(page, "intro 390", ".face .born")
                 await page.wait_for_selector(".face .button--gold", timeout=15_000)
                 await page.wait_for_timeout(1500)
                 await shot(page, "03-camera-ask-390")
@@ -242,9 +269,11 @@ async def main():
                 await page.wait_for_selector(".fact--warn > .fact-chip, .fact--done > .fact-chip", timeout=15_000)
                 await page.wait_for_timeout(900)
                 await shot(page, "08-live-mid-390")
+                await check_threads(page, "live mid 390", LIVE_CHIPS)
                 await page.wait_for_selector(".fact--warn > .fact-chip", timeout=15_000)
                 await page.wait_for_timeout(1400)
                 await shot(page, "09-live-resorted-390")
+                await check_threads(page, "live 390", LIVE_CHIPS)
                 await page.mouse.up()
                 await page.wait_for_selector(".live--card", timeout=20_000)
                 await page.wait_for_timeout(2500)
@@ -289,6 +318,7 @@ async def main():
                 await page.wait_for_selector(".intro-chips .is-money", timeout=20_000)
                 await page.wait_for_timeout(1500)
                 await shot(page, "16-intro-slips-1440")
+                await check_threads(page, "intro 1440", ".face .born")
                 await page.wait_for_selector(".face .button--gold", timeout=15_000)
                 await page.wait_for_timeout(1500)
                 await shot(page, "16a-camera-ask-1440")
@@ -319,6 +349,7 @@ async def main():
                 await page.wait_for_selector(".fact--warn > .fact-chip", timeout=15_000)
                 await page.wait_for_timeout(1400)
                 await shot(page, "17b-orb-live-1440")
+                await check_threads(page, "live 1440", LIVE_CHIPS)
                 await page.mouse.up()
                 await page.wait_for_selector(".live--card", timeout=20_000)
                 await page.wait_for_timeout(2500)

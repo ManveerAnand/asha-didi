@@ -11,17 +11,27 @@ body:has(.face) { background: var(--ink-stage); }
 .intro-line .intro-word--now { color: #fff; text-shadow: 0 0 18px var(--action); }
 .intro-line .intro-word--next { opacity: 0; }
 
-/* Beat 2: chips born from the orb on threads, then pulled back in */
-.intro-chips { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-3); width: 100%; max-width: 420px; position: relative; }
-.intro-chips .fact-chip { transition: none; }
+/* Beat 2: chips born from the orb on threads, then pulled back in. Her words go under them, clear of the threads. */
+.face:has(.intro-chips) > .intro-line { order: 1; }
+.intro-chips { display: flex; flex-direction: column; gap: var(--space-3); width: 100%; max-width: 420px; }
+.intro-chips .fact-chip { transition: none; max-width: calc(50% - 16px); align-self: flex-start; }
+.intro-chips .fact-chip:nth-child(even) { align-self: flex-end; }
 .intro-chips .write { font-size: 20px; }
-/* fanned out, so each thread reads on its own */
-.intro-chips .is-danger { margin-right: auto; max-width: 92%; }
-.intro-chips .is-money { margin-left: auto; margin-right: var(--space-4); }
-.threads ~ h1, .threads ~ p { position: relative; } /* text sits above the threads; the scan has none */
+.intro-chips .is-danger { font-size: 20px; }
+.intro-chips .is-danger small { margin-top: 2px; font-size: 15px; line-height: 1.3; }
 .intro-money { display: block; font-size: var(--text-2xl); line-height: 1.1; }
 .intro-chips--pull .born { animation: pull-in 0.65s var(--ease-calm) forwards; }
 @keyframes pull-in { to { transform: translate(var(--bx, 0px), var(--by, -200px)) scale(0.1); opacity: 0; } }
+/* PC: the orb steps left and the chips fan into a column beside it, as the live cards do */
+@media (min-width: 1024px) {
+  .face:has(.intro-chips) .face-orb { --orb-dx: -300px; --orb-dy: 190px; translate: var(--orb-dx) var(--orb-dy); margin-bottom: -250px; }
+  .face:has(.intro-chips) { overflow-x: visible; } /* the narrow column would cut off the orb and chips */
+  .intro-chips { width: 440px; max-width: none; gap: 26px; translate: 160px 0; }
+  .intro-chips .fact-chip, .intro-chips .fact-chip:nth-child(even) { align-self: flex-start; max-width: 100%; font-size: 22px; }
+  .intro-chips .fact-chip:nth-child(2), .intro-chips .fact-chip:nth-child(3) { margin-left: 56px; }
+  .intro-chips .write { font-size: 26px; }
+  .intro-chips .is-danger small { font-size: 17px; }
+}
 .intro-sound { position: absolute; top: max(var(--space-2), env(safe-area-inset-top)); left: var(--space-3); display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid rgba(245, 244, 241, 0.22); border-radius: 50%; background: rgba(245, 244, 241, 0.08); color: var(--on-stage); }
 
 .lang-switch { position: absolute; top: max(var(--space-2), env(safe-area-inset-top)); right: var(--space-3); display: flex; gap: 2px; padding: 3px; border: 1px solid rgba(245, 244, 241, 0.22); border-radius: var(--radius-pill); background: rgba(245, 244, 241, 0.08); }
@@ -29,7 +39,7 @@ body:has(.face) { background: var(--ink-stage); }
 .lang-switch button[aria-pressed="true"] { background: var(--on-stage); color: var(--ink-stage); }
 
 /* The orb is the face screen's centre; while scanning it opens into the gold ring around the camera */
-.face .face-orb { display: grid; place-items: center; width: auto; height: auto; border-radius: 0; background: none; transition: opacity var(--dur-med), transform var(--dur-med) var(--ease-out); }
+.face .face-orb { display: grid; place-items: center; width: auto; height: auto; border-radius: 0; background: none; transition: translate 0.65s var(--ease-calm), opacity var(--dur-med), transform var(--dur-med) var(--ease-out); }
 .face .face-orb--ring { margin-block: -80px; opacity: 0; transform: scale(1.5); }
 .face .face-oval { overflow: visible; border: 0; background: none; animation: ring-open 0.5s var(--ease-out) backwards; }
 .face-oval video { border-radius: 50%; }
@@ -40,13 +50,15 @@ body:has(.face) { background: var(--ink-stage); }
 @keyframes ring-open { from { opacity: 0; transform: scale(0.4); } }
 @keyframes ring-trace { from { stroke-dashoffset: 100; } }
 @keyframes dots { from { opacity: 0.12; } to { opacity: 0.7; } }
-.face-lobes { position: relative; display: flex; gap: var(--space-4); }
-.face-lobe { min-width: 120px; padding: var(--space-1) var(--space-3); border: 2px solid; border-radius: var(--radius-pill); font-weight: 600; opacity: 0.3; transition: opacity var(--dur-med), box-shadow var(--dur-med); }
-.face-lobe--asha { color: #fba04a; }
-.face-lobe--supervisor { color: #2dd4bf; }
-.face-lobe--match { box-shadow: 0 0 18px currentColor; opacity: 1; }
 .face .face-chip { position: relative; max-width: 100%; overflow-wrap: anywhere; }
-.face-chip strong { font-size: var(--text-xl); line-height: 1.2; }
+.face-chip strong { display: block; font-size: var(--text-xl); line-height: 1.2; }
+/* the recognised card carries the chosen lobe's colour */
+.face .face-result { border: 2px solid; }
+.face .face-result--asha { border-color: #f97316; box-shadow: 0 0 24px -4px #fba04a; }
+.face .face-result--supervisor { border-color: #14b8a6; box-shadow: 0 0 24px -4px #2dd4bf; }
+.face-result--asha .tick { background: #f97316; }
+.face-result--asha small { color: #b45309; }
+.face-result--supervisor small { color: #0f766e; }
 .face-heard { font-size: calc(1.4rem * var(--user-text-scale)); font-weight: 700; line-height: 1.4; max-width: 340px; overflow-wrap: anywhere; }
 .face .face-quiet { min-height: 44px; font-size: var(--text-sm); font-weight: 500; opacity: 0.72; }
 .face .face-field { width: min(100%, 340px); min-height: 54px; padding: 0 var(--space-4); border: 1px solid rgba(245, 244, 241, 0.25); border-radius: var(--radius-pill); background: rgba(245, 244, 241, 0.08); backdrop-filter: blur(10px); color: var(--on-stage); font: inherit; font-weight: 600; text-align: center; }

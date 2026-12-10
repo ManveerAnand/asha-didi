@@ -1,10 +1,6 @@
 /* proto-C's paper chips and glowing threads (born.tsx), used by the live cards, intro and face screen. */
-.threads { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; pointer-events: none; }
-.threads b {
-  position: absolute; left: 0; top: -1px; width: 100px; height: 2px; transform-origin: 0 50%; opacity: 0;
-  background: linear-gradient(90deg, rgba(245, 158, 11, 0.05), rgba(251, 191, 77, 0.95));
-  box-shadow: 0 0 7px rgba(245, 158, 11, 0.7);
-}
+.threads { position: absolute; top: 0; left: 0; overflow: visible; pointer-events: none; }
+.threads path { fill: none; stroke: rgba(251, 191, 77, 0.8); stroke-width: 1.8; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.75)); }
 
 .fact-chip, .fact-row {
   --slip: #fffdf8; --slip-line: #eadfcb; --slip-soft: #6b6558;

@@ -17,6 +17,11 @@
 .fact.is-born { opacity: 1; }
 .fact > div { position: absolute; left: 0; top: 0; width: max-content; transition: opacity 0.3s, transform 0.55s var(--ease-calm); }
 .fact > .fact-chip { max-width: min(62cqw, 300px); transform: translate(-50%, -50%); }
+/* phone: a column each side of the thread channel */
+@media (max-width: 1023px) {
+  .fact > .fact-chip { max-width: calc(50cqw - 16px); }
+  .fact > .fact-chip .write { font-size: 20px; }
+}
 .fact > .fact-row { width: calc(100cqw - 24px); box-shadow: none; opacity: 0; transform: translate(-50%, -50%) scale(0.55); }
 .fact.is-snapped > .fact-chip { opacity: 0; transform: translate(-50%, -50%) scale(1.25); pointer-events: none; }
 .fact.is-snapped > .fact-row { opacity: 1; transform: translate(-50%, -50%); }
@@ -61,9 +66,13 @@
 .live--sealed .live-cluster { overflow: visible; animation: thud 0.32s ease-out 0.4s, fly 0.75s cubic-bezier(0.5, -0.22, 0.25, 1) 1.95s forwards; }
 
 .live-sheet {
-  position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; gap: 10px; overflow: hidden; padding: 24px 16px;
-  border-radius: 30px 30px 0 0; background: #f6efe0; box-shadow: 0 -10px 34px -10px rgba(92, 64, 20, 0.28);
+  position: absolute; z-index: 1; inset: 0 0 auto; max-height: 100%; display: flex; flex-direction: column; gap: 10px; overflow: hidden; padding: 20px 16px;
+  border-radius: 24px; background: #f6efe0; box-shadow: 0 -10px 34px -10px rgba(92, 64, 20, 0.28);
   animation: sheet-peek 0.7s var(--ease-calm) 1.35s both, sheet-full 0.9s var(--ease-calm) 3.5s forwards;
+}
+/* PC: the saved list sits level with the orb */
+@media (min-width: 1024px) {
+  .live-sheet { bottom: 0; height: fit-content; margin-block: auto; }
 }
 .live-sheet h2 { font-size: 23px; }
 .live-visit { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 14px; border: 1px solid #eadfcb; border-radius: 16px; background: #fffdf8; box-shadow: 0 6px 14px -8px rgba(92, 64, 20, 0.3); }
@@ -80,7 +89,7 @@
 @keyframes stamp { from { opacity: 0; transform: scale(2.1); } to { opacity: 1; transform: scale(1); } }
 @keyframes ink { 0% { opacity: 0.8; transform: scale(1); } 100% { opacity: 0; transform: scale(1.55); } }
 @keyframes thud { 35% { transform: translateY(6px) scale(0.985); } }
-@keyframes fly { 70% { opacity: 1; } to { transform: translateY(38%) scale(0.28); opacity: 0; } }
+@keyframes fly { 70% { opacity: 1; } to { transform: translateY(6%) scale(0.28); opacity: 0; } }
 @keyframes sheet-peek { from { opacity: 0; transform: translateY(105%); } to { opacity: 1; transform: translateY(58%); } }
 @keyframes sheet-full { from { transform: translateY(58%); } to { transform: none; } }
 @keyframes row-in { from { opacity: 0; transform: scale(0.96, 0.6); } }

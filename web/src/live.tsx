@@ -31,8 +31,6 @@ export function liveFacts(fields: Partial<DraftFields> | Visit, name: string): F
   return facts.sort((a, b) => rank(a) - rank(b));
 }
 
-// where the chips float before the readback, as % of the stage: centre first, then alternating sides
-const ORBIT: [number, number][] = [[50, 9], [27, 25], [73, 34], [28, 50], [71, 61], [29, 75], [70, 85], [50, 94], [50, 66]];
 // card rows: the age pill shares the name's row
 const ROW = { name: 66, age: 0, warn: 62, reading: 74, done: 46 };
 const GAP = 8;
@@ -48,6 +46,24 @@ function cardRows(facts: Fact[]) {
   }
   const name = centres[facts.findIndex((fact) => fact.kind === "name")];
   return { centres: centres.map((centre) => centre || name), height: top + 4 };
+}
+
+/** Where the chips float, so that no thread has to cross another chip: one column beside the orb, centred on it
+ * (PC), or alternating left and right of a middle channel under it (phone). */
+function orbitPlaces(chips: (HTMLElement | null)[], orb: { x: number; y: number }, width: number, height: number) {
+  const beside = orb.x < 0;
+  const gap = beside ? 22 : 12;
+  const heights = chips.map((chip) => chip?.offsetHeight ?? 0);
+  const total = heights.reduce((sum, h) => sum + h + gap, -gap);
+  let top = beside ? Math.max(4, Math.min(height - total - 4, orb.y - total / 2)) : 16;
+  return chips.map((chip, i) => {
+    const half = (chip?.offsetWidth ?? 0) / 2;
+    const y = top + heights[i] / 2;
+    top += heights[i] + gap;
+    // the column bows away from the orb: middle chips sit farther out than the ends
+    const bow = chips.length > 1 ? 1 - Math.abs((2 * i) / (chips.length - 1) - 1) : 0;
+    return { x: beside ? 40 + 60 * bow + half : width / 2 + (i % 2 ? 1 : -1) * (16 + half), y };
+  });
 }
 
 type Body = { x: number; y: number; s: number; vx: number; vy: number; vs: number; at: number };
@@ -71,6 +87,7 @@ function useFlight(area: React.RefObject<HTMLDivElement>, facts: Fact[], centres
       const orb = document.querySelector(".stage-orb")?.getBoundingClientRect();
       const from = orb ? { x: orb.x + orb.width / 2 - rect.x, y: orb.y + orb.height / 2 - rect.y } : { x: rect.width / 2, y: -90 };
       const width = box.clientWidth, height = box.clientHeight;
+      const places = orbitPlaces(facts.map((fact) => box.querySelector<HTMLElement>(`[data-key="${CSS.escape(fact.key)}"] > .fact-chip`)), from, width, height);
       facts.forEach((fact, i) => {
         const node = box.querySelector<HTMLElement>(`[data-key="${CSS.escape(fact.key)}"]`);
         if (!node) return;
@@ -86,14 +103,7 @@ function useFlight(area: React.RefObject<HTMLDivElement>, facts: Fact[], centres
         const snapped = carded && (still || now - snappedAt > 120 + i * 90);
         node.classList.toggle("is-snapped", snapped);
         const chip = node.firstElementChild as HTMLElement;
-        const half = chip.offsetWidth / 2 + 6;
-        const [px, py] = ORBIT[i % ORBIT.length];
-        const target = snapped
-          ? { x: fact.kind === "age" ? width - 24 - chip.offsetWidth / 2 : width / 2, y: centres[i] }
-          : {
-              x: Math.max(half, Math.min(width - half, (px / 100) * width)),
-              y: Math.max(chip.offsetHeight / 2 + 4, (py / 100) * height - 10),
-            };
+        const target = snapped ? { x: fact.kind === "age" ? width - 24 - chip.offsetWidth / 2 : width / 2, y: centres[i] } : places[i];
         for (const [p, v, to] of [["x", "vx", target.x], ["y", "vy", target.y], ["s", "vs", 1]] as const) {
           if (still) { body[p] = to; continue; }
           body[v] += ((to - body[p]) * 70 - body[v] * 14) * dt;

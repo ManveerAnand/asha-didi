@@ -229,7 +229,7 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
   }}>
     {!fallback && <LangSwitch onChange={() => setLangTick((n) => n + 1)} />}
     {!started && opening.muted && <button type="button" className="intro-sound" aria-label={t("introSound")} onClick={opening.replay}><Icon name="mute" /></button>}
-    {(!started || found || step === "new") && <Threads orb=".face-orb" chips=".face .born" />}
+    {!started && <Threads orb=".face-orb" chips=".face .born" />}
     <div ref={orbBox} className={`face-orb${scanning ? " face-orb--ring" : ""}${found || choosing ? " face-orb--lobes" : ""}`} data-slot="orb-intro" {...profileLongPress}
       {...(choosing && !fallback ? {
         role: "button", tabIndex: 0, "aria-label": t(step === "new" ? "faceSayName" : "faceWho"),
@@ -249,14 +249,10 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
         </svg>
         {step === "scanning" && <span className="face-dots" />}
       </div>
-      {found && <>
-        <div className="face-lobes">{ROLES.map((role) => <span key={role}
-          className={`face-lobe face-lobe--${role}${role === found.role ? " face-lobe--match" : ""}`}>{roleLabel(role)}</span>)}</div>
-        <div ref={bornFromOrb} className="born fact-chip face-chip" style={{ "--wait": "250ms" } as CSSProperties}>
-          <span className="tick"><Icon name="check" size={15} /></span>
-          <span><strong>{found.name}, {roleLabel(found.role)}</strong><small>{t("faceRecognised")}</small></span>
-        </div>
-      </>}
+      {found && <div ref={bornFromOrb} className={`born fact-chip face-chip face-result face-result--${found.role}`} style={{ "--wait": "250ms" } as CSSProperties}>
+        <span className="tick"><Icon name="check" size={15} /></span>
+        <span><strong>{found.name}</strong><small>{roleLabel(found.role)}</small></span>
+      </div>}
       {step === "denied" && <>
         <p>{t("faceDeniedBody")}</p>
         <button type="button" className="button button--gold" onClick={() => { setStep("camera"); setAttempt(attempt + 1); }}>{t("faceRetry")}</button>
@@ -269,6 +265,7 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
           {step === "new" ? <strong>{roleLabel(role)}</strong> : <><strong>{roleName(role)}</strong><span>{roleLabel(role)}</span></>}
         </button>)}
       </div>}
+      {step === "new" && <p className="face-quiet">{t("faceSaveNote")}</p>}
       {choosing && hearing && <p className="face-heard" aria-live="polite">{heard || t("voiceListening")}</p>}
       {step === "new" && <>
         {name.trim() && <div ref={bornFromOrb} className="born fact-chip face-chip">
