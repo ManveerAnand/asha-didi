@@ -54,7 +54,7 @@
 .roll-digit i { display: block; height: 1.2em; font-style: normal; }
 
 .live-stamp {
-  position: absolute; right: 12px; top: calc(var(--paper) - 70px); z-index: 3; display: grid; place-content: center; justify-items: center;
+  position: absolute; right: -8px; top: calc(var(--paper) - 36px); z-index: 3; display: grid; place-content: center; justify-items: center;
   width: 112px; height: 112px; border: 3px solid #0f766e; border-radius: 50%; outline: 1px dashed #0f766e; outline-offset: -9px;
   background: rgba(240, 253, 250, 0.92); color: #0f766e; font-size: 18px; font-weight: 700; line-height: 1.15; text-align: center;
   opacity: 0; rotate: -8deg; pointer-events: none;
