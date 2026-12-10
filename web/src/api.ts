@@ -243,7 +243,7 @@ async function sendOfflineVisit(visit: QueuedVisit) {
   const { client_id, recorded_at, household_id, transcript = "", confirmed = true, audio, sync_error: _ignored, ...fields } = visit;
   const timeoutMs = audio?.size ? 25_000 : 15_000;
   return request<ConfirmResult>("/visits/offline", {
-    client_id, recorded_at, confirmed, transcript,
+    client_id, recorded_at, confirmed, transcript, engine_mode: getEngineMode(),
     fields: { ...fields, beneficiary_id: household_id },
     ...(audio?.size ? { audio: await base64(audio), audio_type: audio.type || "audio/webm" } : {}),
   }, { timeoutMs });

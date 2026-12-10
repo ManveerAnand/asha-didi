@@ -5,7 +5,7 @@
 // offline Bulbul clips) if Sarvam is out of credits or unavailable.
 import { api, ApiError, workspaceId, type ConversationReply, type ConversationScreen } from "../api";
 import { wsApiUrl } from "../api-base";
-import { isLocalOnlyMode } from "../engine";
+import { isGeminiMode, isLocalOnlyMode } from "../engine";
 import { diag } from "./debug";
 import * as classic from "./index";
 import { isGarbledTranscript, MIC_AUDIO_CONSTRAINTS } from "./vad";
@@ -290,11 +290,14 @@ async function open(): Promise<WebSocket> {
   return opening;
 }
 
+// The duplex socket is Sarvam STT and TTS, so local-only and Gemini modes use the classic functions.
+const bypass = () => broken || isLocalOnlyMode() || isGeminiMode();
+
 // Streaming STT emits lone exclamations ("अरे", "हैं") from breaths and room noise; they are never a turn.
 const NOISE = /^(?:\s|[.,!?।]|arre|are|arey|oh|o|hai|hain|hmm|hm|um|uh|अरे|ओह|ओ|है|हैं|हम्म|ह्म्म|अं)*$/i;
 
 export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
-  if (broken || isLocalOnlyMode()) return classic.listenOnce(opts);
+  if (bypass()) return classic.listenOnce(opts);
   opts.onState?.("opening");
   try { await open(); } catch { return classic.listenOnce(opts); }
   if (opts.signal?.aborted) throw new Error("no-speech");
@@ -348,7 +351,7 @@ let duplexHoldActive = false;
 
 export function stopListening(): void {
   duplexHoldActive = false;
-  if (broken || isLocalOnlyMode()) return classic.stopListening();
+  if (bypass()) return classic.stopListening();
   stopNow();
 }
 
@@ -357,7 +360,7 @@ export function isHolding(): boolean {
 }
 
 export async function startHold(opts: Omit<ListenOptions, "hold"> = {}): Promise<string> {
-  if (broken || isLocalOnlyMode()) return classic.startHold(opts);
+  if (bypass()) return classic.startHold(opts);
   duplexHoldActive = true;
   try {
     return await listenOnce({ ...opts, hold: true });
@@ -388,7 +391,7 @@ export const startHoldOffline = classic.startHoldOffline;
 
 export async function converse(session_id: string | null, transcript: string, screen: ConversationScreen,
   household_id?: number, guided?: boolean): Promise<ConversationReply> {
-  if (broken || isLocalOnlyMode()) return api.converse(session_id, transcript, screen, household_id, guided);
+  if (bypass()) return api.converse(session_id, transcript, screen, household_id, guided);
   if (socket?.readyState !== WebSocket.OPEN) {
     // Reconnect transparently after Sarvam's 60 s idle close, keeping session_id and draft intact.
     try { await open(); } catch { return api.converse(session_id, transcript, screen, household_id, guided); }
@@ -414,7 +417,7 @@ export async function converse(session_id: string | null, transcript: string, sc
 }
 
 export async function speak(text: string, localAudio?: HTMLAudioElement): Promise<void> {
-  if (broken || isLocalOnlyMode() || localAudio || socket?.readyState !== WebSocket.OPEN) {
+  if (bypass() || localAudio || socket?.readyState !== WebSocket.OPEN) {
     gate = "idle";
     speech = undefined;
     return classic.speak(text, localAudio);

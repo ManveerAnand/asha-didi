@@ -16,6 +16,7 @@ const ENGINE_OPTIONS: readonly { mode: EngineMode; labelKey: StringKey; hintKey:
   { mode: "auto", labelKey: "engineModeAuto", hintKey: "engineModeAutoHint" },
   { mode: "online", labelKey: "engineModeOnline", hintKey: "engineModeOnlineHint" },
   { mode: "local", labelKey: "engineModeLocal", hintKey: "engineModeLocalHint" },
+  { mode: "gemini", labelKey: "engineModeGemini", hintKey: "engineModeGeminiHint" },
 ];
 
 export const APP_VERSION = "0.1.0";

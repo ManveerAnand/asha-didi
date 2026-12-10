@@ -1,0 +1,234 @@
+import asyncio
+import base64
+import io
+import json
+import wave
+from array import array
+from unittest.mock import AsyncMock
+
+import httpx
+import pytest
+import websockets
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.main import app as main_app
+from app.voice import cache, gemini, routes, sarvam
+
+TEXT = "ममता देवी का बी पी 150/95 है। आज अस्पताल नहीं जाना?"
+QUIET = array("h", [300, -300] * 2400).tobytes()
+
+
+class FakeLive:
+    """One Live socket: answers each read_aloud turn with audio and a transcription."""
+
+    def __init__(self, heard=None, hang=False, error=None, paced=False):
+        self.heard, self.hang, self.error, self.paced = heard, hang, error, paced
+        self.sent, self.close_code, self.queue = [], None, []
+
+    async def send(self, raw):
+        message = json.loads(raw)
+        self.sent.append(message)
+        if "setup" in message:
+            self.queue.append({"setupComplete": {}})
+            return
+        if self.error:
+            raise self.error
+        text = message["realtimeInput"]["text"].removeprefix("<read_aloud>").removesuffix("</read_aloud>")
+        self.queue += [
+            {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"data": base64.b64encode(QUIET).decode()}}]}}},
+            {"serverContent": {"outputTranscription": {"text": text if self.heard is None else self.heard}}},
+            {"serverContent": {"generationComplete": True}} if self.paced else {},
+            {"serverContent": {"turnComplete": True}},
+        ]
+
+    async def recv(self):
+        if self.queue and (not self.hang or "setupComplete" in self.queue[0]):
+            return json.dumps(self.queue.pop(0), ensure_ascii=False).encode()
+        await asyncio.sleep(60)
+
+    async def close(self):
+        self.close_code = 1000
+
+
+@pytest.fixture
+def setup(tmp_path, monkeypatch):
+    monkeypatch.setattr(cache, "BUNDLED_DIR", tmp_path / "bundled")
+    monkeypatch.setenv("TTS_CACHE_DIR", str(tmp_path / "runtime"))
+    monkeypatch.setattr(cache.shutil, "which", lambda _: None)  # keep WAV, like a host without ffmpeg
+    monkeypatch.delenv("TTS_PROVIDERS", raising=False)
+    for name in (*sarvam.KEY_ENV_VARS, "GEMINI_API_KEY_2", "GEMINI_API_KEY_3", "GEMINI_API_KEY_4",
+                 "GEMINI_API_KEY_5"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test")
+    monkeypatch.setenv("GEMINI_API_KEY", "gem-1")
+    sarvam.reset_status()
+    bulbul = AsyncMock(return_value=b"ID3bulbul")
+    monkeypatch.setattr(sarvam, "synthesize", bulbul)
+    sockets, opened = [FakeLive()], []
+
+    async def connect(key):
+        opened.append(key)
+        return sockets[min(len(opened), len(sockets)) - 1]
+
+    monkeypatch.setattr(gemini, "_connect", connect)
+    app = FastAPI()
+    app.include_router(routes.router)
+    return app, bulbul, sockets, opened
+
+
+def tts(client, text=TEXT, **extra):
+    return client.post("/api/tts", json={"text": text, "lang": "hi-IN", **extra})
+
+
+def test_provider_order_comes_from_env_and_shows_in_health(monkeypatch):
+    for value, order in (
+        (None, ["cache", "sarvam", "gemini_live", "clips"]),
+        ("cache,gemini_live,sarvam,clips", ["cache", "gemini_live", "sarvam", "clips"]),
+        ("cache,clips", ["cache", "clips"]),
+        ("typo", ["cache", "sarvam", "gemini_live", "clips"]),
+    ):
+        if value is None:
+            monkeypatch.delenv("TTS_PROVIDERS", raising=False)
+        else:
+            monkeypatch.setenv("TTS_PROVIDERS", value)
+        assert routes.provider_order() == order
+        with TestClient(main_app) as client:
+            health = client.get("/api/health").json()
+        assert health["tts_providers"] == order
+        assert health["usage"]["gemini_live"]["calls"] == 0
+
+
+def test_default_order_keeps_bulbul_first(setup):
+    app, bulbul, _, opened = setup
+    with TestClient(app) as client:
+        assert tts(client).content == b"ID3bulbul"
+    bulbul.assert_awaited_once()
+    assert opened == []
+
+
+def test_saving_mode_reads_with_gemini_once_then_serves_the_cache(setup, monkeypatch):
+    app, bulbul, sockets, opened = setup
+    monkeypatch.setenv("TTS_PROVIDERS", "cache,gemini_live,sarvam,clips")
+    with TestClient(app) as client:
+        first, again, other = tts(client), tts(client), tts(client, "नमस्ते दीदी।")
+    assert [r.headers["x-tts-cache"] for r in (first, again, other)] == ["miss", "hit", "miss"]
+    assert first.content == again.content and opened == ["gem-1"]  # one warm socket for both sentences
+    assert [m["realtimeInput"]["text"] for m in sockets[0].sent if "realtimeInput" in m][0] == \
+        f"<read_aloud>{cache.normalize_text(TEXT)}</read_aloud>"
+    with wave.open(io.BytesIO(first.content)) as clip:
+        samples = array("h", clip.readframes(clip.getnframes()))
+        assert clip.getframerate() == 24000
+    assert abs(max(samples) - gemini.TARGET_RMS) < 2  # quiet input raised to the Bulbul level
+    assert gemini.usage()["calls"] == 2 and gemini.usage()["seconds"] == 0.4
+    bulbul.assert_not_awaited()
+
+
+@pytest.mark.parametrize("fault", [
+    {"heard": "ममता देवी का बी पी 140/95 है। आज अस्पताल नहीं जाना?"},
+    {"heard": "ममता देवी का बी पी 150/95 है। आज अस्पताल जाना?"},
+    {"heard": ""},
+    {"hang": True},
+    {"error": ValueError("boom")},
+])
+def test_wrong_or_late_audio_is_discarded_for_the_next_provider(setup, monkeypatch, fault):
+    app, bulbul, sockets, _ = setup
+    monkeypatch.setenv("TTS_PROVIDERS", "cache,gemini_live,sarvam,clips")
+    monkeypatch.setattr(gemini, "FIRST_AUDIO_SECONDS", 0.2)
+    sockets[0] = FakeLive(**fault)
+    with TestClient(app) as client:
+        assert tts(client).content == b"ID3bulbul"
+    bulbul.assert_awaited_once()
+    assert sockets[0].close_code == 1000
+
+
+def test_gemini_engine_never_calls_sarvam_even_when_it_fails(setup):
+    app, bulbul, sockets, _ = setup
+    sockets[0] = FakeLive(heard="कुछ और ही")
+    with TestClient(app) as client:
+        response = tts(client, engine="gemini")
+    assert response.status_code == 502  # the phone falls back to its baked clips
+    bulbul.assert_not_awaited()
+    assert gemini.usage()["rejected"] == 1
+
+
+def test_quota_moves_to_the_next_key_then_silently_to_the_next_provider(setup, monkeypatch):
+    app, bulbul, sockets, opened = setup
+    monkeypatch.setenv("TTS_PROVIDERS", "cache,gemini_live,sarvam,clips")
+    monkeypatch.setenv("GEMINI_API_KEY_2", "gem-2")
+    quota = websockets.ConnectionClosedError(
+        websockets.frames.Close(1011, "You exceeded your current quota"), None)
+    sockets[:] = [FakeLive(error=quota), FakeLive(error=quota)]
+    with TestClient(app) as client:
+        assert tts(client).content == b"ID3bulbul"
+        assert tts(client, "दूसरा वाक्य।").content == b"ID3bulbul"
+    assert opened == ["gem-1", "gem-2"]  # both keys cool down, so the second sentence skips Gemini
+
+
+def test_dropped_warm_socket_reconnects_once(setup):
+    app, _, sockets, opened = setup
+    sockets.append(FakeLive())
+    with TestClient(app) as client:
+        assert tts(client, engine="gemini").status_code == 200
+        sockets[0].error = websockets.ConnectionClosedError(None, None)
+        assert tts(client, "नमस्ते दीदी।", engine="gemini").status_code == 200
+    assert len(opened) == 2
+
+
+def test_finishes_before_the_playback_paced_turn_end(setup):
+    app, _, sockets, opened = setup
+    sockets[:] = [FakeLive(paced=True), FakeLive(paced=True)]
+    with TestClient(app) as client:
+        assert tts(client, engine="gemini").status_code == 200
+        assert [m for m in sockets[0].queue if m] == [{"serverContent": {"turnComplete": True}}]  # not waited for
+        # Still "playing": the next sentence gets a fresh socket instead of interrupting this one.
+        assert tts(client, "नमस्ते दीदी।", engine="gemini").status_code == 200
+        assert len(opened) == 2
+        for session in gemini._sessions.values():
+            session["free_at"] = 0.0
+        # Playback time over: the warm socket is reused and its late turnComplete is skipped.
+        assert tts(client, "ठीक है दीदी।", engine="gemini").status_code == 200
+    assert len(opened) == 2 and gemini.usage()["rejected"] == 0
+
+
+@pytest.mark.parametrize(("wanted", "heard", "same"), [
+    ("बीपी 150/95 है", "बी पी एक सौ पचास बटे पंचानवे है", True),
+    ("बी पी 150/95 है", "बी पी एक सौ पचास बटे पंचानवे है।", True),
+    ("₹1,350 आपका हिसाब", "एक हज़ार तीन सौ पचास रुपये आपका हिसाब", True),
+    ("सुपरवाइज़र को फ़ोन कीजिए, उन्हें बताइए", "सुपरवाइजर को फोन कीजिए उन्हें बताइए", True),
+    ("बच्चा सत्रह दिन का है और ठीक है", "बच्चा सत्तर दिन का है और ठीक है", False),
+    ("आज ही अस्पताल ले जाइए, देर मत कीजिए", "आज ही अस्पताल ले जाइए, देर कीजिए", False),
+    ("लड़का ठीक है और दूध पी रहा है", "लड़की ठीक है और दूध पी रहा है", False),
+])
+def test_transcript_check(wanted, heard, same):
+    assert gemini.matches(wanted, heard) is same
+
+
+def test_gemini_stt_uses_no_sarvam_and_offline_sync_follows_the_mode(setup, monkeypatch):
+    app, _, _, _ = setup
+    posts = []
+
+    async def post(url, headers=None, json=None):
+        posts.append((url, headers["x-goog-api-key"], json))
+        return httpx.Response(200, request=httpx.Request("POST", url),
+                              json={"candidates": [{"content": {"parts": [{"text": "ममता तीन महीने"}]}}]})
+
+    client_double = AsyncMock()
+    client_double.post = post
+    monkeypatch.setattr(sarvam, "_http_client", lambda: client_double)
+    saaras = AsyncMock(side_effect=AssertionError("Sarvam STT called in Gemini mode"))
+    monkeypatch.setattr(sarvam, "transcribe", saaras)
+    monkeypatch.delenv("SARVAM_API_KEY")
+    with TestClient(app) as client:
+        response = client.post("/api/stt", files={"audio": ("v.webm", b"opus", "audio/webm;codecs=opus")},
+                               data={"engine": "gemini"})
+        keyless = client.post("/api/stt", files={"audio": ("v.webm", b"opus", "audio/webm")})
+    assert response.json() == {"transcript": "ममता तीन महीने"} and keyless.status_code == 503
+    assert posts[0][2]["contents"][0]["parts"][0]["inlineData"]["mimeType"] == "audio/webm"
+
+    from app.offline import OfflineVisit, server_transcript
+    monkeypatch.setenv("SARVAM_API_KEY", "sarvam-test")
+    visit = OfflineVisit(client_id="c1", recorded_at="2026-12-10T10:00:00", fields={}, engine_mode="gemini",
+                         audio=base64.b64encode(b"opus").decode())
+    assert asyncio.run(server_transcript(visit)) == "ममता तीन महीने"
+    saaras.assert_not_awaited()

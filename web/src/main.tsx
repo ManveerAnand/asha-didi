@@ -1246,6 +1246,7 @@ function App() {
   const effectiveOnline = online && !localOnly;
   const engineLabel = engineMode === "online" ? t("engineModeOnline")
     : engineMode === "local" ? t("engineModeLocal")
+    : engineMode === "gemini" ? t("engineModeGemini")
     : t("engineModeAuto");
   const offlineStatus = !effectiveOnline && page !== "anm" && <p className="offline-status" role="status"><Icon name="offline" size={19} />
     {queueCount > 0 ? pendingLine : (localOnly && online ? t("engineLocalBanner") : t("offlineBanner"))}</p>;
@@ -1402,7 +1403,7 @@ function App() {
         </section>)}
         {debugMode && <details className="samples-providers">
           <summary>{t("debugTitle")}</summary>
-          <small>{t("debugSummary", { brain: brain ? brainNames[brain] : "…", voice: voiceModes[mode], engine: engineLabel })}</small>
+          <small>{t("debugSummary", { brain: brain ? brainNames[brain] : "…", voice: engineMode === "gemini" ? "Gemini" : voiceModes[mode], engine: engineLabel })}</small>
         </details>}
       </div>}
       {sheet === "typing" && <TranscriptForm correction={page === "draft"} fieldHint={editFieldHint} initialText={typingSeed} onSubmit={submit} disabled={busy || (!online && !localOnly)} />}

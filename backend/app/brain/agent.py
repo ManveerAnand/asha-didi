@@ -405,6 +405,8 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
         return turn
 
     available_providers = tuple(llm.providers()) if allow_model and engine_mode != "local" else ()
+    if engine_mode == "gemini":  # the Gemini voice test mode spends no Sarvam credits, brain fallback included
+        available_providers = tuple(p for p in available_providers if p[0] == "gemini")
 
     # Greetings, holds, and (offline/local-only) "what next" get deterministic replies.
     # When an online model is available, let "next_work" questions go to the model for grounded natural Q&A.

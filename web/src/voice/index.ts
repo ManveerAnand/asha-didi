@@ -1,5 +1,5 @@
 import { apiUrl, isNativeApp } from "../api-base.ts";
-import { isLocalOnlyMode, isOnlineForcedMode } from "../engine.ts";
+import { isGeminiMode, isLocalOnlyMode, isOnlineForcedMode } from "../engine.ts";
 import { numberWordsHi } from "../nlu/numbers.ts";
 import { diag, isDebugEnabled, updateDiagState } from "./debug.ts";
 import { checkNativeSpeech, nativeListen } from "./native-speech.ts";
@@ -84,6 +84,7 @@ let speaking: AbortController | undefined;
 let healthRequest: Promise<SarvamStatus> | undefined;
 // Cached for the session once degraded ("no_credits" or "missing"), so we never send doomed TTS/STT calls.
 let sessionSarvamStatus: SarvamStatus | undefined;
+let serverHasGeminiVoice = false; // the server can still speak a new line when Sarvam cannot
 let bundledRequest: Promise<BundledIndex | null> | undefined;
 let bundledIndex: BundledIndex | null | undefined;
 let microphone: Microphone | undefined;
@@ -215,6 +216,8 @@ export function resetVoiceServerCache(): void {
 
 export async function sarvamHealth(): Promise<SarvamStatus> {
   if (isLocalOnlyMode()) return "missing";
+  // Gemini mode asks the server for every voice call; the server routes it to Gemini and never to Sarvam.
+  if (isGeminiMode()) return typeof navigator === "undefined" || navigator.onLine ? "ok" : "missing";
   if (sessionSarvamStatus !== undefined) return sessionSarvamStatus;
   if (typeof navigator !== "undefined" && !navigator.onLine) return "missing";
   if (!healthRequest) {
@@ -226,6 +229,7 @@ export async function sarvamHealth(): Promise<SarvamStatus> {
           ? data.sarvam
           : data.keys?.sarvam === true ? "ok" : "missing";
         sessionSarvamStatus = status;
+        serverHasGeminiVoice = data.providers?.gemini === true && Boolean(data.tts_providers?.includes("gemini_live"));
         updateDiagState({ sarvam: status });
         diag("health:sarvam", { status });
         if (status !== "ok") void loadBundledIndex();
@@ -288,7 +292,7 @@ export async function voiceStatus(): Promise<{ stt: VoiceMode; tts: VoiceMode; s
   if (isNativeApp()) {
     const nativeInfo = await checkNativeSpeech();
     const nativeOk = Boolean(nativeInfo?.available);
-    if (isOnlineForcedMode()) {
+    if (isOnlineForcedMode() || isGeminiMode()) {
       stt = ready && canRecord ? "sarvam" : nativeOk ? "native" : recognitionClass() ? "browser" : "none";
     } else {
       stt = nativeOk ? "native" : ready && canRecord ? "sarvam" : recognitionClass() ? "browser" : "none";
@@ -661,6 +665,7 @@ async function sarvamListen(capture: Capture): Promise<string> {
   const extension = audio.type.includes("mp4") ? "mp4" : audio.type.includes("ogg") ? "ogg" : "webm";
   const form = new FormData();
   form.append("audio", audio, `visit.${extension}`);
+  if (isGeminiMode()) form.append("engine", "gemini");
   let status: number | undefined;
   try {
     const response = await fetch(apiUrl("/api/stt"), {
@@ -733,7 +738,7 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
       onLevel: opts.onLevel,
     };
     let triedNative = false;
-    if (isNativeApp() && !isOnlineForcedMode() && nativeOfflineRecognition) {
+    if (isNativeApp() && !isOnlineForcedMode() && !isGeminiMode() && nativeOfflineRecognition) {
       triedNative = true;
       try {
         const transcript = await nativeListen(capture, opts.onPartial, {
@@ -1115,7 +1120,7 @@ async function fetchTtsBlob(normalizedText: string, signal: AbortSignal, timeout
   if (cached) return cached;
   if (signal.aborted || (typeof navigator !== "undefined" && !navigator.onLine)) return undefined;
   const sarvam = await sarvamHealth();
-  if (sarvam !== "ok") {
+  if (sarvam !== "ok" && !serverHasGeminiVoice) {
     // Never send doomed Sarvam requests; only fetch /api/tts if the exact line is already baked in BUNDLED_DIR.
     if (!await isBundledOnServer(normalizedText)) return undefined;
   }
@@ -1123,7 +1128,7 @@ async function fetchTtsBlob(normalizedText: string, signal: AbortSignal, timeout
     const response = await fetch(apiUrl("/api/tts"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: normalizedText, lang: "hi-IN" }),
+      body: JSON.stringify({ text: normalizedText, lang: "hi-IN", ...(isGeminiMode() && { engine: "gemini" }) }),
       signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
     });
     if (response.status === 401 || response.status === 402 || response.status === 403) {
@@ -1195,8 +1200,8 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
     const sarvam = await sarvamHealth();
     if (signal.aborted) return;
 
-    if (sarvam === "ok") {
-      // Online with credits: always fetch ONE whole-reply audio from /api/tts (server checks
+    if (sarvam === "ok" || serverHasGeminiVoice) {
+      // Online with a server voice: always fetch ONE whole-reply audio from /api/tts (server checks
       // bundled/runtime cache first, otherwise calls Sarvam once). Never split or stitch clips online.
       const wholeBlob = await fetchTtsBlob(fullNormalized, signal, Math.min(15_000, lineCap));
       if (signal.aborted) return;
@@ -1270,7 +1275,7 @@ const NAME_CLIP_THROTTLE_MS = 150;
 
 /** While online: keep a capped, throttled set of Bulbul household-name clips so offline readbacks never trip TTS rate limits. */
 export async function cacheNameClips(names: string[], maxFetches = MAX_NAME_CLIP_FETCHES): Promise<void> {
-  if (isLocalOnlyMode()) return;
+  if (isLocalOnlyMode() || isGeminiMode()) return; // name prefetching would call Sarvam (or burn Gemini quota)
   const sarvamOutOfCredits = () => sessionSarvamStatus === "no_credits";
   if (typeof caches === "undefined" || !navigator.onLine) return;
   if (sarvamOutOfCredits()) return;

@@ -4,6 +4,8 @@
 2. Debug view shows the active engine mode label (?debug=1).
 3. Online mode (?engine=online) sends engine_mode="online" on /api/converse.
 4. In auto mode, a 429 from /api/converse or /api/tts degrades silently to local rules + stitched clips (zero 429 UI error).
+5. Gemini mode (?engine=gemini, even with ?duplex=1) never asks for Sarvam: every voice request is tagged for
+   Gemini, the duplex socket stays closed, and a failed Gemini voice falls back to the baked clips.
 
 Run:
     uv run --no-project --with playwright --with-requirements backend/requirements.txt python web/qa/engine_mode_qa.py
@@ -278,6 +280,55 @@ async def run_checks():
                 assert await page4.evaluate("() => window.__browserTtsCalls") == 0, "speechSynthesis ran online!"
                 print(f"OK TEST 4 (online auto stitching spy): 1 whole-reply /api/tts ({len(reply_tts[0])} chars), 0 /audio/offline/* fetches!")
                 await ctx4.close()
+
+                # --- TEST 5: Gemini mode makes zero Sarvam calls (duplex flag included) ---
+                # The default fake mic only beeps (ignored as noise), so feed it a Hindi clip followed by silence.
+                speech = Path(temp) / "speech.wav"
+                subprocess.run(["ffmpeg", "-v", "error", "-i", str(next((ROOT / "backend" / "app" / "data" / "speech").glob("*.mp3"))),
+                                "-af", "apad=pad_dur=4", "-ac", "1", "-ar", "16000", str(speech)], check=True)
+                talker = await p.chromium.launch(args=[
+                    "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
+                    f"--use-file-for-fake-audio-capture={speech}", "--autoplay-policy=no-user-gesture-required",
+                ])
+                ctx5 = await talker.new_context(**PHONE, permissions=["microphone"], service_workers="block")
+                await ctx5.add_init_script("try { localStorage.setItem('asha-didi:tour-seen', '1'); localStorage.setItem('asha-didi:lang', 'hi'); } catch {}")
+                stt_bodies, tts_bodies, engines, sockets = [], [], [], []
+
+                async def gemini_stt(route):
+                    stt_bodies.append(route.request.post_data_buffer or b"")
+                    await route.fulfill(status=200, content_type="application/json",
+                                        body=json.dumps({"transcript": "Lalita, chaar mahine, BP 130/85, iron ki goli di"}))
+
+                async def gemini_tts_down(route):
+                    tts_bodies.append(route.request.post_data_json)
+                    await route.fulfill(status=502, content_type="application/json",
+                                        body=json.dumps({"error": "speech synthesis unavailable"}))
+
+                async def record_engine(route):
+                    engines.append(route.request.post_data_json.get("engine_mode"))
+                    await route.continue_()
+
+                await ctx5.route("**/api/stt", gemini_stt)
+                await ctx5.route("**/api/tts", gemini_tts_down)
+                await ctx5.route("**/api/converse", record_engine)
+                page5 = await ctx5.new_page()
+                page5.on("websocket", lambda ws: sockets.append(ws.url))
+                await page5.goto(f"{BASE}/?demo=engine-gemini-qa&engine=gemini&duplex=1&debug=1")
+                await page5.wait_for_selector(".brand")
+                await expect(page5.locator("#asha-voice-debug")).to_contain_text("engine=gemini")
+                await page5.wait_for_timeout(1500)
+                await page5.locator(".mic-button").click()
+                await page5.wait_for_function("() => (window.__ashaClipPlays || 0) > 0", timeout=30_000)
+
+                assert stt_bodies and all(b'name="engine"\r\n\r\ngemini' in body for body in stt_bodies), "STT not tagged gemini"
+                assert tts_bodies and all(body.get("engine") == "gemini" for body in tts_bodies), tts_bodies
+                assert engines and set(engines) == {"gemini"}, engines
+                assert not [url for url in sockets if "/api/voice/stream" in url], f"duplex (Sarvam) socket opened: {sockets}"
+                assert await page5.evaluate("() => window.__browserTtsCalls || 0") == 0
+                usage = json.load(urllib.request.urlopen(f"{BASE}/api/health"))["usage"]["totals"]
+                assert usage["stt_calls"] == 0 and usage["tts_calls"] == 0, usage
+                print(f"OK TEST 5 (gemini mode): {len(stt_bodies)} STT + {len(tts_bodies)} TTS tagged gemini, 0 Sarvam calls, clips played")
+                await talker.close()
 
                 await browser.close()
         finally:

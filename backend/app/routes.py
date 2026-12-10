@@ -192,7 +192,8 @@ APP_VERSION = os.getenv("APP_VERSION", "0.2.0").strip() or "0.2.0"
 @router.get("/health")
 def health():
     from app.brain import llm as brain_llm
-    from app.voice import sarvam
+    from app.voice import gemini, sarvam
+    from app.voice.routes import provider_order
 
     sarvam_state = sarvam.sarvam_status()
     sarvam_keys = sarvam.configured_keys()
@@ -219,7 +220,8 @@ def health():
             "sarvam": len(sarvam_keys),
             "gemini": len(gemini_keys),
         },
-        "usage": sarvam.usage_summary(),
+        "tts_providers": provider_order(),
+        "usage": {**sarvam.usage_summary(), "gemini_live": gemini.usage()},
         "anm_pin_enabled": bool(os.getenv("ANM_PIN", "").strip()),
     }
 

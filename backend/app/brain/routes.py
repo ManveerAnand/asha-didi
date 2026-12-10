@@ -39,7 +39,7 @@ class ConverseInput(BaseModel):
     household_id: int | None = Field(default=None, strict=True, gt=0)
     guided: bool = False
     screen: Literal["home", "draft", "result", "hisaab", "household"] = "home"
-    engine_mode: Literal["auto", "online", "local"] = "auto"
+    engine_mode: Literal["auto", "online", "local", "gemini"] = "auto"
 
 
 @contextmanager

@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from app.db import connect
 from app.nlu.extract import extract
 from app.routes import DraftFieldsInput, confirm_visit, households_from, prepare_draft
-from app.voice import sarvam
+from app.voice import gemini, sarvam
 from app.voice.routes import MAX_AUDIO_BYTES
 
 router = APIRouter(prefix="/api")
@@ -39,6 +39,7 @@ class OfflineVisit(BaseModel):
     transcript: str = Field(default="", max_length=3000)
     audio: str | None = Field(default=None, max_length=MAX_AUDIO_BYTES * 4 // 3 + 4)
     audio_type: str = Field(default="audio/webm", max_length=80)
+    engine_mode: str = Field(default="auto", max_length=16)
 
 
 def saved(db, client_id):
@@ -83,9 +84,14 @@ async def server_transcript(payload):
         audio = b64decode(payload.audio, validate=True)
     except (Base64Error, ValueError):
         raise HTTPException(422, "invalid audio") from None
+    kind = payload.audio_type.split(";")[0].strip()
+    if audio and payload.engine_mode == "gemini":
+        try:
+            return await gemini.transcribe(audio, kind) or None
+        except gemini.GeminiError:
+            return None
     if not audio or not sarvam.configured_keys():
         return None
-    kind = payload.audio_type.split(";")[0].strip()
     extension = "mp4" if "mp4" in kind else "ogg" if "ogg" in kind else "webm"
     while (key := sarvam.active_key()) is not None:
         try:

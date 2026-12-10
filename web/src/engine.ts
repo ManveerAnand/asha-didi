@@ -2,13 +2,14 @@
 // - "auto" (default): local-first (deterministic rules, baked/cached audio), APIs only when needed.
 // - "online": always exercise online APIs (LLM + Sarvam STT/TTS) to test online quality.
 // - "local": zero API calls (/api/stt, /api/tts, /api/converse), identical to airplane mode with network up.
+// - "gemini": voice testing without Sarvam credits: Gemini transcribes and speaks, baked clips if it fails.
 
-export type EngineMode = "auto" | "online" | "local";
+export type EngineMode = "auto" | "online" | "local" | "gemini";
 
 const STORAGE_KEY = "asha-didi:engine-mode";
 
 export function isValidEngineMode(value: string | null | undefined): value is EngineMode {
-  return value === "auto" || value === "online" || value === "local";
+  return value === "auto" || value === "online" || value === "local" || value === "gemini";
 }
 
 function readInitialMode(): EngineMode {
@@ -40,6 +41,10 @@ export function isLocalOnlyMode(): boolean {
 
 export function isOnlineForcedMode(): boolean {
   return activeMode === "online";
+}
+
+export function isGeminiMode(): boolean {
+  return activeMode === "gemini";
 }
 
 export function setEngineMode(next: EngineMode): void {
