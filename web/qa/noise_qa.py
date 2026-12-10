@@ -129,7 +129,7 @@ def active_speech_rms(samples: list[int]) -> float:
     return rms_of(active if active else samples)
 
 
-def generate_noise(kind: str, n_samples: int, seed: int = 42) -> list[float]:
+def generate_noise(kind: str, n_samples: int, seed: int = 42, horn: bool = True) -> list[float]:
     """Generate deterministic realistic Indian household noise at 16 kHz (street, tv, children, combined)."""
     rng = random.Random(seed)
     out = [0.0] * n_samples
@@ -143,7 +143,7 @@ def generate_noise(kind: str, n_samples: int, seed: int = 42) -> list[float]:
             lp = 0.92 * lp + 0.08 * white
             rumble = lp * 0.9 + 0.18 * math.sin(2 * math.pi * 88.0 * t)
             # Periodic distant scooter/horn tone
-            horn_env = 0.25 if (1.1 < (t % 2.7) < 1.38) else 0.0
+            horn_env = 0.25 if horn and (1.1 < (t % 2.7) < 1.38) else 0.0
             horn = horn_env * (math.sin(2 * math.pi * 430.0 * t) + 0.5 * math.sin(2 * math.pi * 860.0 * t))
             out[i] += rumble + horn + 0.12 * white
 
@@ -203,7 +203,8 @@ def mix_noise_at_snr(
 def make_cough_burst_wav(dest: Path, burst_ms: int = 150) -> Path:
     """Create a 5 s ambient-noise WAV with a single short <250 ms cough/utensil clatter impulse (no speech)."""
     total_samples = SAMPLE_RATE * 5
-    ambient = generate_noise("street", total_samples, seed=99)
+    # No horn: its 280 ms tone is longer than the burst gate and starts ~125 ms after the cough, so the two merge into "speech".
+    ambient = generate_noise("street", total_samples, seed=99, horn=False)
     # Keep steady ambient floor around ~0.015 full-scale (~490 PCM)
     amb_rms = rms_of(ambient) or 1.0
     amb_scale = 480.0 / amb_rms
@@ -621,13 +622,15 @@ async def run_browser_checks(temp_dir: Path) -> None:
         await page2.wait_for_timeout(500)
 
         await page2.locator(".mic-button").click()
-        # Wait past the 150 ms clatter impulse (at t=0.85 s) and tap stop manually after 2.2 s -> must NOT keep as speech!
+        # The impulse is at t=0.85 s of capture, so time the window from rec:start, not from the click (slow under load).
+        await page2.wait_for_function("() => (window.__ashaDebugLog || []).some(e => e.event === 'rec:start')", timeout=15_000)
         await page2.wait_for_timeout(2400)
         # Check via debug log that the short burst was ignored and speech never started.
         cough_events = await page2.evaluate("() => window.__ashaDebugLog || []")
         speech_starts = [e for e in cough_events if e["event"] == "vad:speech-start"]
         ignored_bursts = [e for e in cough_events if e["event"] == "vad:burst-ignored"]
         assert speech_starts == [], f"Short 150 ms cough/clatter burst falsely triggered speech-start: {speech_starts}"
+        assert ignored_bursts, f"The cough never reached the VAD, so nothing was tested: {cough_events}"
         assert cough_stt_calls == 0, f"Cough/clatter falsely called /api/stt ({cough_stt_calls} times)"
         print(f"OK BROWSER TEST D (short burst <250 ms rejected): speech_starts=0, bursts_ignored={len(ignored_bursts)}, stt_calls=0")
 
@@ -636,6 +639,7 @@ async def run_browser_checks(temp_dir: Path) -> None:
 
 
 async def main():
+    sys.stdout.reconfigure(encoding="utf-8")  # Hindi in the OK lines; a redirected Windows stdout is cp1252
     with tempfile.TemporaryDirectory() as temp:
         temp_dir = Path(temp)
         server = start_server(temp)
