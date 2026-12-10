@@ -45,6 +45,7 @@ def _digits_hi(digits: str) -> str:
 def spoken_numbers(text: str) -> str:
     """Digits as Hindi words: 150/95, 102.4, 1,350. Decimals, leading zeros and phone numbers go digit by digit."""
     text = re.sub(r"(?<=\d),(?=\d)", "", text)
+    text = re.sub(r"(\d), रुपये", r"\1 रुपये,", text)  # normalize_text takes "₹250," with its comma
     text = re.sub(r"(?<=\d)\s*/\s*(?=\d)", " बटे ", text)
 
     def words(match):

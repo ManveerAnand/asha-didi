@@ -2,6 +2,7 @@ import asyncio
 import base64
 import io
 import json
+import time
 import wave
 from array import array
 from unittest.mock import AsyncMock
@@ -72,9 +73,24 @@ def setup(tmp_path, monkeypatch):
         return sockets[min(len(opened), len(sockets)) - 1]
 
     monkeypatch.setattr(gemini, "_connect", connect)
+    stt_hears(monkeypatch, "")  # the second opinion on a clip hears nothing unless a test says otherwise
     app = FastAPI()
     app.include_router(routes.router)
     return app, bulbul, sockets, opened
+
+
+def stt_hears(monkeypatch, heard):
+    posts = []
+
+    async def post(url, headers=None, json=None):
+        posts.append((url, headers["x-goog-api-key"], json))
+        return httpx.Response(200, request=httpx.Request("POST", url),
+                              json={"candidates": [{"content": {"parts": [{"text": heard}]}}]})
+
+    client_double = AsyncMock()
+    client_double.post = post
+    monkeypatch.setattr(sarvam, "_http_client", lambda: client_double)
+    return posts
 
 
 def tts(client, text=TEXT, **extra):
@@ -205,9 +221,68 @@ def test_finishes_before_the_playback_paced_turn_end(setup):
     assert len(opened) == 2 and gemini.usage()["rejected"] == 0
 
 
+@pytest.mark.parametrize("cut_short", ["ममता देवी", ""])
+def test_a_cut_off_live_transcript_is_checked_against_the_audio(setup, monkeypatch, cut_short):
+    app, _, sockets, _ = setup
+    sockets[0] = FakeLive(heard=cut_short, paced=True)
+    monkeypatch.setattr(gemini, "LATE_TRANSCRIPT_SECONDS", 0.1)
+    sockets[0].hang, queue_recv = False, sockets[0].recv
+
+    async def recv():  # turnComplete only comes when playback would end
+        if sockets[0].queue and "turnComplete" in sockets[0].queue[0].get("serverContent", {}):
+            await asyncio.sleep(60)
+        return await queue_recv()
+
+    sockets[0].recv = recv
+    posts = stt_hears(monkeypatch, TEXT)
+    with TestClient(app) as client:
+        response = tts(client, engine="gemini")
+    assert response.status_code == 200 and gemini.usage()["rejected"] == 0
+    assert posts[0][2]["contents"][0]["parts"][1]["text"] == gemini.CHECK_PROMPT
+
+
+def test_a_new_line_streams_as_pcm_and_is_cached_only_after_the_check(setup, monkeypatch):
+    app, bulbul, sockets, _ = setup
+    with TestClient(app) as client:
+        streamed = tts(client, engine="gemini", stream=True)
+        for _ in range(100):  # the clip is saved just after the last audio goes out
+            if list(cache.runtime_dir().glob("*.wav")):
+                break
+            time.sleep(0.02)
+        replayed = tts(client, engine="gemini", stream=True)
+    assert streamed.headers["content-type"].startswith("audio/pcm")
+    assert streamed.headers["x-tts-cache"] == "stream" and streamed.headers["x-tts-keep"] == "no"
+    samples = array("h", streamed.content)
+    assert len(streamed.content) == len(QUIET) and max(samples) == round(300 * gemini.STREAM_GAIN)
+    assert (replayed.headers["x-tts-cache"], replayed.headers["x-tts-voice"]) == ("hit", "gemini")
+    bulbul.assert_not_awaited()
+
+
+def test_a_stream_that_fails_the_check_is_heard_once_and_never_cached(setup):
+    app, _, sockets, _ = setup
+    wrong_ending = TEXT.replace("नहीं जाना", "जाना")
+    sockets[:] = [FakeLive(heard=wrong_ending), FakeLive(heard=wrong_ending)]
+    with TestClient(app) as client:
+        first = tts(client, engine="gemini", stream=True)
+        second = tts(client, engine="gemini", stream=True)
+    assert first.status_code == 200 and second.headers["x-tts-cache"] == "stream"
+    assert gemini.usage()["rejected"] == 2
+
+
+@pytest.mark.parametrize("fault", [{"heard": "कृपया वह पाठ फिर से प्रदान करें"}, {"error": ValueError("boom")}])
+def test_a_stream_that_starts_wrong_sends_no_audio(setup, fault):
+    app, bulbul, sockets, _ = setup
+    sockets[0] = FakeLive(**fault)
+    with TestClient(app) as client:
+        assert tts(client, engine="gemini", stream=True).status_code == 502
+    bulbul.assert_not_awaited()
+
+
 @pytest.mark.parametrize(("wanted", "heard", "same"), [
     ("बीपी 150/95 है", "बी पी एक सौ पचास बटे पंचानवे है", True),
     ("बी पी 150/95 है", "बी पी एक सौ पचास बटे पंचानवे है।", True),
+    ("बीपी एक सौ बीस बाय अस्सी आया", "बीपी 120/80 आया", True),
+    ("बीपी एक सौ बीस बाय अस्सी आया", "बीपी 120/90 आया", False),
     ("₹1,350 आपका हिसाब", "एक हज़ार तीन सौ पचास रुपये आपका हिसाब", True),
     ("सुपरवाइज़र को फ़ोन कीजिए, उन्हें बताइए", "सुपरवाइजर को फोन कीजिए उन्हें बताइए", True),
     ("बच्चा सत्रह दिन का है और ठीक है", "बच्चा सत्तर दिन का है और ठीक है", False),
@@ -220,16 +295,7 @@ def test_transcript_check(wanted, heard, same):
 
 def test_gemini_stt_uses_no_sarvam_and_offline_sync_follows_the_mode(setup, monkeypatch):
     app, _, _, _ = setup
-    posts = []
-
-    async def post(url, headers=None, json=None):
-        posts.append((url, headers["x-goog-api-key"], json))
-        return httpx.Response(200, request=httpx.Request("POST", url),
-                              json={"candidates": [{"content": {"parts": [{"text": "ममता तीन महीने"}]}}]})
-
-    client_double = AsyncMock()
-    client_double.post = post
-    monkeypatch.setattr(sarvam, "_http_client", lambda: client_double)
+    posts = stt_hears(monkeypatch, "ममता तीन महीने")
     saaras = AsyncMock(side_effect=AssertionError("Sarvam STT called in Gemini mode"))
     monkeypatch.setattr(sarvam, "transcribe", saaras)
     monkeypatch.delenv("SARVAM_API_KEY")

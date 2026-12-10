@@ -110,7 +110,8 @@ app.add_middleware(
     allow_origins=security.allowed_origins(),
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
-    expose_headers=["X-TTS-Keep"],  # the Android app is cross-origin and must not keep other voices
+    # the Android app is cross-origin: it must not keep other voices, and it logs which voice it played
+    expose_headers=["X-TTS-Keep", "X-TTS-Voice", "X-TTS-Cache"],
 )
 app.include_router(router)
 app.include_router(offline_router)

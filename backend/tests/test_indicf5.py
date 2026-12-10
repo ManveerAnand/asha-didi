@@ -65,13 +65,21 @@ def tts(client, engine="auto", text=TEXT):
     return response.status_code, response.content, response.headers.get("x-tts-keep")
 
 
-def test_off_unless_listed(client, sidecar, monkeypatch):
+def test_auto_leaves_it_off_unless_listed_but_local_uses_it(client, sidecar, monkeypatch):
     monkeypatch.delenv("TTS_PROVIDERS", raising=False)
     assert routes.provider_order() == ["cache", "sarvam", "gemini_live", "clips"]
     assert tts(client)[1] == b"ID3bulbul"
     assert tts(client, "local")[1] == b"ID3bulbul"  # a cached Bulbul clip costs no call
-    assert tts(client, "local", "नया वाक्य।")[0] == 503
-    assert sidecar.texts == []
+    assert tts(client, "local", "नया वाक्य।")[1] == b"ID3indic"
+    assert sidecar.texts == ["नया वाक्य।"]
+
+
+def test_every_number_reaches_the_sidecar_as_hindi_words(client, sidecar):
+    text = "BP 130/85, बीपी 130 / 85, 4 mahine, ₹1,350 मिले, ₹ 250, १२ दिन, वज़न 2.5 किलो।"
+    assert tts(client, "local", text)[1] == b"ID3indic"
+    assert sidecar.texts == [
+        "बी पी एक सौ तीस बटे पचासी, बीपी एक सौ तीस बटे पचासी, चार mahine, एक हज़ार तीन सौ पचास रुपये मिले, "
+        "दो सौ पचास रुपये, बारह दिन, वज़न दो दशमलव पाँच किलो।"]
 
 
 def test_listed_first_speaks_numbers_as_words_and_replays_in_auto(client, sidecar, monkeypatch):
@@ -116,10 +124,10 @@ def test_unhealthy_or_absent_sidecar_is_skipped(client, sidecar, monkeypatch, he
     assert sidecar.texts == []
 
 
-def test_health_reports_the_sidecar_only_when_listed(sidecar, monkeypatch):
-    for order, expected in (("cache,sarvam,clips", False), ("cache,indicf5,clips", True)):
+def test_health_reports_a_running_sidecar_even_when_not_listed(sidecar, monkeypatch):
+    for order in ("cache,sarvam,clips", "cache,indicf5,clips"):
         monkeypatch.setenv("TTS_PROVIDERS", order)
         with TestClient(main_app) as app_client:
             health = app_client.get("/api/health").json()
-        assert health["providers"]["indicf5"] is expected
+        assert health["providers"]["indicf5"] is True
         assert health["tts_providers"] == order.split(",")

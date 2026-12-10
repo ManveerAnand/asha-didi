@@ -22,6 +22,7 @@ let state = {
   engine: getEngineMode(),
   sarvam: "unknown",
   stt: "unknown",
+  voice: "none", // who made the last clip she heard
 };
 
 let panel: HTMLDivElement | null = null;
@@ -55,7 +56,7 @@ function formatEntry(entry: DiagEntry): string {
 
 function renderPanel() {
   if (!panel || !statusEl || !listEl) return;
-  statusEl.textContent = `online=${state.online} | engine=${state.engine} | sarvam=${state.sarvam} | stt=${state.stt}`;
+  statusEl.textContent = `online=${state.online} | engine=${state.engine} | sarvam=${state.sarvam} | stt=${state.stt} | voice=${state.voice}`;
   listEl.textContent = entries.map(formatEntry).join("\n");
   listEl.scrollTop = listEl.scrollHeight;
 }
@@ -118,7 +119,7 @@ export function mountDebugPanel() {
     copyBtn.onclick = () => {
       const payload = [
         `# ASHA Didi Voice Diagnostics (${new Date().toISOString()})`,
-        `online=${state.online} engine=${state.engine} sarvam=${state.sarvam} stt=${state.stt}`,
+        `online=${state.online} engine=${state.engine} sarvam=${state.sarvam} stt=${state.stt} voice=${state.voice}`,
         `ua=${navigator.userAgent}`,
         ...entries.map(formatEntry),
       ].join("\n");

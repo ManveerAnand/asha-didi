@@ -36,9 +36,12 @@ SYSTEM = ("You are a text-to-speech voice. Read aloud, in Hindi, exactly the tex
 STT_PROMPT = ("Transcribe this recording exactly as spoken. Write Hindi in Devanagari, keep English words such as "
               "BP or iron in Latin script, and write numbers as digits. Output only the transcript. "
               "If there is no clear speech, output nothing.")
+CHECK_PROMPT = ("Transcribe this Hindi recording word for word in Devanagari script only, including English words "
+                "and abbreviations. Never use Latin letters. Output only the transcript.")
 FIRST_AUDIO_SECONDS = 4.0
 IDLE_SECONDS = 4.0
 TURN_SECONDS = 40.0
+LATE_TRANSCRIPT_SECONDS = 1.0
 MATCH_RATIO = 0.9
 WORD_RATIO = 0.8
 # A Live session keeps its history, so start a fresh one before that history costs quota or steers the reading.
@@ -48,6 +51,10 @@ RATE = 24000
 # Measured on the bundled Bulbul clips (ffmpeg volumedetect): mean -15.8 dB, peak -0.9 dB.
 TARGET_RMS = 32768 * 10 ** (-15.8 / 20)
 PEAK = int(32767 * 10 ** (-0.9 / 20))
+# A stream cannot be measured as a whole; Live's voice sits 1.04-1.22x below the Bulbul level.
+STREAM_GAIN = 1.1
+STREAM_BYTES = RATE * 2 // 10  # 100 ms pieces
+OPENING_RATIO = 0.6
 logger = logging.getLogger("uvicorn.error")
 
 _cooling: dict[tuple[str, str], float] = {}
@@ -89,8 +96,10 @@ def _words(text: str) -> list[str]:
     text = unicodedata.normalize("NFD", text).replace("\u093c", "")
     # Nasal marks are spelled many ways (पंचानवे/पचानवे, हिन्दी/हिंदी), so they are dropped on both sides.
     text = re.sub(r"[ङञणनम]\u094d(?=[क-ह])|[\u0901\u0902]", "", text).replace("पॉइट", "दशमलव").lower()
-    return "".join(c if unicodedata.category(c)[0] in "LMN" else "" if unicodedata.category(c) == "Cf" else " "
-                   for c in text).split()
+    words = "".join(c if unicodedata.category(c)[0] in "LMN" else "" if unicodedata.category(c) == "Cf" else " "
+                    for c in text).split()
+    # A BP is read "बाय" and written "/" (spoken_numbers says "बटे"): the same word to a listener.
+    return ["बटे" if word in ("बाय", "बाई", "बटा", "by") else word for word in words]
 
 
 # A changed number or a lost "नहीं" barely moves a similarity score, so these must match exactly.
@@ -156,7 +165,28 @@ async def _open(key, deadline):
     return socket
 
 
-async def _turn(socket, text, deadline):
+class _Stream:
+    """Passes Live audio on in pieces as it arrives, holding it back until its first words are seen to be ours."""
+
+    def __init__(self, text, on_pcm):
+        self.wanted, self.on_pcm, self.sent = _words(text), on_pcm, 0
+
+    def feed(self, pcm, heard, last=False):
+        if not self.sent:
+            words = _words(heard)
+            # Live sometimes answers instead of reading; none of that may reach the speaker.
+            if words and _ratio("".join(words), "".join(self.wanted[:len(words)])) < OPENING_RATIO:
+                raise GeminiError("not reading the text")
+            if not (words or last or len(pcm) >= RATE * 2):
+                return
+        end = len(pcm) // 2 * 2
+        if end - self.sent >= STREAM_BYTES or (last and end > self.sent):
+            samples = array("h", bytes(pcm[self.sent:end]))
+            self.on_pcm(array("h", (max(-PEAK, min(PEAK, round(s * STREAM_GAIN))) for s in samples)).tobytes())
+            self.sent = end
+
+
+async def _turn(socket, text, deadline, stream=None):
     session = _sessions[asyncio.get_running_loop()]
     session["turns"] += 1
     _usage["calls"] += 1
@@ -165,9 +195,19 @@ async def _turn(socket, text, deadline):
     async with asyncio.timeout(TURN_SECONDS):
         while True:
             seconds = len(pcm) / (RATE * 2)
-            # After generation the server stays quiet for as long as the clip would take to play.
-            wait = IDLE_SECONDS + (seconds if generated else 0) if pcm else max(0, deadline - time.monotonic())
-            content = json.loads(await asyncio.wait_for(socket.recv(), wait)).get("serverContent") or {}
+            if generated:
+                wait = LATE_TRANSCRIPT_SECONDS
+            else:
+                wait = IDLE_SECONDS if pcm else max(0, deadline - time.monotonic())
+            try:
+                content = json.loads(await asyncio.wait_for(socket.recv(), wait)).get("serverContent") or {}
+            except TimeoutError:
+                if not generated:
+                    raise
+                # All the audio is here and no more transcript is coming; speak() checks the audio itself.
+                content = None
+            if content is None:
+                break
             for part in (content.get("modelTurn") or {}).get("parts") or []:
                 if data := (part.get("inlineData") or {}).get("data"):
                     started = started or time.monotonic()
@@ -175,6 +215,8 @@ async def _turn(socket, text, deadline):
             heard.append((content.get("outputTranscription") or {}).get("text") or "")
             if not pcm:
                 continue  # leftovers of the previous turn: its late turnComplete
+            if stream:
+                stream.feed(pcm, "".join(heard))
             if content.get("interrupted"):
                 raise GeminiError("interrupted")
             generated = generated or bool(content.get("generationComplete"))
@@ -185,19 +227,24 @@ async def _turn(socket, text, deadline):
                 session["free_at"] = 0.0 if done else started + seconds + 0.5
                 _usage["seconds"] += seconds
                 return bytes(pcm), "".join(heard)
+    # Left the loop early: the server is still "playing" this turn, so the next one needs a fresh socket.
+    seconds = len(pcm) / (RATE * 2)
+    session["free_at"] = started + seconds + 0.5
+    _usage["seconds"] += seconds
+    return bytes(pcm), "".join(heard)
 
 
-async def _read(key, text):
+async def _read(key, text, stream=None):
     deadline = time.monotonic() + FIRST_AUDIO_SECONDS
     warm = asyncio.get_running_loop() in _sessions
     try:
-        return await _turn(await _open(key, deadline), text, deadline)
+        return await _turn(await _open(key, deadline), text, deadline, stream)
     except websockets.ConnectionClosed:
         await _drop()
-        if not warm:
+        if not warm or (stream and stream.sent):
             raise
         # The server closes idle and old sessions; one fresh connection covers that.
-        return await _turn(await _open(key, deadline), text, deadline)
+        return await _turn(await _open(key, deadline), text, deadline, stream)
 
 
 def _is_quota(exc) -> bool:
@@ -222,39 +269,54 @@ def _wav(pcm: bytes) -> bytes:
     return buffer.getvalue()
 
 
-async def speak(text: str) -> bytes:
-    """Return WAV audio that says `text`, or raise GeminiError. Never returns audio that says something else."""
+async def speak(text: str, on_pcm=None) -> bytes:
+    """Return WAV audio that says `text`, or raise GeminiError. Never returns audio that says something else.
+
+    With `on_pcm`, raw PCM pieces are handed over while Live is still speaking, then None once the audio is complete.
+    Those pieces are heard before the check below can run; only the returned clip is checked, so only it is cached.
+    """
     # shortcut: concurrent misses queue behind one socket; add a small pool if more than one phone speaks at once.
     lock = _locks.setdefault(asyncio.get_running_loop(), asyncio.Lock())
     async with lock:
         for key in _ready_keys("live"):
             done = False
+            stream = _Stream(text, on_pcm) if on_pcm else None
             try:
-                pcm, heard = await _read(key, text)
+                pcm, heard = await _read(key, text, stream)
+                if stream:
+                    stream.feed(pcm, heard, last=True)
+                    on_pcm(None)
                 done = True
             except Exception as exc:
-                if _is_quota(exc):
+                if _is_quota(exc) and not (stream and stream.sent):
                     _cool("live", key)
                     continue
-                raise GeminiError(type(exc).__name__) from None
+                raise GeminiError(str(exc) if isinstance(exc, GeminiError) else type(exc).__name__) from None
             finally:
                 if not done:
                     await _drop()  # late audio from this turn must never leak into the next one
-            if not matches(text, heard):
-                _usage["rejected"] += 1
-                await _drop()
-                raise GeminiError("transcript mismatch")
-            return await asyncio.to_thread(_wav, pcm)
+            wav = await asyncio.to_thread(_wav, pcm)
+            # Live's own transcript often stops after a few words while the audio is whole, so listen to the audio.
+            if matches(text, heard):
+                return wav
+            checked = await transcribe(wav, "audio/wav", CHECK_PROMPT)
+            if matches(text, checked):
+                return wav
+            _usage["rejected"] += 1
+            # The pair holds the spoken reply, names included; it stays in this machine's log.
+            logger.warning("Gemini Live rejected: wanted %r, live heard %r, audio check heard %r", text, heard, checked)
+            await _drop()
+            raise GeminiError("transcript mismatch")
     raise GeminiError("no key available")
 
 
 # ---- speech-to-text ---------------------------------------------------------------------------------------------
 
-async def transcribe(audio: bytes, content_type: str) -> str:
+async def transcribe(audio: bytes, content_type: str, prompt: str = STT_PROMPT) -> str:
     payload = {
         "contents": [{"role": "user", "parts": [
             {"inlineData": {"mimeType": content_type, "data": base64.b64encode(audio).decode()}},
-            {"text": STT_PROMPT},
+            {"text": prompt},
         ]}],
         "generationConfig": {"temperature": 0, "thinkingConfig": {"thinkingLevel": "minimal"}},
     }

@@ -6,7 +6,7 @@ from weakref import WeakValueDictionary
 
 import httpx
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import cache, gemini, indicf5, sarvam
@@ -15,6 +15,7 @@ from . import cache, gemini, indicf5, sarvam
 router = APIRouter(prefix="/api")
 MAX_AUDIO_BYTES = 4 * 1024 * 1024
 tts_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+_streams: set[asyncio.Task] = set()  # keeps a generating clip alive after its listener leaves
 logger = logging.getLogger("uvicorn.error")
 
 _NO_CREDITS_STT = {
@@ -33,10 +34,11 @@ class SpeechInput(BaseModel):
     text: str = Field(min_length=1, max_length=2500)
     lang: str = "hi-IN"
     engine: Literal["auto", "gemini", "local"] = "auto"
+    stream: bool = False  # Gemini only: send a new line as raw PCM while it is being generated
 
 
 DEFAULT_PROVIDERS = ("sarvam", "gemini_live")
-PROVIDERS = (*DEFAULT_PROVIDERS, "indicf5")  # indicf5 is off unless listed
+PROVIDERS = (*DEFAULT_PROVIDERS, "indicf5")  # in Auto and Online, indicf5 is off unless listed
 
 
 def provider_order() -> list[str]:
@@ -92,13 +94,13 @@ async def _sarvam_tts(text: str, lang: str) -> bytes:
 async def _synthesize(text: str, lang: str, engine: str) -> tuple[bytes, str]:
     """Walk the provider order and name the voice used.
 
-    Gemini mode never touches Sarvam; local-only mode calls no cloud API, only the sidecar if it is listed.
+    Gemini mode never touches Sarvam; local-only mode calls no cloud API, only the sidecar on this machine.
     """
     providers = provider_order()[1:-1]
     if engine == "gemini":
         providers = ["gemini_live"]
     elif engine == "local":
-        providers = [name for name in providers if name == "indicf5"]
+        providers = ["indicf5"]  # no need to list it: it costs nothing and nothing leaves this machine
     failure = None
     for provider in providers:
         if provider == "sarvam" and sarvam.configured_keys():
@@ -123,6 +125,40 @@ async def _synthesize(text: str, lang: str, engine: str) -> tuple[bytes, str]:
                 failure = failure or HTTPException(
                     502, {"error": "speech synthesis unavailable", "code": "tts_unavailable"})
     raise failure or HTTPException(503, "key not set")
+
+
+async def _stream_gemini(text: str, directory, key: str) -> StreamingResponse:
+    """Audio goes out while Live is still speaking; only a clip that passes the transcript check is cached."""
+    pieces: asyncio.Queue = asyncio.Queue()
+
+    async def produce():
+        try:
+            wav = await gemini.speak(text, pieces.put_nowait)
+            audio, extension = await asyncio.to_thread(cache.runtime_format, wav)
+            await asyncio.to_thread(cache.store_runtime, directory, key, extension, audio)
+        except gemini.GeminiError as exc:
+            logger.info("Gemini Live TTS stream not cached: %s", exc)
+        except OSError:
+            logger.warning("TTS runtime cache write unavailable")
+        finally:
+            pieces.put_nowait(None)
+
+    logger.info("TTS stream from gemini (cache miss)")
+    task = asyncio.create_task(produce())
+    _streams.add(task)
+    task.add_done_callback(_streams.discard)
+    first = await pieces.get()
+    if first is None:  # nothing was sent yet, so the phone can still fall back to its clips
+        raise HTTPException(502, {"error": "speech synthesis unavailable", "code": "tts_unavailable"})
+
+    async def body():
+        piece = first
+        while piece is not None:
+            yield piece
+            piece = await pieces.get()
+
+    return StreamingResponse(body(), media_type=f"audio/pcm;rate={gemini.RATE}", headers={
+        "X-TTS-Cache": "stream", "X-TTS-Voice": "gemini", "X-TTS-Keep": "no"})
 
 
 @router.get("/tts/bundled")
@@ -207,6 +243,8 @@ async def text_to_speech(payload: SpeechInput):
                 audio, media_type, status = found
                 break
         else:
+            if payload.stream and payload.engine == "gemini" and gemini.configured_gemini_keys():
+                return await _stream_gemini(text, directory, keys["gemini"])
             raw_audio, voice = await _synthesize(text, payload.lang, payload.engine)
             audio, extension = await asyncio.to_thread(cache.runtime_format, raw_audio)
             media_type, status = cache.MEDIA_TYPES[extension], "miss"
@@ -214,7 +252,6 @@ async def text_to_speech(payload: SpeechInput):
                 await asyncio.to_thread(cache.store_runtime, directory, keys[voice], extension, audio)
             except OSError:
                 logger.warning("TTS runtime cache write unavailable")
-    if status != "miss":
-        logger.info("TTS cache %s", status)
+    logger.info("TTS %s from %s", "new clip" if status == "miss" else f"cache {status}", voice)
     return Response(audio, media_type=media_type, headers={
         "X-TTS-Cache": status, "X-TTS-Voice": voice, "X-TTS-Keep": "yes" if voice in auto_voices else "no"})

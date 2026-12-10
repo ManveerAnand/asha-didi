@@ -210,7 +210,7 @@ def health():
             "sarvam_backup": len(sarvam_keys) > 1,
             "gemini": gemini_primary,
             "gemini_backup": gemini_backup,
-            "indicf5": "indicf5" in provider_order() and indicf5.ready(),
+            "indicf5": indicf5.ready(),  # Local mode uses it whenever it is up
             "rules": True,
         },
         "keys": {

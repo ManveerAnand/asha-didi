@@ -166,7 +166,10 @@ async function play(data: ArrayBuffer) {
   source.buffer = buffer;
   source.connect(player.destination);
   const at = Math.max(player.currentTime + 0.02, playEnd);
-  if (!sources.length && !playEnd) mark("first-audio");
+  if (!sources.length && !playEnd) {
+    mark("first-audio");
+    classic.logPlayed("bulbul (duplex)");
+  }
   source.start(at);
   playEnd = at + buffer.duration;
   sources.push(source);

@@ -94,6 +94,7 @@ let micGeneration = 0;
 let browserRecognition: Recognition | undefined;
 let lastAudioRecording: Blob | undefined;
 const audioCache = new Map<string, Blob>();
+const voiceOf = new WeakMap<Blob, string>();
 // Gemini mode has its own entries; other modes keep a clip only when the server says its voice may be replayed there.
 const memoryKey = (text: string) => (isGeminiMode() ? `gemini\n${text}` : text);
 const mayKeep = (response: Response) => response.headers.get("X-TTS-Keep") !== "no";
@@ -120,6 +121,16 @@ function phoneSttNotice(): string {
   } catch { /* ignore */ }
   return "आवाज़ पहचान अभी फ़ोन से हो रही है";
 }
+
+/** Names the provider of every clip played, in the debug overlay and in logcat: they can sound alike. */
+export function logPlayed(voice: string): void {
+  updateDiagState({ voice });
+  diag("voice:play", { voice });
+  console.info(`[voice] ${voice}`);
+}
+
+const providerOf = (response: Response) =>
+  `${response.headers.get("X-TTS-Voice") ?? "unknown"} (${response.headers.get("X-TTS-Cache") ?? "?"})`;
 
 export function lastRecordedAudio(): Blob | undefined {
   return lastAudioRecording;
@@ -1118,7 +1129,8 @@ function speechText(text: string): string {
     .trim();
 }
 
-async function fetchTtsBlob(normalizedText: string, signal: AbortSignal, timeoutMs: number): Promise<Blob | undefined> {
+/** The clip to play, or the still-open response when a new Gemini line is streaming in. */
+async function fetchTtsBlob(normalizedText: string, signal: AbortSignal, timeoutMs: number): Promise<Blob | Response | undefined> {
   if (isLocalOnlyMode()) return undefined;
   const cached = audioCache.get(memoryKey(normalizedText));
   if (cached) return cached;
@@ -1128,12 +1140,15 @@ async function fetchTtsBlob(normalizedText: string, signal: AbortSignal, timeout
     // Never send doomed Sarvam requests; only fetch /api/tts if the exact line is already baked in BUNDLED_DIR.
     if (!await isBundledOnServer(normalizedText)) return undefined;
   }
+  // Limits the wait for an answer and for a whole clip; a stream, once answered, plays for as long as it runs.
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), timeoutMs);
   try {
     const response = await fetch(apiUrl("/api/tts"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: normalizedText, lang: "hi-IN", ...(isGeminiMode() && { engine: "gemini" }) }),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+      body: JSON.stringify({ text: normalizedText, lang: "hi-IN", ...(isGeminiMode() && { engine: "gemini", stream: true }) }),
+      signal: AbortSignal.any([signal, limit.signal]),
     });
     if (response.status === 401 || response.status === 402 || response.status === 403) {
       markSarvamUnavailable(`tts-${response.status}`);
@@ -1148,8 +1163,10 @@ async function fetchTtsBlob(normalizedText: string, signal: AbortSignal, timeout
       diag("tts:http-fail", { status: response.status });
       return undefined;
     }
+    if (response.headers.get("Content-Type")?.startsWith("audio/pcm")) return response;
     const blob = await response.blob();
     if (blob.size) {
+      voiceOf.set(blob, providerOf(response));
       if (isGeminiMode() || mayKeep(response)) {
         if (audioCache.size >= 48) audioCache.delete(audioCache.keys().next().value!);
         audioCache.set(memoryKey(normalizedText), blob);
@@ -1158,8 +1175,68 @@ async function fetchTtsBlob(normalizedText: string, signal: AbortSignal, timeout
     }
   } catch {
     diag("tts:fetch-error");
+  } finally {
+    clearTimeout(timer);
   }
   return undefined;
+}
+
+/** Plays raw 24 kHz PCM16 as it arrives, each piece queued behind the last; false when nothing could be played. */
+async function playStream(response: Response, signal: AbortSignal): Promise<boolean> {
+  if (!response.body || signal.aborted || typeof AudioContext === "undefined") return false;
+  const context = audioContext ??= new AudioContext();
+  await context.resume().catch(() => {});
+  const reader = response.body.getReader();
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  signal.addEventListener("abort", cancel, { once: true });
+  const sources: AudioBufferSourceNode[] = [];
+  let at = 0;
+  let odd = new Uint8Array(0); // a network piece can end halfway through a sample
+  try {
+    while (!signal.aborted) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const bytes = new Uint8Array(odd.length + value.length);
+      bytes.set(odd);
+      bytes.set(value, odd.length);
+      const count = bytes.length >> 1;
+      odd = bytes.slice(count * 2);
+      if (!count) continue;
+      const samples = new DataView(bytes.buffer);
+      const buffer = context.createBuffer(1, count, 24_000);
+      const channel = buffer.getChannelData(0);
+      for (let i = 0; i < count; i++) channel[i] = samples.getInt16(i * 2, true) / 32768;
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(context.destination);
+      at = Math.max(at, context.currentTime + 0.05);
+      source.start(at);
+      at += buffer.duration;
+      if (!sources.length) logPlayed("gemini (stream)");
+      sources.push(source);
+    }
+  } catch { /* dropped mid-sentence: what arrived still plays, and is not repeated from clips */ }
+  signal.removeEventListener("abort", cancel);
+  await untilPlayed(context, at, sources, signal);
+  return sources.length > 0;
+}
+
+/** Resolves when the scheduled sources have played out; an abort silences them at once. */
+function untilPlayed(context: AudioContext, end: number, sources: AudioBufferSourceNode[], signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(done, Math.max(0, (end - context.currentTime) * 1000));
+    function done() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", stop);
+      resolve();
+    }
+    function stop() {
+      for (const source of sources) try { source.stop(); } catch { /* not started */ }
+      done();
+    }
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
+  });
 }
 
 // Local-only mode's one server voice: IndicF5 on the server machine, when /api/health says it is up. No cloud API.
@@ -1175,7 +1252,9 @@ async function playIndicF5(text: string, signal: AbortSignal): Promise<boolean> 
       body: JSON.stringify({ text, lang: "hi-IN", engine: "local" }),
       signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
     });
-    return response.ok && await playAudio(await response.blob(), signal);
+    if (!response.ok) return false;
+    logPlayed(providerOf(response));
+    return await playAudio(await response.blob(), signal);
   } catch {
     return false;
   }
@@ -1202,6 +1281,7 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
 
   try {
     if (localAudio) {
+      logPlayed("bulbul (baked line)");
       if (!await playAudio(localAudio, signal)) await clipFallback(speech);
       return;
     }
@@ -1218,6 +1298,7 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
     const wholeCached = audioCache.get(memoryKey(fullNormalized));
     if (wholeCached) {
       diag("tts:whole", { source: "memory", chars: fullNormalized.length });
+      logPlayed(voiceOf.get(wholeCached) ?? "unknown");
       if (await playAudio(wholeCached, signal)) return;
       if (!signal.aborted) audioCache.delete(memoryKey(fullNormalized));
     }
@@ -1230,8 +1311,11 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
       // bundled/runtime cache first, otherwise calls Sarvam once). Never split or stitch clips online.
       const wholeBlob = await fetchTtsBlob(fullNormalized, signal, Math.min(15_000, lineCap));
       if (signal.aborted) return;
-      if (wholeBlob?.size) {
+      if (wholeBlob instanceof Response) {
+        if (await playStream(wholeBlob, signal) || signal.aborted) return;
+      } else if (wholeBlob?.size) {
         diag("tts:whole", { source: "api", chars: fullNormalized.length, bytes: wholeBlob.size });
+        logPlayed(voiceOf.get(wholeBlob) ?? "unknown");
         if (await playAudio(wholeBlob, signal)) return;
         if (!signal.aborted) audioCache.delete(memoryKey(fullNormalized));
       }
@@ -1245,8 +1329,9 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
     if (await isBundledOnServer(fullNormalized)) {
       const wholeBlob = await fetchTtsBlob(fullNormalized, signal, Math.min(10_000, lineCap));
       if (signal.aborted) return;
-      if (wholeBlob?.size) {
+      if (wholeBlob instanceof Blob && wholeBlob.size) {
         diag("tts:whole", { source: "bundled", chars: fullNormalized.length, bytes: wholeBlob.size });
+        logPlayed(voiceOf.get(wholeBlob) ?? "unknown");
         if (await playAudio(wholeBlob, signal)) return;
       }
     }
@@ -1425,19 +1510,8 @@ async function playClips(speech: string, signal: AbortSignal): Promise<boolean> 
   if (typeof window !== "undefined") {
     window.__ashaClipPlays = (window.__ashaClipPlays ?? 0) + sources.length;
   }
-  await new Promise<void>((resolve) => {
-    const timer = setTimeout(done, Math.max(0, (at - context.currentTime) * 1000));
-    function done() {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", stop);
-      resolve();
-    }
-    function stop() {
-      for (const source of sources) try { source.stop(); } catch { /* not started */ }
-      done();
-    }
-    signal.addEventListener("abort", stop, { once: true });
-  });
+  logPlayed("bulbul (baked clips)");
+  await untilPlayed(context, at, sources, signal);
   return true;
 }
 
