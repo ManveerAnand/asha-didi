@@ -12,10 +12,10 @@ ASHA Didi is a voice register for household visits and incentive claims. The ope
 | White, paper, or marigold background | [Ink mark](logo-mark.svg) or [horizontal wordmark](logo-wordmark.svg) |
 | Ink or another solid dark background | [White mark](logo-mark-white.svg) |
 | Black-ink print or grayscale documents | [Mono mark](logo-mark-mono.svg) |
-| App header, launcher, and browser tab | Ink tile with marigold mark from `brand/icons/`, mirrored in `web/public/icons/` |
+| App header, launcher, browser tab, and splash | The app's pearl orb on ink, exported by `brand/render_icons.py` into `brand/icons/`, `web/public/icons/` and the Android resources. The doorway mark stays on printed and repository artwork. |
 
 - **Clear space** · Leave one doorway stroke width of open space on every side of the visible artwork, about 11% of the 64-unit mark canvas. The lockup includes this separation between the mark and lettering.
-- **Minimum sizes** · Use the standalone mark from 16 × 16 CSS pixels or 6 mm in print. Set the horizontal wordmark at 112 CSS pixels wide or 28 mm in print. The app header tile is 38 × 38 CSS pixels. The Android maskable tile keeps the complete mark inside the platform’s center circle with a 40% radius.
+- **Minimum sizes** · Use the standalone mark from 16 × 16 CSS pixels or 6 mm in print. Set the horizontal wordmark at 112 CSS pixels wide or 28 mm in print. The app header icon is 36 × 36 CSS pixels. The maskable and adaptive icons keep the whole orb inside the platform’s safe circle.
 - **Do** preserve the silhouette, proportions, and breathing room. Give the tile a flat ink field and make the brand link’s text the accessible name.
 - **Avoid** outlining, stretching, rotating, introducing shadows into the mark, or adding lettering to the launcher artwork. Keep the mark off detailed photography and patterned UI controls.
 
