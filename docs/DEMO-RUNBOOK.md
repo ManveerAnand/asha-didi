@@ -43,12 +43,12 @@ if (Test-Path .env) {
   }
 }
 
-uv run --no-project --with-requirements requirements.txt python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+uv run --no-project --with-requirements requirements.txt python -m uvicorn app.main:app --host 127.0.0.1 --port 3700
 ```
 
 Verify locally before starting the tunnel:
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8000/api/health
+Invoke-RestMethod http://127.0.0.1:3700/api/health
 ```
 Check that `ok: true` and `sarvam` is `"ok"` (or `"missing"` if running keyless). Local data is stored under `backend/demo-workspaces/` and TTS audio cache under `backend/tts-cache/` so restarts never wipe your demo or re-spend TTS credits.
 
@@ -57,7 +57,7 @@ Check that `ok: true` and `sarvam` is `"ok"` (or `"missing"` if running keyless)
 ## 3. Start the Free Cloudflare Tunnel (Terminal 2)
 
 ```powershell
-cloudflared tunnel --url http://127.0.0.1:8000
+cloudflared tunnel --url http://127.0.0.1:3700
 ```
 
 `cloudflared` will print a public HTTPS URL like:
@@ -88,7 +88,7 @@ Replace `<TUNNEL>` with the `https://<random-words>.trycloudflare.com` URL print
 2. Tap the mic once and grant microphone permission so Chrome never prompts on stage.
 3. Optional: if resetting the stage village to a clean slate before going on stage, run:
    ```powershell
-   Invoke-RestMethod -Method Post -Headers @{ "X-Demo-Workspace" = "finale" } http://127.0.0.1:8000/api/workspace/reset
+   Invoke-RestMethod -Method Post -Headers @{ "X-Demo-Workspace" = "finale" } http://127.0.0.1:3700/api/workspace/reset
    ```
 
 ---
@@ -98,7 +98,7 @@ Replace `<TUNNEL>` with the `https://<random-words>.trycloudflare.com` URL print
 ### Case A: `cloudflared` disconnects or freezes, laptop still has internet
 1. In Terminal 2, press `Ctrl+C` and re-run:
    ```powershell
-   cloudflared tunnel --url http://127.0.0.1:8000
+   cloudflared tunnel --url http://127.0.0.1:3700
    ```
 2. **Note:** A quick tunnel generates a **new** `https://<new-words>.trycloudflare.com` URL each time it restarts. Your local server (`uvicorn`) and SQLite village (`finale`) are untouched — just open the new URL with `/?demo=finale` (and update the ANM tab to `/?demo=finale#/anm`).
 3. If your phone is already loaded and mid-visit when the tunnel drops, **keep going**: ASHA Didi automatically degrades to offline local-first mode, plays stitched Bulbul clips, fires local danger alerts, and saves the visit to IndexedDB.
