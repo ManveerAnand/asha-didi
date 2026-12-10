@@ -59,8 +59,14 @@ def start_server(temp: str):
         "DB_DIR": temp,
         "SARVAM_API_KEY": "",
         "SARVAM_API_KEY_2": "",
+        "SARVAM_API_KEY_3": "",
+        "SARVAM_API_KEY_4": "",
+        "SARVAM_API_KEY_5": "",
         "GEMINI_API_KEY": "",
         "GEMINI_API_KEY_2": "",
+        "GEMINI_API_KEY_3": "",
+        "GEMINI_API_KEY_4": "",
+        "GEMINI_API_KEY_5": "",
     }
     server = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(PORT)],
@@ -118,6 +124,17 @@ async def run_checks():
                 await expect(page.locator("#asha-voice-debug")).to_contain_text("engine=local")
                 await expect(page.get_by_text("सिर्फ़ फ़ोन मोड · कोई ऑनलाइन कॉल नहीं")).to_be_visible()
 
+                # Local mode talks to free register endpoints (Today, Hisaab, Household, Supervisor) with 0 AI/voice calls.
+                await expect(page.get_by_text("सुनीता देवी").first).to_be_visible(timeout=10_000)
+                await expect(page.locator('[data-tour="earnings"]')).to_contain_text("₹", timeout=10_000)
+                await page.locator('a[href="#/ghar/1"]').first.click()
+                await expect(page.get_by_role("heading", name="सुनीता देवी", level=1)).to_be_visible(timeout=10_000)
+                await expect(page.get_by_text("अगली जाँच")).to_be_visible(timeout=10_000)
+                await page.evaluate("location.hash = '#/anm'")
+                await expect(page.get_by_role("heading", name="महीने के दावे")).to_be_visible(timeout=10_000)
+                await expect(page.locator(".anm-card").first).to_be_visible(timeout=10_000)
+                await page.evaluate("location.hash = '#/'")
+
                 # Check debug summary inside Examples sheet also shows the mode.
                 await page.get_by_role("button", name="उदाहरण").click()
                 await page.locator(".samples-providers summary").click()
@@ -132,7 +149,7 @@ async def run_checks():
                 await page.locator(".mic-button").click()
                 review = page.locator(".offline-review")
                 await expect(review.get_by_role("heading", name="ललिता देवी")).to_be_visible(timeout=10_000)
-                await expect(page.get_by_text("फ़ोन में 1 जाँच · नेट आते ही भेजूँगी")).to_be_visible(timeout=20_000)
+                await expect(page.get_by_text("1 जाँच भेज दी गई।")).to_be_visible(timeout=20_000)
 
                 # Typed visit in local-only mode with network UP.
                 await page.get_by_role("button", name="लिखिए").click()
@@ -196,6 +213,69 @@ async def run_checks():
                 assert await page3.evaluate("window.__browserTtsCalls") == 0
                 print("OK TEST 3 (silent 429 degradation): degraded to local rules + stitched clips with 0 error UI!")
                 await ctx3.close()
+
+                # --- TEST 4: Online + auto stitching spy (novel readback -> 1 whole-reply /api/tts, 0 /audio/offline/*) ---
+                # Block SW background precaching so the spy catches ONLY page-initiated /audio/offline/* fetches.
+                ctx4 = await browser.new_context(**PHONE, service_workers="block")
+                await ctx4.add_init_script("try { localStorage.setItem('asha-didi:tour-seen', '1'); localStorage.setItem('asha-didi:lang', 'hi'); } catch {}")
+                await ctx4.add_init_script(FAKE_RECOGNITION)
+                sample_mp3 = next((ROOT / "web" / "public" / "audio" / "offline").glob("*.mp3")).read_bytes()
+                offline_fetches = []
+                tts_texts = []
+                recording_tts = False
+
+                def spy_offline(req):
+                    if "/audio/offline/" in req.url:
+                        offline_fetches.append(req.url)
+
+                async def mock_ok_health(route):
+                    await route.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body=json.dumps({
+                            "ok": True,
+                            "sarvam": "ok",
+                            "providers": {"sarvam": "ok", "sarvam_backup": True, "gemini": False, "gemini_backup": False, "rules": True},
+                            "keys": {"sarvam": True, "gemini": False},
+                            "version": "0.2.0",
+                        }),
+                    )
+
+                async def spy_tts(route):
+                    payload = route.request.post_data_json or {}
+                    if recording_tts:
+                        tts_texts.append(payload.get("text", ""))
+                    await route.fulfill(status=200, content_type="audio/mpeg", body=sample_mp3)
+
+                ctx4.on("request", spy_offline)
+                await ctx4.route("**/api/health", mock_ok_health)
+                await ctx4.route("**/api/tts", spy_tts)
+
+                page4 = await ctx4.new_page()
+                await page4.goto(f"{BASE}/?demo=engine-whole-tts-qa&debug=1")
+                await page4.wait_for_selector(".brand")
+                await expect(page4.locator("#asha-voice-debug")).to_contain_text("engine=auto")
+                await page4.wait_for_timeout(1200)
+
+                # Clear any startup fetches, then submit a novel multi-sentence visit readback.
+                offline_fetches.clear()
+                tts_texts.clear()
+                recording_tts = True
+                await page4.get_by_role("button", name="लिखिए").click()
+                await page4.locator("#visit-text").fill("Lalita, chaar mahine, BP 138/88, vajan 54 kilo, iron ki goli di")
+                await page4.locator(".transcript-form button[type='submit']").click()
+                await expect(page4.get_by_role("heading", name="ललिता देवी")).to_be_visible(timeout=10_000)
+                await page4.wait_for_timeout(1500)
+
+                # Filter out any background household-name cache calls (short <= 2 words) just in case.
+                reply_tts = [t for t in tts_texts if len(t.split()) >= 4]
+                assert offline_fetches == [], f"Online auto mode fetched /audio/offline/*: {offline_fetches}"
+                assert len(reply_tts) == 1, f"Expected 1 whole-reply /api/tts call, got {len(reply_tts)}: {reply_tts}"
+                assert "ललिता" in reply_tts[0] and ("।" in reply_tts[0] or "?" in reply_tts[0]), f"Expected whole multi-sentence reply: {reply_tts}"
+                assert await page4.evaluate("() => (window.__ashaClipPlays || 0)") == 0, "Offline clip player ran online!"
+                assert await page4.evaluate("() => window.__browserTtsCalls") == 0, "speechSynthesis ran online!"
+                print(f"OK TEST 4 (online auto stitching spy): 1 whole-reply /api/tts ({len(reply_tts[0])} chars), 0 /audio/offline/* fetches!")
+                await ctx4.close()
 
                 await browser.close()
         finally:

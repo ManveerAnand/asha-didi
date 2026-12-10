@@ -8,6 +8,9 @@ import { wsApiUrl } from "../api-base";
 import { isLocalOnlyMode } from "../engine";
 import { diag } from "./debug";
 import * as classic from "./index";
+import { isGarbledTranscript, MIC_AUDIO_CONSTRAINTS } from "./vad";
+
+export { isGarbledTranscript, MIC_AUDIO_CONSTRAINTS } from "./vad";
 
 type ListenOptions = Parameters<typeof classic.listenOnce>[0];
 type Turn = { resolve: (reply: ConversationReply) => void; reject: (error: Error) => void };
@@ -196,12 +199,7 @@ async function open(): Promise<WebSocket> {
   opening = (async () => {
     if (!capture) {
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
+        audio: MIC_AUDIO_CONSTRAINTS,
       });
       const context = new AudioContext({ sampleRate: 16000 });
       const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
@@ -304,16 +302,17 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
   gate = "listen";
   opts.onState?.("listening");
   mark("listen-start");
+  const hold = Boolean(opts.hold);
   return new Promise<string>((resolve, reject) => {
     const parts = [...heard.splice(0)];
     let latest = "";
     let merge: ReturnType<typeof setTimeout> | undefined;
     let speaking = false;
-    const startWait = setTimeout(() => { if (!parts.length && !speaking) finish(new Error("no-speech")); }, START_WAIT_MS);
+    const startWait = hold ? undefined : setTimeout(() => { if (!parts.length && !speaking) finish(new Error("no-speech")); }, START_WAIT_MS);
     const limit = setTimeout(() => finish(), LISTEN_LIMIT_MS);
     function finish(error?: Error) {
       clearTimeout(merge);
-      clearTimeout(startWait);
+      if (startWait) clearTimeout(startWait);
       clearTimeout(limit);
       opts.signal?.removeEventListener("abort", abort);
       listener = undefined;
@@ -321,10 +320,13 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
       const text = [...parts, latest].join(" ").trim();
       mark("transcript", text.length);
       if (error || !text) reject(error ?? new Error(socket ? "no-speech" : "network"));
-      else resolve(text);
+      else if (isGarbledTranscript(text)) {
+        diag("stt:garbled", { source: "duplex", len: text.length });
+        reject(new Error("no-speech"));
+      } else resolve(text);
     }
     function abort() { finish(new Error("no-speech")); }
-    function settle() { clearTimeout(merge); merge = setTimeout(() => finish(), MERGE_MS); }
+    function settle() { if (hold) return; clearTimeout(merge); merge = setTimeout(() => finish(), MERGE_MS); }
     opts.signal?.addEventListener("abort", abort, { once: true });
     listener = {
       onPartial: (text) => { latest = text; opts.onPartial?.([...parts, text].join(" ").trim()); },
@@ -332,21 +334,57 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
       onFinal: (text) => {
         if (!socket) return finish();
         latest = "";
-        if (!NOISE.test(text)) parts.push(text.trim());
+        if (!NOISE.test(text) && !isGarbledTranscript(text)) parts.push(text.trim());
         if (!speaking) settle();
       },
     };
     stopNow = () => finish();
-    if (parts.length) settle();
+    if (parts.length && !hold) settle();
   });
 }
 
 let stopNow: () => void = () => {};
+let duplexHoldActive = false;
 
 export function stopListening(): void {
+  duplexHoldActive = false;
   if (broken || isLocalOnlyMode()) return classic.stopListening();
   stopNow();
 }
+
+export function isHolding(): boolean {
+  return duplexHoldActive || classic.isHolding();
+}
+
+export async function startHold(opts: Omit<ListenOptions, "hold"> = {}): Promise<string> {
+  if (broken || isLocalOnlyMode()) return classic.startHold(opts);
+  duplexHoldActive = true;
+  try {
+    return await listenOnce({ ...opts, hold: true });
+  } finally {
+    duplexHoldActive = false;
+  }
+}
+
+export function endHold(): void {
+  if (duplexHoldActive) {
+    duplexHoldActive = false;
+    stopNow();
+    return;
+  }
+  classic.endHold();
+}
+
+export function cancelHold(): void {
+  if (duplexHoldActive) {
+    duplexHoldActive = false;
+    stopNow();
+    return;
+  }
+  classic.cancelHold();
+}
+
+export const startHoldOffline = classic.startHoldOffline;
 
 export async function converse(session_id: string | null, transcript: string, screen: ConversationScreen,
   household_id?: number, guided?: boolean): Promise<ConversationReply> {
@@ -392,9 +430,16 @@ export async function speak(text: string, localAudio?: HTMLAudioElement): Promis
   const failed = speechFailed;
   speechFailed = false;
   if (!interrupted && gate === "speak") gate = "idle";
-  // Never be silent: if duplex TTS errored (e.g. Sarvam quota/5xx), fall back to stitched Bulbul clips.
+  // Never be silent: if duplex TTS errored while online with credits, try whole-reply /api/tts
+  // via classic.speak; only fall back to stitched offline clips when offline, local-only, or out of credits.
   if (failed && !interrupted) {
-    await classic.speakOffline(text || lastSpeechText);
+    const fallbackText = text || lastSpeechText;
+    const online = typeof navigator === "undefined" || navigator.onLine;
+    if (online && !isLocalOnlyMode() && classic.getSarvamStatus() === "ok") {
+      await classic.speak(fallbackText);
+    } else {
+      await classic.speakOffline(fallbackText);
+    }
   }
 }
 

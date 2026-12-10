@@ -1,8 +1,11 @@
 import { apiUrl, isNativeApp } from "../api-base.ts";
 import { isLocalOnlyMode, isOnlineForcedMode } from "../engine.ts";
 import { numberWordsHi } from "../nlu/numbers.ts";
-import { diag, updateDiagState } from "./debug.ts";
+import { diag, isDebugEnabled, updateDiagState } from "./debug.ts";
 import { checkNativeSpeech, nativeListen } from "./native-speech.ts";
+import { AdaptiveVad, isGarbledTranscript, MIC_AUDIO_CONSTRAINTS, MIN_BURST_MS } from "./vad.ts";
+
+export { AdaptiveVad, isGarbledTranscript, MIC_AUDIO_CONSTRAINTS } from "./vad.ts";
 
 export type VoiceMode = "sarvam" | "browser" | "native" | "none";
 export type SarvamStatus = "ok" | "no_credits" | "missing";
@@ -27,13 +30,21 @@ type BrowserSpeech = typeof globalThis & {
   webkitSpeechRecognition?: new () => Recognition;
   webkitAudioContext?: typeof AudioContext;
 };
-type ListenOptions = {
+export type ListenOptions = {
   onPartial?: (text: string) => void;
   onState?: (state: "opening" | "listening") => void;
+  onLevel?: (rms: number) => void;
   signal?: AbortSignal;
   onRecording?: () => void;
+  hold?: boolean;
 };
-type Capture = { signal: AbortSignal; setStop: (stop: () => void) => void; onReady: () => void };
+type Capture = {
+  signal: AbortSignal;
+  setStop: (stop: () => void) => void;
+  onReady: () => void;
+  hold?: boolean;
+  onLevel?: (rms: number) => void;
+};
 type VoiceEvent = {
   event: "listen-start" | "speech-detected" | "stop-reason" | "stt-status" | "transcript-length";
   at: number;
@@ -43,20 +54,32 @@ type Microphone = { stream: MediaStream; context?: AudioContext; analyser?: Anal
 type BundledIndex = { model: string; speaker: string; keys: Set<string> };
 
 declare global {
-  interface Window { __ashaVoiceLog: VoiceEvent[] }
+  interface Window {
+    __ashaVoiceLog: VoiceEvent[];
+    __ashaVoiceApi?: {
+      startHold: typeof startHold;
+      startHoldOffline: typeof startHoldOffline;
+      endHold: typeof endHold;
+      cancelHold: typeof cancelHold;
+      isHolding: typeof isHolding;
+      listenOnce: typeof listenOnce;
+      stopListening: typeof stopListening;
+      isGarbledTranscript: typeof isGarbledTranscript;
+      MIC_AUDIO_CONSTRAINTS: typeof MIC_AUDIO_CONSTRAINTS;
+    };
+  }
 }
 
 const browser = globalThis as BrowserSpeech;
 const SILENCE_MS = 2200;
 const START_WAIT_MS = 8500; // >= 8 s to start speaking; manual stop on tap always works
 const LISTEN_LIMIT_MS = 25_000;
-const MIN_SPEECH_MS = 120;
 const VAD_POLL_MS = 25;
 const MIC_IDLE_MS = 60_000;
 const TTS_START_WAIT_MS = 2500;
-const SENTENCE_RE = /[^।?!.]+[।?!.]*/gu;
 
 let listening: { abort: () => void; stop: () => void } | undefined;
+let holdActive = false;
 let speaking: AbortController | undefined;
 let healthRequest: Promise<SarvamStatus> | undefined;
 // Cached for the session once degraded ("no_credits" or "missing"), so we never send doomed TTS/STT calls.
@@ -151,12 +174,7 @@ function openMicrophone(): Promise<Microphone> {
     void context?.resume().catch(() => {});
   } catch { /* detector availability is checked when recording starts */ }
   openingMic = navigator.mediaDevices.getUserMedia({
-    audio: {
-      channelCount: 1,
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-    },
+    audio: MIC_AUDIO_CONSTRAINTS,
   })
     .then((stream) => {
       if (generation !== micGeneration) {
@@ -168,6 +186,7 @@ function openMicrophone(): Promise<Microphone> {
       if (context) {
         try {
           analyser = context.createAnalyser();
+          analyser.fftSize = 1024;
           context.createMediaStreamSource(stream).connect(analyser);
         } catch { analyser = undefined; }
       }
@@ -185,6 +204,13 @@ function openMicrophone(): Promise<Microphone> {
 
 function recognitionClass() {
   return browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
+}
+
+export function resetVoiceServerCache(): void {
+  sessionSarvamStatus = undefined;
+  bundledIndex = undefined;
+  healthRequest = undefined;
+  bundledRequest = undefined;
 }
 
 export async function sarvamHealth(): Promise<SarvamStatus> {
@@ -290,7 +316,7 @@ function recognitionError(code: string) {
 }
 
 function browserListen(
-  { signal, setStop, onReady }: Capture,
+  { signal, setStop, onReady, hold }: Capture,
   onPartial?: ListenOptions["onPartial"],
   options: { offline?: boolean } = {},
 ): Promise<string> {
@@ -327,13 +353,17 @@ function browserListen(
         try { recognition.abort(); } catch { /* already stopped */ }
       }
       const transcript = [...segments, final || latest].join(" ").trim();
+      const garbled = Boolean(transcript) && isGarbledTranscript(transcript);
+      if (garbled) {
+        diag("stt:garbled", { source: "browser", len: transcript.length });
+      }
       diag("recog:finish", {
-        reason: reason ?? (error ? error.message : "ok"),
-        hasTranscript: Boolean(transcript),
+        reason: reason ?? (error ? error.message : garbled ? "garbled" : "ok"),
+        hasTranscript: Boolean(transcript) && !garbled,
         offline: Boolean(options.offline),
       });
       if (error) reject(error);
-      else if (transcript) resolve(transcript);
+      else if (transcript && !garbled) resolve(transcript);
       else reject(new Error("no-speech"));
     }
 
@@ -442,17 +472,17 @@ function browserListen(
       if (started === undefined) return;
       const now = performance.now();
       if (now - started >= LISTEN_LIMIT_MS) stop("limit");
-      else if (!heard && now - started >= START_WAIT_MS) stop("initial-timeout");
-      else if (heard && !speakingNow && now - lastSound >= SILENCE_MS) stop("silence");
+      else if (!hold && !heard && now - started >= START_WAIT_MS) stop("initial-timeout");
+      else if (!hold && heard && !speakingNow && now - lastSound >= SILENCE_MS) stop("silence");
     }, 50);
     signal.addEventListener("abort", abort, { once: true });
-    setStop(() => stop("manual"));
+    setStop(() => stop(hold ? "hold-release" : "manual"));
     start();
   });
 }
 
 function recordAudio(
-  { signal, setStop, onReady }: Capture,
+  { signal, setStop, onReady, hold, onLevel }: Capture,
   options: { allowLowSignalKeep?: boolean } = {},
 ): Promise<Blob> {
   return new Promise((resolve, reject) => {
@@ -463,12 +493,7 @@ function recordAudio(
     let timeout: ReturnType<typeof setTimeout>;
     let finished = false;
     let reason: string | undefined;
-    let speechMs = 0;
-    let peakRms = 0;
-    let rmsSum = 0;
-    let rmsFrames = 0;
-    let calibratedFloor = 0;
-    let calibratedThreshold = 0;
+    let vad: AdaptiveVad | undefined;
     let hasAnalyser = false;
     const chunks: Blob[] = [];
 
@@ -489,14 +514,21 @@ function recordAudio(
       idleMicrophone();
       const mimeType = recorder?.mimeType || chunks[0]?.type || "audio/webm";
       const blob = chunks.length ? new Blob(chunks, { type: mimeType }) : new Blob([], { type: mimeType });
-      const avgRms = rmsFrames ? rmsSum / rmsFrames : 0;
+      const peakRms = vad?.peak ?? 0;
+      const avgRms = vad?.averageRms ?? 0;
+      const speechMs = vad?.totalSpeechMs ?? 0;
+      const calibratedFloor = vad?.ambientFloor ?? 0;
+      const calibratedThreshold = vad?.speechThreshold ?? 0;
+      const burstsIgnored = vad?.burstsIgnored ?? 0;
 
-      // Never discard what the user said when recording locally/offline:
+      // Never discard what the user said when recording locally/offline or in push-to-talk hold:
       // keep any non-empty recording unless it is truly near-silent (dead mic / zero energy).
-      const manualStop = reason === "manual";
+      const manualStop = reason === "manual" || reason === "hold-release";
       const hasSignal = options.allowLowSignalKeep
         ? (peakRms >= 0.0025 || speechMs >= 60 || (manualStop && (peakRms >= 0.001 || !hasAnalyser)))
-        : (speechMs >= MIN_SPEECH_MS || (manualStop && peakRms >= 0.004));
+        : hold
+          ? (peakRms >= 0.004 || speechMs >= 120 || !hasAnalyser)
+          : (speechMs >= MIN_BURST_MS || (manualStop && peakRms >= 0.004));
 
       if (!error && (!blob.size || !hasSignal)) {
         reason = "no-speech-detected";
@@ -511,6 +543,8 @@ function recordAudio(
         floor: Number(calibratedFloor.toFixed(4)),
         threshold: Number(calibratedThreshold.toFixed(4)),
         speechMs: Math.round(speechMs),
+        burstsIgnored,
+        hold: Boolean(hold),
         kept: !error,
       });
       logVoice("stop-reason", reason ?? "track-ended");
@@ -539,7 +573,7 @@ function recordAudio(
     }
 
     signal.addEventListener("abort", abort, { once: true });
-    setStop(() => stop("manual"));
+    setStop(() => stop(hold ? "hold-release" : "manual"));
     void openMicrophone()
       .then(({ stream, context, analyser }) => {
         if (finished) return;
@@ -553,13 +587,13 @@ function recordAudio(
         recorder.onstart = () => {
           if (finished || reason) return;
           const started = performance.now();
-          logVoice("listen-start", "sarvam");
-          diag("rec:start", { mime: recorder?.mimeType || "default", offlineKeep: Boolean(options.allowLowSignalKeep) });
+          logVoice("listen-start", hold ? "sarvam-hold" : "sarvam");
+          diag("rec:start", { mime: recorder?.mimeType || "default", offlineKeep: Boolean(options.allowLowSignalKeep), hold: Boolean(hold) });
           onReady();
           timeout = setTimeout(() => stop("limit"), LISTEN_LIMIT_MS);
           if (!analyser || !context) {
-            if (options.allowLowSignalKeep) {
-              // Still record until manual stop or limit even if AnalyserNode is unavailable.
+            if (options.allowLowSignalKeep || hold) {
+              // Still record until manual/hold stop or limit even if AnalyserNode is unavailable.
               return;
             }
             return stop("no-speech-detected", new Error("no-speech"));
@@ -568,52 +602,47 @@ function recordAudio(
           if (context.state !== "running") void context.resume().catch(() => {});
           const samples = new Float32Array(analyser.fftSize);
           const frameMs = Math.min(VAD_POLL_MS, analyser.fftSize / context.sampleRate * 1000);
-          const baseline: { rms: number; at: number; duration: number }[] = [];
+          vad = new AdaptiveVad(started);
           let lastAudioTime = context.currentTime * 1000;
-          let lastSound: number | undefined;
-          let threshold: number | undefined;
-          speechStartTimeout = setTimeout(() => {
-            if (options.allowLowSignalKeep && peakRms >= 0.0025) stop("start-timeout-keep");
-            else stop("no-speech-detected", new Error("no-speech"));
-          }, START_WAIT_MS);
-          function hear(at: number, duration: number) {
-            if (lastSound === undefined) {
-              clearTimeout(speechStartTimeout);
-              logVoice("speech-detected");
-              diag("vad:speech-start", { rms: Number(peakRms.toFixed(4)), threshold: Number((threshold ?? 0).toFixed(4)) });
-            }
-            lastSound = at;
-            speechMs += duration;
+          if (!hold) {
+            speechStartTimeout = setTimeout(() => {
+              if (options.allowLowSignalKeep && (vad?.peak ?? 0) >= 0.0025) stop("start-timeout-keep");
+              else stop("no-speech-detected", new Error("no-speech"));
+            }, START_WAIT_MS);
           }
           silence = setInterval(() => {
-            if (context.state !== "running") return;
+            if (context.state !== "running" || !vad) return;
             analyser.getFloatTimeDomainData(samples);
             let sumSq = 0;
             for (let i = 0; i < samples.length; i++) sumSq += samples[i] * samples[i];
             const rms = Math.sqrt(sumSq / samples.length);
-            if (rms > peakRms) peakRms = rms;
-            rmsSum += rms;
-            rmsFrames += 1;
+            onLevel?.(rms);
             const now = performance.now();
             const audioTime = context.currentTime * 1000;
             // Credit only the sampled audio window. Pauses and delayed timers must not count as speech.
             const duration = Math.max(0, Math.min(frameMs, audioTime - lastAudioTime));
             lastAudioTime = audioTime;
-            if (threshold === undefined) {
-              baseline.push({ rms, at: now, duration });
-              if (now - started < 300) return;
-              const levels = baseline.map((frame) => frame.rms).sort((a, b) => a - b);
-              const floor = levels[Math.floor(levels.length / 4)] ?? 0;
-              // Android AGC/NS lowers levels; calibrate from first 300 ms ambient floor with a low minimum.
-              calibratedFloor = floor;
-              threshold = Math.max(0.004, floor * 2.2);
-              calibratedThreshold = threshold;
-              diag("vad:calibrated", { floor: Number(floor.toFixed(4)), threshold: Number(threshold.toFixed(4)) });
-              for (const frame of baseline) if (frame.rms > threshold) hear(frame.at, frame.duration);
-            } else if (rms > threshold) {
-              hear(now, duration);
+            const tick = vad.push(rms, now, duration);
+            if (tick.calibratedNow) {
+              diag("vad:calibrated", {
+                floor: Number(tick.calibratedNow.floor.toFixed(4)),
+                threshold: Number(tick.calibratedNow.threshold.toFixed(4)),
+              });
             }
-            if (lastSound !== undefined && now - lastSound >= SILENCE_MS) stop("silence");
+            if (tick.burstIgnoredMs !== undefined) {
+              diag("vad:burst-ignored", { ms: tick.burstIgnoredMs });
+            }
+            if (tick.speechStarted) {
+              clearTimeout(speechStartTimeout);
+              logVoice("speech-detected");
+              diag("vad:speech-start", {
+                rms: Number(vad.peak.toFixed(4)),
+                threshold: Number(vad.speechThreshold.toFixed(4)),
+              });
+            }
+            if (!hold && vad.hasSpeech && vad.lastSpeechAt !== undefined && now - vad.lastSpeechAt >= SILENCE_MS) {
+              stop("silence");
+            }
           }, VAD_POLL_MS);
         };
         recorder.start(250);
@@ -651,11 +680,24 @@ async function sarvamListen(capture: Capture): Promise<string> {
       throw new Error("stt-recorded-fallback");
     }
     if (!response.ok) throw new Error("network");
-    const { transcript } = await response.json();
-    if (typeof transcript !== "string") throw new Error("network");
-    return transcript.trim();
+    const data = await response.json() as { transcript?: unknown; garbled?: boolean };
+    if (data.garbled) {
+      diag("stt:garbled", { source: "sarvam-server" });
+      throw new Error("no-speech");
+    }
+    if (typeof data.transcript !== "string") throw new Error("network");
+    const cleaned = data.transcript.trim();
+    if (isGarbledTranscript(cleaned)) {
+      diag("stt:garbled", { source: "sarvam", len: cleaned.length });
+      throw new Error("no-speech");
+    }
+    return cleaned;
   } catch (error) {
-    if (error instanceof Error && (error.message === "sarvam-no-credits" || error.message === "stt-recorded-fallback")) throw error;
+    if (error instanceof Error && (
+      error.message === "sarvam-no-credits"
+      || error.message === "stt-recorded-fallback"
+      || error.message === "no-speech"
+    )) throw error;
     if (status === undefined) logVoice("stt-status", capture.signal.aborted ? "aborted" : "network");
     if (!capture.signal.aborted && lastAudioRecording?.size) throw new Error("stt-recorded-fallback");
     throw new Error(capture.signal.aborted ? "no-speech" : "network");
@@ -683,10 +725,12 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
   opts.signal?.addEventListener("abort", abort, { once: true });
   try {
     opts.onState?.("opening");
-    const capture = {
+    const capture: Capture = {
       signal: controller.signal,
       setStop: (stop: () => void) => { session.stop = stop; },
       onReady: () => opts.onState?.("listening"),
+      hold: opts.hold,
+      onLevel: opts.onLevel,
     };
     let triedNative = false;
     if (isNativeApp() && !isOnlineForcedMode() && nativeOfflineRecognition) {
@@ -697,7 +741,10 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
           preferOffline: true,
           skipNativeRationale: true,
         });
-        if (!transcript || controller.signal.aborted) throw new Error("no-speech");
+        if (!transcript || controller.signal.aborted || isGarbledTranscript(transcript)) {
+          if (transcript && isGarbledTranscript(transcript)) diag("stt:garbled", { source: "native", len: transcript.length });
+          throw new Error("no-speech");
+        }
         logVoice("stt-status", "native");
         logVoice("transcript-length", transcript.length);
         return transcript;
@@ -734,7 +781,7 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
             preferOffline: true,
             skipNativeRationale: true,
           });
-          if (!transcript || controller.signal.aborted) throw new Error("no-speech");
+          if (!transcript || controller.signal.aborted || isGarbledTranscript(transcript)) throw new Error("no-speech");
           logVoice("stt-status", "native");
           logVoice("transcript-length", transcript.length);
           return transcript;
@@ -748,7 +795,7 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
         preferOffline: true,
         skipNativeRationale: true,
       });
-      if (!transcript || controller.signal.aborted) throw new Error("no-speech");
+      if (!transcript || controller.signal.aborted || isGarbledTranscript(transcript)) throw new Error("no-speech");
       logVoice("stt-status", "native");
       logVoice("transcript-length", transcript.length);
       return transcript;
@@ -816,6 +863,10 @@ export async function listenOffline(opts: ListenOptions = {}): Promise<{ transcr
           preferOffline: true,
           skipNativeRationale: true,
         });
+        if (isGarbledTranscript(transcript)) {
+          diag("stt:garbled", { source: "offline-native", len: transcript.length });
+          throw new Error("no-speech");
+        }
         logVoice("stt-status", "offline-native");
         logVoice("transcript-length", transcript.length);
         return { transcript };
@@ -842,6 +893,8 @@ export async function listenOffline(opts: ListenOptions = {}): Promise<{ transcr
             signal: AbortSignal.any([controller.signal, recAbort.signal]),
             setStop: (stop) => { recStop = stop; },
             onReady: () => { recReady = true; },
+            hold: opts.hold,
+            onLevel: opts.onLevel,
           },
           { allowLowSignalKeep: true },
         ).catch(() => { recFailed = true; return undefined; })
@@ -860,7 +913,7 @@ export async function listenOffline(opts: ListenOptions = {}): Promise<{ transcr
       };
       try {
         const transcript = await browserListen(
-          { signal: controller.signal, setStop: (stop) => { recogStop = stop; }, onReady },
+          { signal: controller.signal, setStop: (stop) => { recogStop = stop; }, onReady, hold: opts.hold },
           opts.onPartial,
           { offline: true },
         );
@@ -899,6 +952,8 @@ export async function listenOffline(opts: ListenOptions = {}): Promise<{ transcr
           signal: controller.signal,
           setStop: (stop) => { session.stop = stop; },
           onReady,
+          hold: opts.hold,
+          onLevel: opts.onLevel,
         };
         return { transcript: "", audio: await recordAudio(capture, { allowLowSignalKeep: true }) };
       }
@@ -910,6 +965,8 @@ export async function listenOffline(opts: ListenOptions = {}): Promise<{ transcr
       signal: controller.signal,
       setStop: (stop) => { session.stop = stop; },
       onReady: () => opts.onState?.("listening"),
+      hold: opts.hold,
+      onLevel: opts.onLevel,
     };
     return { transcript: "", audio: await recordAudio(capture, { allowLowSignalKeep: true }) };
   } finally {
@@ -922,7 +979,71 @@ export const offlineRecognitionWorks = () =>
   (isNativeApp() && nativeOfflineRecognition) || (offlineRecognition && !!recognitionClass());
 
 export function stopListening(): void {
+  holdActive = false;
   listening?.stop();
+}
+
+/** True while a push-to-talk hold turn is active. */
+export function isHolding(): boolean {
+  return holdActive;
+}
+
+/**
+ * Push-to-talk (online): call on pointerdown / touchstart of the mic orb.
+ * Keeps listening through ambient noise without auto-stopping on silence until `endHold()` is called.
+ */
+export async function startHold(opts: Omit<ListenOptions, "hold"> = {}): Promise<string> {
+  holdActive = true;
+  diag("ptt:start");
+  try {
+    return await listenOnce({ ...opts, hold: true });
+  } finally {
+    holdActive = false;
+  }
+}
+
+/**
+ * Push-to-talk (offline / local-only): call on pointerdown / touchstart when offline.
+ * Records until `endHold()` is called and returns `{ transcript, audio }`.
+ */
+export async function startHoldOffline(opts: Omit<ListenOptions, "hold"> = {}): Promise<{ transcript: string; audio?: Blob }> {
+  holdActive = true;
+  diag("ptt:start", { offline: true });
+  try {
+    return await listenOffline({ ...opts, hold: true });
+  } finally {
+    holdActive = false;
+  }
+}
+
+/** Push-to-talk release: call on pointerup / touchend to finish the hold turn and transcribe. */
+export function endHold(): void {
+  if (!holdActive) return;
+  holdActive = false;
+  diag("ptt:end");
+  listening?.stop();
+}
+
+/** Cancel an active push-to-talk turn without submitting (e.g. pointercancel). */
+export function cancelHold(): void {
+  if (!holdActive) return;
+  holdActive = false;
+  diag("ptt:cancel");
+  listening?.abort();
+}
+
+if (typeof window !== "undefined" && isDebugEnabled()) {
+  window.__ashaVoiceApi = {
+    startHold,
+    startHoldOffline,
+    endHold,
+    cancelHold,
+    isHolding,
+    listenOnce,
+    stopListening,
+    isGarbledTranscript,
+    MIC_AUDIO_CONSTRAINTS,
+  };
 }
 
 async function playAudio(audioData: Blob | HTMLAudioElement, signal: AbortSignal): Promise<boolean> {
@@ -986,11 +1107,6 @@ function speechText(text: string): string {
     })[abbr.toUpperCase()] ?? abbr)
     .replace(/\s+/g, " ")
     .trim();
-}
-
-function splitSentences(text: string): string[] {
-  const parts = (text.match(SENTENCE_RE) ?? []).map((p) => p.trim()).filter(Boolean);
-  return parts.length ? parts : (text.trim() ? [text.trim()] : []);
 }
 
 async function fetchTtsBlob(normalizedText: string, signal: AbortSignal, timeoutMs: number): Promise<Blob | undefined> {
@@ -1063,58 +1179,50 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
       await clipFallback(speech);
       return;
     }
-    const localFirst = !isOnlineForcedMode();
-    const clipsMap = localFirst ? await offlineClips() : {};
-    const hasExactOfflineClip = (raw: string) => {
-      if (!localFirst) return false;
-      const key = clipKey(spokenNumbers(raw));
-      return Boolean(key && clipsMap[key]);
-    };
-    // Whole-reply exact baked offline clip -> zero network /api/tts calls in local-first (auto) mode.
-    if (hasExactOfflineClip(speech)) {
+    const online = typeof navigator === "undefined" || navigator.onLine;
+    if (!online) {
       await clipFallback(speech);
       return;
     }
-    // Whole-reply baked/cached hit plays in one shot without splitting.
+    // Whole-reply in-memory cache hit plays in one shot.
     const wholeCached = audioCache.get(fullNormalized);
     if (wholeCached) {
+      diag("tts:whole", { source: "memory", chars: fullNormalized.length });
       if (await playAudio(wholeCached, signal)) return;
       if (!signal.aborted) audioCache.delete(fullNormalized);
     }
+
+    const sarvam = await sarvamHealth();
+    if (signal.aborted) return;
+
+    if (sarvam === "ok") {
+      // Online with credits: always fetch ONE whole-reply audio from /api/tts (server checks
+      // bundled/runtime cache first, otherwise calls Sarvam once). Never split or stitch clips online.
+      const wholeBlob = await fetchTtsBlob(fullNormalized, signal, Math.min(15_000, lineCap));
+      if (signal.aborted) return;
+      if (wholeBlob?.size) {
+        diag("tts:whole", { source: "api", chars: fullNormalized.length, bytes: wholeBlob.size });
+        if (await playAudio(wholeBlob, signal)) return;
+        if (!signal.aborted) audioCache.delete(fullNormalized);
+      }
+      // Only fall back to offline clips if /api/tts itself failed (402, 429, 5xx, timeout).
+      diag("tts:fallback-clips", { reason: "api-failed" });
+      await clipFallback(speech);
+      return;
+    }
+
+    // Online without Sarvam credits (no_credits / missing): check server bundled whole-reply first.
     if (await isBundledOnServer(fullNormalized)) {
       const wholeBlob = await fetchTtsBlob(fullNormalized, signal, Math.min(10_000, lineCap));
-      if (wholeBlob && !signal.aborted && await playAudio(wholeBlob, signal)) return;
-    }
-
-    // Stream sentence-by-sentence: start playing sentence 1 while sentence 2 synthesises in parallel.
-    const rawSentences = splitSentences(speech);
-    const normSentences = rawSentences.map(speechText);
-    const fetchForIndex = (idx: number): Promise<Blob | undefined> | undefined => {
-      if (idx >= rawSentences.length || !normSentences[idx]) return undefined;
-      if (hasExactOfflineClip(rawSentences[idx])) return undefined;
-      return fetchTtsBlob(normSentences[idx], signal, Math.min(10_000, lineCap));
-    };
-    let nextFetch = fetchForIndex(0);
-
-    for (let i = 0; i < rawSentences.length; i++) {
       if (signal.aborted) return;
-      const currentFetch = nextFetch;
-      // Prefetch the next sentence while current one finishes downloading/playing.
-      nextFetch = fetchForIndex(i + 1);
-      if (hasExactOfflineClip(rawSentences[i])) {
-        await clipFallback(rawSentences[i]);
-        continue;
+      if (wholeBlob?.size) {
+        diag("tts:whole", { source: "bundled", chars: fullNormalized.length, bytes: wholeBlob.size });
+        if (await playAudio(wholeBlob, signal)) return;
       }
-      const blob = currentFetch ? await currentFetch : undefined;
-      if (signal.aborted) return;
-      if (blob?.size) {
-        const played = await playAudio(blob, signal);
-        if (played) continue;
-        if (!signal.aborted) audioCache.delete(normSentences[i]);
-      }
-      // /api/tts unavailable, quota exhausted, 429, 5xx, or timeout -> play stitched Bulbul clips immediately.
-      await clipFallback(rawSentences[i]);
     }
+    // Stitched Bulbul offline clips are allowed when all Sarvam keys are out of credits / missing.
+    diag("tts:fallback-clips", { reason: sarvam });
+    await clipFallback(speech);
   } catch { /* speech is optional */ }
   finally {
     if (speaking === controller) {
