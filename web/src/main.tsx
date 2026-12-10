@@ -39,7 +39,7 @@ import { cacheNameClips, lastRecordedAudio, listenOffline, startHoldOffline, off
 import { checkNativeMicPermission, requestNativeMicPermission } from "./voice/native-speech";
 import offlineLines from "./voice/offline-lines.json";
 // `?duplex=1` streams voice over one WebSocket; without the flag these are the classic ./voice functions.
-import { bargedIn, cancelHold, cancelSpeech, converse, endHold, listenOnce, speak, startHold, stopListening } from "./voice/duplex";
+import { bargedIn, cancelSpeech, converse, endHold, listenOnce, speak, startHold, stopListening } from "./voice/duplex";
 import { replyCards } from "./cards";
 import { LiveCard, liveFacts, type LivePhase } from "./live";
 import { hearMic, orbLevel } from "./speech-meter";
@@ -226,7 +226,7 @@ function App() {
   const listening = useRef<{ controller: AbortController; stopped: boolean }>();
   // The conversation orb is up from the moment she presses the mic until Didi has answered.
   // `landed`: the saved visit has flown into today's list, so the money and danger slips can show.
-  const [stage, setStage] = useState<{ actions: ConversationAction[]; replied: boolean; text: string; speech: string; landed?: boolean } | null>(null);
+  const [stage, setStage] = useState<{ actions: ConversationAction[]; replied: boolean; text: string; speech: string; landed?: boolean; miss?: boolean } | null>(null);
   const [replyMode, setReplyModeState] = useState<ReplyMode>(readReplyMode);
   const replyModeRef = useRef(replyMode);
   replyModeRef.current = replyMode;
@@ -648,6 +648,7 @@ function App() {
       if (controller.signal.aborted || active.stopped) return;
       const code = error instanceof Error ? error.message : "no-speech";
       if (code === "unsupported" || code === "not-allowed") openOfflineForm(null);
+      if (code === "no-speech") missed(offlineLines["not-heard"]);
       setVoiceMessage(code === "no-speech"
         ? displaySpoken(offlineLines["not-heard"], langRef.current)
         : voiceErrorText(code));
@@ -658,6 +659,12 @@ function App() {
         setPartial("");
       }
     }
+  }
+
+  /** Nothing usable was heard: orb mode stays, and Didi says so instead of closing on her. */
+  function missed(line: SpokenText) {
+    setStage((open) => open && { ...open, replied: true, miss: true, text: displaySpoken(line, langRef.current), speech: line.speech });
+    void sayOffline(line, false);
   }
 
   function offlineHeard(transcript: string) {
@@ -807,7 +814,7 @@ function App() {
             return;
           }
         } catch (error) {
-          if (controller.signal.aborted || activeListen.stopped) return;
+          if (controller.signal.aborted) return;
           const code = error instanceof Error ? error.message : "no-speech";
           if (code === "local-only") {
             void captureOffline(hold);
@@ -827,6 +834,11 @@ function App() {
             continue;
           }
           if (code === "not-allowed" && isNativeApp()) openOfflineForm(null);
+          // A silent follow-up listen she did not ask for stays quiet.
+          if (!auto) {
+            if (code === "no-speech") missed(offlineLines["not-heard"]);
+            else setStage((open) => open && { ...open, replied: true, miss: true, text: voiceErrorText(code), speech: "" });
+          }
           setVoiceMessage(voiceErrorText(code));
           return;
         }
@@ -861,8 +873,6 @@ function App() {
     setSpokenCaption("");
     setPhase("idle");
     setHighlighted(false);
-    // Cards, or a question back to her, keep orb mode up; a plain answer has been heard, so the orb goes home.
-    setStage((open) => open && (expectReply || replyCards(open.actions, households).length > 0) ? open : null);
     if (practiceCue) await tourCue.current?.();
     if (epoch !== voiceEpoch.current) return;
     if ((bargedIn() || expectReply) && navigator.onLine && !isLocalOnlyMode()) void capture(true);
@@ -1025,8 +1035,9 @@ function App() {
       setPrompt(expect && !response.silent ? nextPrompt(response, langRef.current) : "");
       const readToday = applyReply(response);
       const quiet = response.silent || !response.reply.speech.trim();
-      setStage((open) => quiet ? (expect ? open : null) : open && {
-        actions: response.actions, replied: true, text: displaySpoken(response.reply, langRef.current), speech: response.reply.speech,
+      setStage((open) => open && {
+        actions: response.actions, replied: true,
+        text: quiet ? "" : displaySpoken(response.reply, langRef.current), speech: quiet ? "" : response.reply.speech,
       });
       if (quiet) {
         // Stay completely quiet (fillers, side-talk, half-sentence, or "ruko"/"chup").
@@ -1040,11 +1051,13 @@ function App() {
 
   function startMicCapture(hold = false) {
     if (actionLocked.current) return;
-    holdReleased.current = false;
     orbLevel.current = 0;
     setLastHeard("");
-    // Holding the mic is the only way into orb mode; a tap listens on the normal screen.
-    if (hold) setStage({ actions: [], replied: false, text: "", speech: "" });
+    // Hold or tap, the mic opens orb mode. The offline review sheet keeps its own screen.
+    if (!sheet) {
+      setFailure(null);
+      setStage({ actions: [], replied: false, text: "", speech: "" });
+    }
     if (!online || isLocalOnlyMode()) void captureOffline(hold);
     else void capture(false, hold);
   }
@@ -1070,18 +1083,15 @@ function App() {
   function holdMicStart() {
     // Holding while Didi talks, or while a tap turn is open, starts a fresh push-to-talk turn.
     if (listening.current) stopVoice();
+    holdReleased.current = false;
     tapMic(true);
   }
 
   function holdMicEnd() {
     holdReleased.current = true;
+    // She has let go: the orb thinks while her words are transcribed.
+    if (listening.current) setPhase("transcribing");
     endHold();
-  }
-
-  function holdMicCancel() {
-    holdReleased.current = true;
-    cancelHold();
-    closeStage();
   }
 
   function closeStage() {
@@ -1100,17 +1110,8 @@ function App() {
 
   const micHold = useHold({
     canHold: !busy && phase !== "transcribing" && (!tourOpen || tourStep === 2 || tourStep === 3) && !listening.current,
-    onTap: () => tapMic(), onHoldStart: holdMicStart, onHoldEnd: holdMicEnd, onHoldCancel: holdMicCancel,
+    onTap: () => tapMic(), onHoldStart: holdMicStart, onHoldEnd: holdMicEnd,
   });
-
-  // A turn that ends without a reply (no speech, error, offline checklist) hands the screen back.
-  useEffect(() => {
-    if (!stage) return;
-    if (sheet) { setStage(null); return; }
-    if (stage.replied || phase !== "idle" || busy) return;
-    const timer = window.setTimeout(() => setStage(null), 500);
-    return () => window.clearTimeout(timer);
-  }, [stage, phase, busy, sheet]);
 
   async function allowNativeMic() {
     setShowMicRationale(false);
@@ -1325,6 +1326,17 @@ function App() {
     : draftTurn && !draftTurn.draft.missing.length && !draftTurn.draft.candidates.length ? "card" : "orbit";
   const showLive = !!stage && !stage.landed && facts.length > 0;
 
+  // Orb mode ends when the visit is saved, when she closes it, or after 8 s with nothing to show.
+  // A sheet or a retry notice needs the screen at once.
+  const orbShows = !!stage && (showLive || replyCards(stage.actions, households).length > 0);
+  useEffect(() => {
+    if (!stage) return;
+    if (sheet || failure) { setStage(null); return; }
+    if (orbShows || phase !== "idle" || busy) return;
+    const timer = window.setTimeout(() => setStage(null), 8_000);
+    return () => window.clearTimeout(timer);
+  }, [stage, orbShows, phase, busy, sheet, failure]);
+
   function landed() {
     if (confirmedTurn?.result.alerts.length) setStage((open) => open && { ...open, landed: true });
     else setStage(null); // only the overlay goes: Didi may still be speaking the confirmation
@@ -1418,7 +1430,7 @@ function App() {
         engineMode={engineMode} onEngineMode={chooseEngineMode} onServerChanged={handleServerChanged}
         onTour={openTour} tourAvailable={tourAvailable} /></Suspense>}
     </Sheet>}
-    {stage && <Stage view={stageView} heard={partial || lastHeard} caption={stageView === "cards" ? prompt || stage.text : spokenCaption || stage.text}
+    {stage && <Stage view={stageView} heard={partial || lastHeard} caption={stageView === "cards" ? (stage.miss ? stage.text : prompt || stage.text) : spokenCaption || stage.text}
       speech={stage.speech} cards={replyCards(stage.actions, households)} footer={showLive && livePhase === "sealed" ? undefined : stageFooter}
       live={showLive && <LiveCard facts={facts} phase={livePhase} date={today ? shortDate(today.date) : ""} visits={today?.items ?? []} onLanded={landed} />}
       ask={showLive && livePhase === "card" ? t("liveAsk") : undefined} mode={replyMode}

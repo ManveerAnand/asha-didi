@@ -17,20 +17,20 @@ export const saveReplyMode = (mode: ReplyMode) => { try { localStorage.setItem(M
 const HOLD_MS = 250;
 
 /** One button, two gestures: a tap toggles listening, a press and hold is push-to-talk. */
-export function useHold({ canHold, onTap, onHoldStart, onHoldEnd, onHoldCancel }: {
-  canHold: boolean; onTap: () => void; onHoldStart: () => void; onHoldEnd: () => void; onHoldCancel: () => void;
+export function useHold({ canHold, onTap, onHoldStart, onHoldEnd }: {
+  canHold: boolean; onTap: () => void; onHoldStart: () => void; onHoldEnd: () => void;
 }) {
   const timer = useRef<number>();
   const held = useRef(false);
   const swallowClick = useRef(false);
-  const release = (end: () => void) => () => {
+  const release = () => {
     window.clearTimeout(timer.current);
     if (!held.current) return;
     held.current = false;
     // The click that follows this pointerup must not toggle listening again.
     swallowClick.current = true;
     window.setTimeout(() => { swallowClick.current = false; }, 50);
-    end();
+    onHoldEnd();
   };
   return {
     onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -39,8 +39,9 @@ export function useHold({ canHold, onTap, onHoldStart, onHoldEnd, onHoldCancel }
       try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* synthetic events */ }
       timer.current = window.setTimeout(() => { held.current = true; onHoldStart(); }, HOLD_MS);
     },
-    onPointerUp: release(onHoldEnd),
-    onPointerCancel: release(onHoldCancel),
+    onPointerUp: release,
+    // The system can take the pointer away; what she has said so far is still a turn, so it ends like a release.
+    onPointerCancel: release,
     onClick: () => { if (!swallowClick.current) onTap(); },
     onContextMenu: (event: { preventDefault: () => void }) => event.preventDefault(),
   };
@@ -144,13 +145,18 @@ export function Stage({ view, heard, caption, speech, cards, live, ask, footer, 
     growFromMic(element);
     return () => shrinkToMic(element);
   }, []);
+  // The release of the hold that opened the stage can click through to it; only a tap that began here leaves.
+  const pressed = useRef(false);
   const visual = mode === "visual";
   const slips = !live && (view === "speaking" || view === "cards") ? cards : [];
   // The orb is big until there is something to read, then it makes room: up on a phone, left on a PC.
   const full = !!live || slips.length > 0;
   const showFooter = !!footer && (view === "cards" || !!ask);
   return <section ref={stage} className={`stage stage--${view}${full ? " stage--full" : ""}${live ? " stage--live" : ""}`} aria-label={t("voiceListening")}
-    onClick={(event) => { if (!(event.target as Element).closest(KEEP)) onClose(); }}>
+    onPointerDown={() => { pressed.current = true; }}
+    onClick={(event) => { if (pressed.current && !(event.target as Element).closest(KEEP)) onClose(); }}
+    // Android's long press lands here, under the held finger, and would cancel the hold.
+    onContextMenu={(event) => event.preventDefault()}>
     <button type="button" className="stage-mode" onClick={() => onMode(visual ? "voice" : "visual")} aria-pressed={visual}
       aria-label={t("replySilentToggle")}><Icon name={visual ? "mute" : "speaker"} /></button>
     <button type="button" className="stage-close icon-button" onClick={onClose} aria-label={t("sheetCloseAria")}><Icon name="close" /></button>
