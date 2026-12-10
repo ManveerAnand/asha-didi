@@ -1,17 +1,31 @@
-// The first open (research/intro-storyboard.md, beats 0-3): a point of light, hello, what she does, the camera ask.
-// Voiced by the baked clips in public/audio/intro (backend/scripts/bake_speech.py --intro).
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { bornFromOrb } from "./born";
+// The first open: she sleeps, wakes, and tells one story while the same live cards the app uses build in step with it.
+// Voiced by the baked clips w1..w7 in public/audio/intro (backend/scripts/bake_speech.py --intro).
+import { useEffect, useRef, useState } from "react";
 import { getActiveLang, saveLang, t, type Lang } from "./i18n";
 import "./intro.css";
+import { LiveCard, type Fact, type LivePhase } from "./live";
 import type { OrbLevel, OrbState } from "./orb";
-import { Icon, money, useCountUp } from "./ui";
+import { shortDate, visitTypeMeta } from "./ui";
+import { listenOnce, stopListening } from "./voice";
 
-// ms from first light: the hello clip starts at `hello`, the rest are its phrase starts (4.5, 6.7 and 8.3 s in).
-const AT = { hello: 2_000, visit: 6_500, danger: 8_700, money: 10_300, pull: 14_000, ask: 15_300 };
-export type Beat = "light" | keyof typeof AT;
-// how long each caption is spoken
-const SPOKEN = { hello: 4_100, visit: 1_900, danger: 1_500, money: 1_700 };
+// ms from the wake. `at` = when the line starts, `ms` = the measured length of its clip; re-measure after a re-bake.
+const STORY = {
+  w1: { at: 900, ms: 5_700 },
+  w2: { at: 7_100, ms: 4_000 },
+  w3: { at: 11_600, ms: 6_900 },
+  w4: { at: 19_000, ms: 2_100 },
+  w5: { at: 21_700, ms: 4_500 },
+  w6: { at: 26_800, ms: 3_600 },
+  w7: { at: 31_900, ms: 2_400 },
+};
+const ASK_AT = 34_600;
+// ms into a line when the card changes. w3 is read off the clip's pauses: the name, the month, the BP.
+const CUES: Partial<Record<Beat, number[]>> = { w3: [2_900, 3_500, 4_300], w5: [1_200], w6: [900, 3_000] };
+
+type Line = keyof typeof STORY;
+export type Beat = "idle" | "wake" | Line | "ask";
+const LINES = Object.keys(STORY) as Line[];
+const isLine = (beat: Beat): beat is Line => beat in STORY;
 
 let clip: HTMLAudioElement | undefined;
 export const stopClip = () => clip?.pause();
@@ -25,93 +39,125 @@ export function playClip(name: string): Promise<boolean> {
   });
 }
 
-const ORB: Record<Beat, { state: OrbState; size: number }> = {
-  light: { state: "idle", size: 56 },
-  hello: { state: "welcome", size: 300 },
-  visit: { state: "speaking", size: 200 },
-  danger: { state: "speaking", size: 200 },
-  money: { state: "speaking", size: 200 },
-  pull: { state: "welcome", size: 260 },
-  ask: { state: "idle", size: 220 },
+const ORB: Record<Beat, OrbState> = {
+  idle: "idle", wake: "welcome", w1: "welcome", w2: "speaking", w3: "speaking", w4: "speaking", w5: "speaking", w6: "speaking", w7: "welcome", ask: "idle",
 };
 
-/** Runs the timeline. `skip` jumps to the camera ask. */
-export function useIntro(on: boolean) {
-  const [timed, setBeat] = useState<Beat>("light");
-  const [skipped, setSkipped] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const [run, setRun] = useState(0);
-  const level = useRef(0) as OrbLevel;
-  const beat: Beat = skipped ? "ask" : timed;
-  const talking = on && beat !== "light" && beat !== "pull" && beat !== "ask";
-
+/** Calls `wake` when she hears her name. Only where the mic is already allowed; a tap always works. */
+function useWakeWord(on: boolean, wake: () => void) {
   useEffect(() => {
     if (!on) return;
-    const timers = (Object.keys(AT) as (keyof typeof AT)[]).map((name) => window.setTimeout(() => {
+    let live = true;
+    void (async () => {
+      const mic = await navigator.permissions?.query({ name: "microphone" as PermissionName }).catch(() => null);
+      // shortcut: three turns, because each may be a paid transcription; an on-device wake word would listen for ever
+      for (let turn = 0; live && mic?.state === "granted" && turn < 3; turn++) {
+        const heard = await listenOnce({ onPartial: (text) => { if (/didi|दीदी/i.test(text)) stopListening(); } }).catch(() => "");
+        if (live && /didi|दीदी/i.test(heard)) return wake();
+      }
+    })();
+    return () => { live = false; stopListening(); };
+  }, [on]);
+}
+
+/** Runs the timeline once she is woken. `skip` jumps to the camera ask. */
+export function useIntro(on: boolean) {
+  const [beat, setBeat] = useState<Beat>("idle");
+  const [muted, setMuted] = useState(false);
+  const [run, setRun] = useState(0);
+  const timers = useRef<number[]>([]);
+  const level = useRef(0) as OrbLevel;
+  const stop = () => { timers.current.forEach(clearTimeout); timers.current = []; };
+
+  useEffect(() => {
+    if (!on || !run) return;
+    setBeat("wake");
+    for (const name of LINES) new Audio(`/audio/intro/${name}.mp3`).preload = "auto";
+    timers.current = LINES.map((name) => window.setTimeout(() => {
       setBeat(name);
-      if (name === "hello") void playClip("hello").then((played) => setMuted(!played));
-    }, AT[name]));
-    return () => { timers.forEach(clearTimeout); stopClip(); };
+      void playClip(name).then((played) => { if (!played) setMuted(true); });
+    }, STORY[name].at));
+    timers.current.push(window.setTimeout(() => setBeat("ask"), ASK_AT));
+    return () => { stop(); stopClip(); };
   }, [on, run]);
 
-  useEffect(() => {
-    if (on && beat === "ask") void playClip("camera");
-  }, [on, beat]);
-
-  // Ripples while the caption is being written, standing in for the voice level.
+  // Ripples while a line is spoken, standing in for the voice level.
+  const talking = on && isLine(beat);
   useEffect(() => {
     if (!talking) return;
-    const timer = window.setInterval(() => { level.current = 0.15 + Math.random() * 0.45; }, 120);
+    const timer = window.setInterval(() => { level.current = 0.1 + Math.random() * 0.3; }, 160);
     return () => { clearInterval(timer); level.current = 0; };
   }, [talking]);
 
-  // The browser held the sound back: the tap that allows it starts her hello again.
-  const replay = () => { setMuted(false); setSkipped(false); setBeat("light"); setRun(run + 1); };
-  return { beat, level, orb: ORB[beat], muted, replay, skip: () => setSkipped(true) };
+  const wake = () => { if (!run) setRun(1); };
+  useWakeWord(on && !run, wake);
+  // The browser held the sound back: the tap that allows it starts the story again.
+  const replay = () => { setMuted(false); setRun(run + 1); };
+  const skip = () => { stop(); setBeat("ask"); void playClip("w7"); };
+  return { beat, level, orb: ORB[beat], muted, replay, wake, skip };
 }
 
-/** A line that writes itself word by word; the current word glows. Every word is in the DOM from the start. */
+/** A line that writes itself word by word, at the pace of its clip. Every word is in the DOM from the start. */
 function Writing({ text, ms }: { text: string; ms: number }) {
   const words = text.split(" ");
   const [at, setAt] = useState(0);
   useEffect(() => {
-    const timer = window.setInterval(() => setAt((i) => i + 1), ms / words.length);
-    return () => clearInterval(timer);
+    // longer words take longer to say
+    let before = 0;
+    const timers = words.map((word, i) => {
+      const timer = window.setTimeout(() => setAt(i), (before / text.length) * ms * 0.92);
+      before += word.length + 1;
+      return timer;
+    });
+    return () => timers.forEach(clearTimeout);
   }, []);
   return <h1 className="intro-line">
     {words.map((word, i) => <span key={i} className={i === at ? "intro-word--now" : i > at ? "intro-word--next" : undefined}>{word} </span>)}
   </h1>;
 }
 
-function MoneyChip() {
-  const amount = useCountUp(1_675, 1_400);
-  return <div ref={bornFromOrb} className="born fact-chip is-money">
-    <span><small>{t("homeEarnedLabel")}</small><strong className="intro-money num">{money(amount)}</strong></span>
+/** The practice visit as it stands at this point of the story. */
+function storyCard(beat: Line, cue: number): { facts: Fact[]; phase: LivePhase } {
+  const line = LINES.indexOf(beat) + 1;
+  const reached = (at: number, cues = 1) => line > at || (line === at && cue >= cues);
+  const facts: Fact[] = [];
+  if (reached(5)) facts.push({ key: "danger", kind: "warn", risk: "danger", label: t("introDangerSign"), detail: t("introDangerAction"), icon: "warning" });
+  if (reached(3)) facts.push({ key: "name", kind: "name", label: t("introName"), detail: visitTypeMeta("ANC").label, icon: "home" });
+  if (reached(3, 2)) facts.push({ key: "age", kind: "age", label: t("introAge"), icon: "check" });
+  if (reached(3, 3)) facts.push({ key: "bp", kind: "reading", label: t("readingBp"), value: "130/85", risk: "ok", icon: "anc" });
+  // the ANC visit's national rate, backend/app/data/incentives.json
+  if (reached(6)) facts.push({ key: "money", kind: "money", label: t("introMoneyLabel"), value: "300", icon: "check" });
+  return { facts, phase: line < 4 ? "orbit" : reached(6, 2) ? "sealed" : "card" };
+}
+
+function StoryCard({ beat }: { beat: Line }) {
+  const [at, setAt] = useState({ beat, cue: 0 });
+  useEffect(() => {
+    const timers = (CUES[beat] ?? []).map((ms, i) => window.setTimeout(() => setAt({ beat, cue: i + 1 }), ms));
+    return () => timers.forEach(clearTimeout);
+  }, [beat]);
+  const { facts, phase } = storyCard(beat, at.beat === beat ? at.cue : 0);
+  return <div className={`intro-card${beat === "w7" ? " intro-card--away" : ""}`}>
+    <LiveCard facts={facts} phase={phase} date={shortDate(new Date().toLocaleDateString("en-CA"))} visits={[]} onLanded={() => {}}
+      orb=".face-orb" linger={1_600} />
   </div>;
 }
 
-export function IntroWords({ beat, onCamera }: { beat: Beat; onCamera: () => void }) {
-  const lang = getActiveLang();
-  if (beat === "light") return null;
-  if (beat === "ask") return <>
-    <h1 className="intro-line">{t("introCameraAsk")}</h1>
-    <button type="button" className="button button--gold" onClick={onCamera}>{t("introCameraButton")}</button>
+const CAPTION = { w1: "introW1", w2: "introW2", w3: "introW3", w4: "introW4", w5: "introW5", w6: "introW6", w7: "introW7" } as const;
+
+export function IntroStory({ beat, onWake, onCamera }: { beat: Beat; onWake: () => void; onCamera: () => void }) {
+  if (beat === "idle") return <button type="button" className="text-button intro-hint" onClick={onWake}>{t("introWake")}</button>;
+  if (beat === "w7" || beat === "ask") return <>
+    {beat === "w7" && <StoryCard beat={beat} />}
+    <div className="intro-say">
+      <h1 className="intro-line">{t("introW7")}</h1>
+      <button type="button" className="button button--gold" onClick={onCamera}>{t("introCameraButton")}</button>
+    </div>
   </>;
-  const line = beat === "hello" ? t("introHello") : beat === "visit" ? t("introVisit") : beat === "danger" ? t("introDanger") : t("introMoney");
-  const order = ["hello", "visit", "danger", "money", "pull"].indexOf(beat);
-  const spoken = beat === "pull" ? "money" : beat;
+  if (!isLine(beat)) return null;
   return <>
-    <Writing key={`${lang}-${spoken}`} text={line} ms={SPOKEN[spoken]} />
-    {order >= 1 && <div className={`intro-chips${beat === "pull" ? " intro-chips--pull" : ""}`}>
-      <div ref={bornFromOrb} className="born fact-chip"><Icon name="home" size={21} /><span className="write">{t("introVisitName")}</span></div>
-      <div ref={bornFromOrb} className="born fact-chip is-reading is-ok" style={{ "--wait": "220ms" } as CSSProperties}>
-        <small>{t("readingBp")}</small><b className="roll">130/85</b><em>{t("readingNormal")}</em>
-      </div>
-      {order >= 2 && <div ref={bornFromOrb} className="born fact-chip is-danger intro-wide">
-        <Icon name="warning" size={28} /><span>{t("urgencyDangerWord")}<small>{t("introDangerAction")}</small></span>
-      </div>}
-      {order >= 3 && <MoneyChip />}
-    </div>}
+    {LINES.indexOf(beat) >= 2 && <StoryCard beat={beat} />}
+    <div className="intro-say"><Writing key={`${getActiveLang()}-${beat}`} text={t(CAPTION[beat])} ms={STORY[beat].ms} /></div>
   </>;
 }
 
@@ -123,11 +169,6 @@ export function LangSwitch({ onChange }: { onChange: () => void }) {
       onClick={() => { saveLang(code); onChange(); }}>{SHORT[code]}</button>)}
   </div>;
 }
-
-// "मेरा नाम रवि है" -> "रवि". Whole words only, so a name that contains one of these is left alone.
-const FILLERS = new Set(["मेरा", "नाम", "है", "मैं", "हूँ", "हूं", "जी", "my", "name", "is", "i", "am", "i'm", "mera", "naam", "hai", "main", "hoon", "ji"]);
-export const spokenName = (heard: string) =>
-  heard.replace(/[।.,!?]/g, " ").split(/\s+/).filter((word) => word && !FILLERS.has(word.toLowerCase())).slice(0, 3).join(" ");
 
 /** The orb leaves the intro and drops into the app's mic (or the Supervisor header) with a squash and settle. */
 export function flyOrb(from: DOMRect, target: string) {

@@ -7,10 +7,10 @@ import { readingTiles, riskWords } from "./cards";
 import { displayName, getActiveLang, otherLabelText, t } from "./i18n";
 import "./live.css";
 import { urgencyOf } from "./today";
-import { Icon, serviceLabel, symptomLabel, visitTypeMeta, type IconName } from "./ui";
+import { Icon, money, serviceLabel, symptomLabel, useCountUp, visitTypeMeta, type IconName } from "./ui";
 
 export type LivePhase = "orbit" | "card" | "sealed";
-export type Fact = { key: string; kind: "name" | "age" | "warn" | "reading" | "done"; label: string; value?: string; detail?: string; risk?: "ok" | "watch" | "danger"; icon: IconName };
+export type Fact = { key: string; kind: "name" | "age" | "warn" | "reading" | "done" | "money"; label: string; value?: string; detail?: string; risk?: "ok" | "watch" | "danger"; icon: IconName };
 
 /** Everything the brain has heard so far, danger and warnings first. */
 export function liveFacts(fields: Partial<DraftFields> | Visit, name: string): Fact[] {
@@ -27,12 +27,12 @@ export function liveFacts(fields: Partial<DraftFields> | Visit, name: string): F
   }
   for (const item of fields.services_given ?? []) facts.push({ key: item, kind: "done", label: serviceLabel(item), icon: "check" });
   for (const item of fields.other ?? []) facts.push({ key: item, kind: "done", label: otherLabelText(item, getActiveLang()), icon: "check" });
-  const rank = (fact: Fact) => (fact.risk === "danger" ? 0 : { warn: 1, name: 2, age: 3, reading: 4, done: 5 }[fact.kind]);
+  const rank = (fact: Fact) => (fact.risk === "danger" ? 0 : { warn: 1, name: 2, age: 3, reading: 4, done: 5, money: 6 }[fact.kind]);
   return facts.sort((a, b) => rank(a) - rank(b));
 }
 
 // card rows: the age pill shares the name's row
-const ROW = { name: 66, age: 0, warn: 62, reading: 74, done: 46 };
+const ROW = { name: 66, age: 0, warn: 62, reading: 74, done: 46, money: 62 };
 const GAP = 8;
 
 function cardRows(facts: Fact[]) {
@@ -69,7 +69,7 @@ function orbitPlaces(chips: (HTMLElement | null)[], orb: { x: number; y: number 
 type Body = { x: number; y: number; s: number; vx: number; vy: number; vs: number; at: number };
 
 /** proto-C's spring: each chip is thrown out of the orb, drifts in orbit, and settles into its row. */
-function useFlight(area: React.RefObject<HTMLDivElement>, facts: Fact[], centres: number[], carded: boolean) {
+function useFlight(area: React.RefObject<HTMLDivElement>, facts: Fact[], centres: number[], carded: boolean, from_: string, linger: number) {
   const latest = useRef({ facts, centres, carded });
   latest.current = { facts, centres, carded };
   useEffect(() => {
@@ -84,7 +84,7 @@ function useFlight(area: React.RefObject<HTMLDivElement>, facts: Fact[], centres
       last = now;
       snappedAt = carded ? snappedAt || now : 0;
       const rect = box.getBoundingClientRect();
-      const orb = document.querySelector(".stage-orb")?.getBoundingClientRect();
+      const orb = document.querySelector(from_)?.getBoundingClientRect();
       const from = orb ? { x: orb.x + orb.width / 2 - rect.x, y: orb.y + orb.height / 2 - rect.y } : { x: rect.width / 2, y: -90 };
       const width = box.clientWidth, height = box.clientHeight;
       const places = orbitPlaces(facts.map((fact) => box.querySelector<HTMLElement>(`[data-key="${CSS.escape(fact.key)}"] > .fact-chip`)), from, width, height);
@@ -100,10 +100,13 @@ function useFlight(area: React.RefObject<HTMLDivElement>, facts: Fact[], centres
         const here = still || now >= body.at;
         node.classList.toggle("is-born", here);
         if (!here) return;
-        const snapped = carded && (still || now - snappedAt > 120 + i * 90);
+        // a chip born onto a finished card may hover over its own empty row before it joins
+        const late = linger > 0 && body.at > snappedAt;
+        const snapped = carded && (still || (now - snappedAt > 120 + i * 90 && (!late || now - body.at > linger)));
         node.classList.toggle("is-snapped", snapped);
         const chip = node.firstElementChild as HTMLElement;
-        const target = snapped ? { x: fact.kind === "age" ? width - 24 - chip.offsetWidth / 2 : width / 2, y: centres[i] } : places[i];
+        const target = snapped ? { x: fact.kind === "age" ? width - 24 - chip.offsetWidth / 2 : width / 2, y: centres[i] }
+          : carded && late ? { x: width / 2, y: centres[i] } : places[i];
         for (const [p, v, to] of [["x", "vx", target.x], ["y", "vy", target.y], ["s", "vs", 1]] as const) {
           if (still) { body[p] = to; continue; }
           body[v] += ((to - body[p]) * 70 - body[v] * 14) * dt;
@@ -136,30 +139,37 @@ function Roll({ text }: { text: string }) {
   </b>;
 }
 
-const tone = (fact: Fact) => (fact.kind === "age" ? " is-age" : fact.kind === "warn" ? " is-warn" : fact.kind === "reading" ? ` is-reading${fact.risk ? ` is-${fact.risk}` : ""}` : "");
+const tone = (fact: Fact) => (fact.kind === "age" ? " is-age" : fact.kind === "money" ? " is-money" : fact.kind === "warn" ? (fact.risk === "danger" ? " is-danger" : " is-warn") : fact.kind === "reading" ? ` is-reading${fact.risk ? ` is-${fact.risk}` : ""}` : "");
 const tick = <span className="tick"><Icon name="check" size={15} /></span>;
+function Amount({ value }: { value: number }) {
+  return <b className="num">{money(useCountUp(value, 1_400))}</b>;
+}
 
 function Chip({ fact, hidden }: { fact: Fact; hidden: boolean }) {
   return <div className={`fact-chip${tone(fact)}`} aria-hidden={hidden}>
     {fact.kind === "reading" ? <><small>{fact.label}</small><Roll key={fact.value} text={fact.value!} />{fact.risk && <em>{t(riskWords[fact.risk])}</em>}</>
-      : <>
-        {fact.kind === "done" ? tick : fact.kind !== "age" && <Icon name={fact.icon} size={21} />}
-        <span className={fact.kind === "name" ? "write" : undefined}>{fact.label}</span>
-      </>}
+      : fact.kind === "money" ? <><small>{fact.label}</small><Amount value={Number(fact.value)} /></>
+        : <>
+          {fact.kind === "done" ? tick : fact.kind !== "age" && <Icon name={fact.icon} size={21} />}
+          <span className={fact.kind === "name" ? "write" : undefined}>{fact.label}{fact.kind === "warn" && fact.detail && <small>{fact.detail}</small>}</span>
+        </>}
   </div>;
 }
 
 function Row({ fact, hidden, aged }: { fact: Fact; hidden: boolean; aged: boolean }) {
   return <div className={`fact-row${tone(fact)}${fact.kind === "name" && aged ? " fact-row--aged" : ""}`} aria-hidden={hidden}>
     {fact.kind === "name" ? <><span className="fact-ic"><Icon name={fact.icon} size={24} /></span><span><strong>{fact.label}</strong>{fact.detail && <small>{fact.detail}</small>}</span></>
-      : fact.kind === "warn" ? <><Icon name="warning" size={28} /><span><strong>{fact.label}</strong><small>{t("liveWarnHint")}</small></span></>
+      : fact.kind === "warn" ? <><Icon name="warning" size={28} /><span><strong>{fact.label}</strong><small>{fact.detail ?? t("liveWarnHint")}</small></span></>
         : fact.kind === "reading" ? <><small>{fact.label}</small><b>{fact.value}</b>{fact.risk ? <em>{t(riskWords[fact.risk])}</em> : <em />}</>
-          : fact.kind === "done" ? <>{tick}<span>{fact.label}</span></> : <span>{fact.label}</span>}
+          : fact.kind === "done" ? <>{tick}<span>{fact.label}</span></>
+          : fact.kind === "money" ? <><span>{fact.label}</span><b className="num">{money(Number(fact.value))}</b></> : <span>{fact.label}</span>}
   </div>;
 }
 
-export function LiveCard({ facts, phase, date, visits, onLanded }: {
+export function LiveCard({ facts, phase, date, visits, onLanded, orb = ".stage-orb", linger = 0 }: {
   facts: Fact[]; phase: LivePhase; date: string; visits: TodayItem[]; onLanded: () => void;
+  /** Where the chips are born from, and how long a late one hovers before joining the card. */
+  orb?: string; linger?: number;
 }) {
   const sealed = phase === "sealed";
   const carded = phase !== "orbit";
@@ -172,7 +182,7 @@ export function LiveCard({ facts, phase, date, visits, onLanded }: {
 
   const area = useRef<HTMLDivElement>(null);
   const { centres, height } = cardRows(facts);
-  useFlight(area, facts, centres, carded);
+  useFlight(area, facts, centres, carded, orb, linger);
   // Re-sorting only moves chips: DOM order stays first-heard, so their entrance animations never replay.
   const heard = useRef<string[]>([]);
   for (const fact of facts) if (!heard.current.includes(fact.key)) heard.current.push(fact.key);

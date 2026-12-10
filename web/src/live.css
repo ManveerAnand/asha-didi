@@ -27,12 +27,16 @@
 .fact.is-snapped > .fact-row { opacity: 1; transform: translate(-50%, -50%); }
 .fact--age > .fact-row { width: max-content; }
 /* a new warning rings twice */
-.fact.is-born > .fact-chip.is-warn::before { content: ""; position: absolute; inset: -2px; border: 2px solid #f59e0b; border-radius: 18px; opacity: 0; animation: ping 1.1s var(--ease-calm) 0.2s 2; }
+.fact.is-born > .fact-chip.is-warn::before, .fact.is-born > .fact-chip.is-danger::before { content: ""; position: absolute; inset: -2px; border: 2px solid #f59e0b; border-radius: 18px; opacity: 0; animation: ping 1.1s var(--ease-calm) 0.2s 2; }
 
 .fact > .fact-row.is-warn, .fact > .fact-row.is-reading { border-radius: 14px; }
 .fact-row { min-height: 46px; padding: 4px 14px; gap: 12px; overflow-wrap: anywhere; }
 .fact-row > span:not(.fact-ic, .tick) { min-width: 0; }
 .fact--done > .fact-row { background: transparent; border-color: transparent; padding-inline: 6px; }
+.fact-chip.is-money { flex-direction: column; gap: 0; }
+.fact-chip.is-money b { font-size: 30px; line-height: 1.15; }
+.fact--money > .fact-row { min-height: 62px; justify-content: space-between; padding-inline: 18px 112px; /* the seal lands at the right */ background: #fff0d6; border-color: #f6d9a4; border-radius: 14px; }
+.fact--money > .fact-row b { font-size: 32px; line-height: 1; }
 .fact--name > .fact-row { min-height: 66px; background: transparent; border-width: 0 0 1px; border-style: dashed; border-radius: 0; padding-inline: 4px; }
 .fact-row--aged { padding-right: 112px !important; }
 .fact--name > .fact-row strong { display: block; font-size: 28px; line-height: 1.1; }

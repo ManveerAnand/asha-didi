@@ -72,18 +72,20 @@ async def shot(page, name):
 
 
 async def long_press_orb(page):
-    await page.locator(".face-orb").hover()
+    await page.locator(".face-orb").hover(force=True)  # she breathes while asleep
     await page.mouse.down()
     await page.wait_for_timeout(1000)
     await page.mouse.up()
 
 
 async def open_camera(page):
-    """The intro plays before every first scan: a tap skips to the camera ask."""
-    await page.locator(".face h1, .face-orb").first.wait_for()
-    size = page.viewport_size
-    await page.mouse.click(size["width"] // 2, size["height"] - 40)
-    await page.locator(".face .button--gold").click()
+    """The intro plays before every first scan: one tap wakes her, the next skips to the camera ask."""
+    await page.locator(".face-orb").wait_for()
+    size, ask = page.viewport_size, page.locator(".face .button--gold")
+    while not await ask.is_visible():
+        await page.mouse.click(size["width"] // 2, size["height"] - 40)
+        await page.wait_for_timeout(250)
+    await ask.click()
 
 
 async def supervisor_home(page):
@@ -111,11 +113,12 @@ async def main():
                 # Hinglish by default, with the three-way switch; a tap skips to the camera ask.
                 await expect(page.locator(".lang-switch [aria-pressed='true']")).to_have_text("Hinglish")
                 await page.locator(".lang-switch").get_by_role("button", name="हिं").click()
+                await page.get_by_role("button", name="दीदी को जगाइए").click()
                 await expect(page.locator(".intro-line")).to_contain_text("आशा दीदी", timeout=5_000)
                 await shot(page, "intro-hello-390")
                 assert await page.evaluate("window.__streams.length") == 0, "camera opened before she asked"
                 await page.mouse.click(195, 700)
-                await expect(page.get_by_role("heading", name="पहले आपको पहचान लूँ?")).to_be_visible()
+                await expect(page.get_by_role("heading", name="तो चलिए, पहले आपको पहचान लूँ?")).to_be_visible()
                 await page.get_by_role("button", name="कैमरा चालू करें").click()
                 await expect(page.get_by_role("heading", name="कैमरे की तरफ़ देखिए")).to_be_visible()
                 await shot(page, "scan-390")

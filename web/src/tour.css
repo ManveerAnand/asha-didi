@@ -1,0 +1,8 @@
+/* The line to practise, shown in orb mode while she holds the mic (tour.tsx). */
+.tour-say { display: none; }
+.app:has(> .stage--listening) .tour-say {
+  display: block; position: fixed; z-index: 45; inset-inline: var(--space-3); bottom: max(var(--space-4), env(safe-area-inset-bottom));
+  max-width: 460px; margin-inline: auto; padding: var(--space-3) var(--space-4); border: 1px solid rgba(245, 244, 241, 0.25);
+  border-radius: var(--radius-lg); background: #232a33; color: var(--on-stage); font-size: var(--text-lg); font-weight: 600; line-height: 1.5; text-align: center; pointer-events: none;
+}
+.app:has(> .stage--listening) .stage-hint { visibility: hidden; }

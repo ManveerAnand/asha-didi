@@ -1043,8 +1043,8 @@ function App() {
     holdReleased.current = false;
     orbLevel.current = 0;
     setLastHeard("");
-    // Holding the mic is the only way into orb mode; a tap listens on the normal screen. The tour points at the real screen.
-    if (hold && !tourOpen) setStage({ actions: [], replied: false, text: "", speech: "" });
+    // Holding the mic is the only way into orb mode; a tap listens on the normal screen.
+    if (hold) setStage({ actions: [], replied: false, text: "", speech: "" });
     if (!online || isLocalOnlyMode()) void captureOffline(hold);
     else void capture(false, hold);
   }
@@ -1099,7 +1099,7 @@ function App() {
   }
 
   const micHold = useHold({
-    canHold: !busy && phase !== "transcribing" && !tourOpen && !listening.current,
+    canHold: !busy && phase !== "transcribing" && (!tourOpen || tourStep === 2 || tourStep === 3) && !listening.current,
     onTap: () => tapMic(), onHoldStart: holdMicStart, onHoldEnd: holdMicEnd, onHoldCancel: holdMicCancel,
   });
 
@@ -1311,11 +1311,11 @@ function App() {
   const draftTurn = stage?.actions.find((action) => action.type === "show_draft");
   const hearing = (phase === "listening" ? partial : stage && !stage.replied ? lastHeard : "").trim();
   const heardFields = useMemo(() => {
-    if (!hearing || tourOpen) return null;
+    if (!hearing) return null;
     const { fields } = draftFrom(hearing, households);
     return fields.beneficiary_id !== null || fields.symptoms.length || fields.services_given.length || Object.keys(fields.readings ?? {}).length
       ? fields as DraftFields : null;
-  }, [hearing, households, tourOpen]);
+  }, [hearing, households]);
   const liveSource = confirmedTurn?.result.visit ?? draftTurn?.draft.fields ?? heardFields;
   const liveName = !liveSource ? "" : "household_id" in liveSource
     ? lookupHouseholdName(liveSource.household_id, "", households, lang)

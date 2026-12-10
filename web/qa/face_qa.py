@@ -89,11 +89,19 @@ def heading(page, name):
 
 
 async def open_camera(page):
-    """The intro plays before every first scan: a tap skips to the camera ask."""
-    await page.locator(".face h1, .face-orb").first.wait_for()
-    size = page.viewport_size
-    await page.mouse.click(size["width"] // 2, size["height"] - 40)
-    await page.locator(".face .button--gold").click()
+    """The intro plays before every first scan: one tap wakes her, the next skips to the camera ask."""
+    await page.locator(".face-orb").wait_for()
+    size, ask = page.viewport_size, page.locator(".face .button--gold")
+    while not await ask.is_visible():
+        await page.mouse.click(size["width"] // 2, size["height"] - 40)
+        await page.wait_for_timeout(250)
+    await ask.click()
+
+
+async def type_name(page, name):
+    await page.get_by_role("button", name="लिखकर बताएँ").click()
+    await page.get_by_role("textbox", name="आपका नाम").fill(name)
+    await page.get_by_role("button", name="आगे", exact=True).click()
 
 
 async def shot(page, name):
@@ -137,12 +145,15 @@ async def main():
 
                 # First scan on a fresh device: nobody is known, so the face is new and the role choice enrols it.
                 page = await open_page(browser, errors, "collins1")
-                page.on("request", lambda req: posts.append(req.post_data) if req.method == "POST" else None)
+                page.on("request", lambda req: posts.append(req.post_data) if req.method == "POST" and not req.url.endswith("/api/tts") else None)
                 await open_camera(page)
                 await expect(heading(page, NEW)).to_be_visible(timeout=30_000)
                 assert await page.evaluate(STOPPED), "camera still running after the scan"
                 assert await page.evaluate(LOCAL_FACES) == [], "saved before the user chose"
                 await shot(page, "new-390")
+                # the role is a second question: no lobes until the name is in
+                assert await page.locator("[data-role]").count() == 0, "role asked with the name"
+                await type_name(page, "सुशीला")
                 await page.locator('[data-role="supervisor"]').click()
                 await expect(page.locator(".supervisor-nav")).to_be_visible(timeout=10_000)
                 local = await page.evaluate(LOCAL_FACES)
@@ -179,7 +190,7 @@ async def main():
 
                 # Presenter override: long press beats the face, once.
                 await rescan(page, "jemison1")
-                await page.locator(".face-orb").hover()
+                await page.locator(".face-orb").hover(force=True)  # she breathes while asleep
                 await page.mouse.down()
                 await page.wait_for_timeout(1000)
                 await page.mouse.up()
@@ -247,8 +258,7 @@ async def main():
                 await expect(heading(page, NEW)).to_be_visible(timeout=15_000)
 
                 # Voice sign-up: the name greets them, and the next launch recognises them with a quick scan.
-                await page.get_by_role("button", name="लिखकर बताएँ").click()
-                await page.get_by_role("textbox", name="आपका नाम").fill("रवि")
+                await type_name(page, "रवि")
                 await page.locator('[data-role="supervisor"]').click()
                 await expect(heading(page, "नमस्ते रवि जी!")).to_be_visible()
                 await expect(page.locator(".supervisor-user")).to_have_text("रवि जी", timeout=10_000)

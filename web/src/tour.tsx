@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
 import { t, type StringKey } from "./i18n";
+import "./tour.css";
 import type { VoicePhase } from "./mic";
 import { cancelSpeech, speak } from "./voice";
 import tourSpeech from "./voice/tour-audio.json";
@@ -151,7 +152,9 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
           : index === 3 ? [targetFor("confirm")]
             : index === 4 && !showedClaim && !atHisaab ? [targetFor("earnings")] : [];
     controls.current = allowed.filter((element): element is HTMLElement => element !== null);
-    const unlock = allowOnly(app, [modal, ...controls.current]);
+    // orb mode opens over the tour while she holds the mic: it, and the line to say, stay usable
+    const over = Array.from(app.querySelectorAll<HTMLElement>(":scope > .stage, :scope > .tour-say"));
+    const unlock = allowOnly(app, [modal, ...over, ...controls.current]);
     const scrollPane = desktop ? target?.closest<HTMLElement>(".desktop-sidebar, .desktop-center") : null;
     const dock = document.querySelector(".voice-dock");
     const inDock = dock?.contains(target);
@@ -301,7 +304,9 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
     return () => document.removeEventListener("keydown", keys);
   });
 
-  return <dialog className="tour" ref={dialog} aria-labelledby="tour-title">
+  return <>
+  {index === 2 && practiceName && <p className="tour-say">{t("tourSayHolding", { name: practiceName })}</p>}
+  <dialog className="tour" ref={dialog} aria-labelledby="tour-title">
     <div className="tour-spotlight" ref={spotlight} aria-hidden="true" hidden />
     <div className="tour-blockers" aria-hidden="true"><span /><span /><span /><span /></div>
     <div className="tour-card" ref={card}>
@@ -347,5 +352,6 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
         </>}
       </div>
     </div>
-  </dialog>;
+  </dialog>
+  </>;
 }

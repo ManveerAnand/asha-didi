@@ -6,35 +6,54 @@ body:has(.face) { background: var(--ink-stage); }
 .face .slip { color: var(--ink-primary); }
 .face .slip--danger { color: var(--ink-inverse); }
 .face { justify-content: flex-start; padding-top: max(56px, env(safe-area-inset-top)); overflow-x: clip; }
-.intro-line { font-size: calc(24px * var(--user-text-scale)); line-height: 1.4; max-width: 340px; }
-.intro-line span { transition: color var(--dur-med), opacity var(--dur-med), text-shadow var(--dur-med); }
+.intro-line { font-size: calc(22px * var(--user-text-scale)); line-height: 1.5; }
+.intro-line span { transition: color 0.6s, opacity 0.6s, text-shadow 0.6s; }
 .intro-line .intro-word--now { color: #fff; text-shadow: 0 0 18px var(--action); }
 .intro-line .intro-word--next { opacity: 0; }
 
-/* Beat 2: chips born from the orb on threads, then pulled back in. Her words go under them, clear of the threads. */
-.face:has(.intro-chips) > .intro-line { order: 1; }
-.intro-chips { display: flex; flex-direction: column; gap: var(--space-3); width: 100%; max-width: 420px; }
-.intro-chips .fact-chip { transition: none; max-width: calc(50% - 16px); align-self: flex-start; }
-.intro-chips .fact-chip:nth-child(even) { align-self: flex-end; }
-.intro-chips .write { font-size: 20px; }
-.intro-chips .is-danger { font-size: 20px; }
-.intro-chips .is-danger small { margin-top: 2px; font-size: 15px; line-height: 1.3; }
-.intro-money { display: block; font-size: var(--text-2xl); line-height: 1.1; }
-.intro-chips--pull .born { animation: pull-in 0.65s var(--ease-calm) forwards; }
-@keyframes pull-in { to { transform: translate(var(--bx, 0px), var(--by, -200px)) scale(0.1); opacity: 0; } }
-/* PC: the orb steps left and the chips fan into a column beside it, as the live cards do */
-@media (min-width: 1024px) {
-  .face:has(.intro-chips) .face-orb { --orb-dx: -300px; --orb-dy: 190px; translate: var(--orb-dx) var(--orb-dy); margin-bottom: -250px; }
-  .face:has(.intro-chips) { overflow-x: visible; } /* the narrow column would cut off the orb and chips */
-  .intro-chips { width: 440px; max-width: none; gap: 26px; translate: 160px 0; }
-  .intro-chips .fact-chip, .intro-chips .fact-chip:nth-child(even) { align-self: flex-start; max-width: 100%; font-size: 22px; }
-  .intro-chips .fact-chip:nth-child(2), .intro-chips .fact-chip:nth-child(3) { margin-left: 56px; }
-  .intro-chips .write { font-size: 26px; }
-  .intro-chips .is-danger small { font-size: 17px; }
+/* The story is one fixed stage: the orb moves, the card builds, her words sit underneath. Slow and even, no bounce. */
+.face--intro { position: relative; height: 100dvh; max-width: none; overflow: hidden; }
+.face--intro .face-orb {
+  position: absolute; left: 50%; top: 40%; translate: -50% -50%;
+  transition: left 1.2s var(--ease-calm), top 1.2s var(--ease-calm), scale 1.4s var(--ease-calm), filter 1.4s, opacity 1.4s;
 }
-.intro-sound { position: absolute; top: max(var(--space-2), env(safe-area-inset-top)); left: var(--space-3); display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid rgba(245, 244, 241, 0.22); border-radius: 50%; background: rgba(245, 244, 241, 0.08); color: var(--on-stage); }
+.face--intro .face-orb::before { content: ""; position: absolute; inset: -6%; border-radius: 50%; background: radial-gradient(closest-side, rgba(251, 150, 70, 0.24), transparent); opacity: 0; transition: opacity 1.6s; pointer-events: none; }
+.face--intro:not(.face--asleep) .face-orb::before { opacity: 1; }
+.face--asleep .face-orb { scale: 0.62; opacity: 0.62; filter: saturate(0.65) brightness(0.8); animation: asleep 7s ease-in-out infinite; }
+@keyframes asleep { 50% { transform: scale(1.07); } }
+.face--stage .face-orb { top: 128px; scale: 0.52; }
+.face--end .face-orb { top: 32%; scale: 0.8; }
 
-.lang-switch { position: absolute; top: max(var(--space-2), env(safe-area-inset-top)); right: var(--space-3); display: flex; gap: 2px; padding: 3px; border: 1px solid rgba(245, 244, 241, 0.22); border-radius: var(--radius-pill); background: rgba(245, 244, 241, 0.08); }
+.intro-hint { position: absolute; top: 62%; min-height: var(--touch-min); font-size: var(--text-lg); font-weight: 500; opacity: 0.72; }
+.intro-say { position: absolute; inset-inline: var(--space-4); bottom: max(28px, env(safe-area-inset-bottom)); display: grid; gap: var(--space-3); justify-items: center; max-width: 360px; margin-inline: auto; animation: intro-in 0.8s var(--ease-calm); }
+.face--end .intro-say { bottom: 14%; }
+.intro-say .button { max-width: 320px; }
+@keyframes intro-in { from { opacity: 0; } }
+
+.intro-card { position: absolute; top: 206px; bottom: 176px; inset-inline: var(--space-3); max-width: 440px; margin-inline: auto; display: flex; flex-direction: column; }
+.intro-card--away { animation: intro-away 1.1s var(--ease-calm) forwards; pointer-events: none; }
+@keyframes intro-away { to { opacity: 0; transform: translateY(-40px) scale(0.9); } }
+/* the same live card as a real visit, but the finished card stays: no flight and no saved list */
+.face .live { --pop: var(--ease-calm); }
+.face .live--sealed { clip-path: none; }
+.face .live--sealed .live-cluster { animation: thud 0.4s ease-out 0.4s; }
+.face .live-sheet { display: none; }
+
+@media (min-width: 1024px) {
+  .intro-line { font-size: calc(26px * var(--user-text-scale)); }
+  .intro-say { max-width: 640px; }
+  .face--stage .face-orb { left: 21%; top: 46%; scale: 0.78; }
+  .intro-card { top: calc(46% - 190px); bottom: auto; height: 420px; width: 460px; max-width: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .face--intro .face-orb { transition: none; animation: none; }
+  .intro-card--away { animation: none; opacity: 0; }
+}
+
+.intro-sound { position: absolute; z-index: 3; top: max(var(--space-2), env(safe-area-inset-top)); left: var(--space-3); display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid rgba(245, 244, 241, 0.22); border-radius: 50%; background: rgba(245, 244, 241, 0.08); color: var(--on-stage); }
+
+.lang-switch { position: absolute; z-index: 3; top: max(var(--space-2), env(safe-area-inset-top)); right: var(--space-3); display: flex; gap: 2px; padding: 3px; border: 1px solid rgba(245, 244, 241, 0.22); border-radius: var(--radius-pill); background: rgba(245, 244, 241, 0.08); }
 .lang-switch button { min-width: 44px; min-height: 40px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: none; font-size: var(--text-sm); font-weight: 600; color: rgba(245, 244, 241, 0.72); }
 .lang-switch button[aria-pressed="true"] { background: var(--on-stage); color: var(--ink-stage); }
 
@@ -61,7 +80,8 @@ body:has(.face) { background: var(--ink-stage); }
 .face-result--supervisor small { color: #0f766e; }
 .face-heard { font-size: calc(1.4rem * var(--user-text-scale)); font-weight: 700; line-height: 1.4; max-width: 340px; overflow-wrap: anywhere; }
 .face .face-quiet { min-height: 44px; font-size: var(--text-sm); font-weight: 500; opacity: 0.72; }
-.face .face-field { width: min(100%, 340px); min-height: 54px; padding: 0 var(--space-4); border: 1px solid rgba(245, 244, 241, 0.25); border-radius: var(--radius-pill); background: rgba(245, 244, 241, 0.08); backdrop-filter: blur(10px); color: var(--on-stage); font: inherit; font-weight: 600; text-align: center; }
+.face-type { display: grid; gap: var(--space-2); justify-items: center; width: min(100%, 340px); }
+.face .face-field { width: 100%; min-height: 54px; padding: 0 var(--space-4); border: 1px solid rgba(245, 244, 241, 0.25); border-radius: var(--radius-pill); background: rgba(245, 244, 241, 0.08); backdrop-filter: blur(10px); color: var(--on-stage); font: inherit; font-weight: 600; text-align: center; }
 .face-field::placeholder { color: rgba(245, 244, 241, 0.5); }
 .orb-flight {
   position: fixed; z-index: 60; border-radius: 50%; pointer-events: none;
@@ -72,7 +92,6 @@ body:has(.face) { background: var(--ink-stage); }
 /* The role picker is the orb's two lobes: a label under each, saffron ASHA and teal Supervisor */
 .face .face-orb--lobes { margin-block: -30px -64px; cursor: pointer; }
 .face-choices { position: relative; display: grid; grid-template-columns: 1fr 1fr; width: min(100%, 340px); animation: face-in 0.5s var(--ease-out) backwards; }
-.face-choices--one { grid-template-columns: 1fr; }
 .face .face-choice { display: grid; justify-items: center; align-content: start; gap: 4px; min-width: 0; min-height: 72px; padding: var(--space-2) 2px; border: 0; background: none; font: inherit; font-weight: 600; }
 .face-choice::before { content: ""; width: 28px; height: 3px; border-radius: 2px; background: currentColor; box-shadow: 0 0 12px currentColor; }
 .face-choice strong { font-size: 1.3rem; line-height: 1.2; white-space: nowrap; }
@@ -80,5 +99,3 @@ body:has(.face) { background: var(--ink-stage); }
 .face .face-choice--asha { color: #fba04a; }
 .face .face-choice--supervisor { color: #2dd4bf; }
 @keyframes face-in { from { opacity: 0; transform: translateY(14px); } }
-/* first light sits in the middle of the page */
-.face:has(.orb--idle):not(:has(h1)) { justify-content: center; }

@@ -1,15 +1,18 @@
 // Camera scan that picks the app: ASHA or Supervisor.
 // Matching runs on the device (face-match.ts). Only descriptors are kept; no frame is stored or uploaded.
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { apiUrl } from "./api-base";
 import { bornFromOrb, Threads } from "./born";
+import { isGeminiMode, isLocalOnlyMode } from "./engine";
 import { enrolFace, loadFaceModels, scanFace, setSignedIn, signedInName } from "./face-match";
 import "./face.css";
 import { getActiveLang, readSavedLang, setActiveLang, t, type Lang } from "./i18n";
-import { flyOrb, IntroWords, LangSwitch, playClip, spokenName, stopClip, useIntro } from "./intro";
+import { flyOrb, IntroStory, LangSwitch, playClip, stopClip, useIntro } from "./intro";
 import { LivingOrb, type OrbState } from "./orb";
 import { hearMic, orbLevel } from "./speech-meter";
+import { heardRole, heardYes, spelledName, spokenName } from "./spoken";
 import { applyTextScale, Icon, readTextScale } from "./ui";
-import { listenOnce, speak, stopListening } from "./voice";
+import { cancelSpeech, listenOnce, speak, stopListening } from "./voice";
 
 const Supervisor = lazy(() => import("./supervisor").then((m) => ({ default: m.Supervisor })));
 
@@ -21,6 +24,7 @@ const SWITCH_EVENT = "asha-didi:switch-user";
 const GREETED_KEY = "asha-didi:greeted"; // per session: later launches greet with a quick scan
 const MIN_SCAN_MS = 2_000;
 const FOUND_MS = 2_600;
+const GREET_MAX_MS = 7_000; // a slow voice never holds her on the greeting longer than this
 const LONG_PRESS_MS = 800;
 
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -77,9 +81,25 @@ const roleName = (role: Role) => t(role === "asha" ? "profileAsha" : "profileSup
 const roleLabel = (role: Role) => t(role === "asha" ? "navAsha" : "navAnm");
 const greeting = (role: Role, name: string, lang?: Lang) => t(role === "asha" ? "greetAsha" : "greetSupervisor", { name }, lang);
 // The two seeded people have a baked greeting.
-const greetingClip = (name: string) => (/sunita|सुनीता/i.test(name) ? "sunita" : /sushila|सुशीला/i.test(name) ? "sushila" : null);
-const heardRole = (heard: string): Role | null =>
-  /supervisor|\banm\b|सुपरवाइ|एएनएम/i.test(heard.normalize("NFC")) ? "supervisor" : /\basha\b|आशा/i.test(heard) ? "asha" : null;
+const greetingClip = ({ role, name }: { role: Role; name: string }) => (role === "asha" && /^(sunita|सुनीता)$/i.test(name) ? "sunita"
+  : role === "supervisor" && /^(sushila|सुशीला)$/i.test(name) ? "sushila" : null);
+
+// Fetched through /api/tts as soon as the name is known, so the greeting starts without a gap.
+const greetings = new Map<string, Promise<HTMLAudioElement | undefined>>();
+function greetingAudio(text: string) {
+  if (isLocalOnlyMode() || !navigator.onLine) return Promise.resolve(undefined);
+  let audio = greetings.get(text);
+  if (!audio) {
+    audio = fetch(apiUrl("/api/tts"), {
+      method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(6_000),
+      body: JSON.stringify({ text, lang: "hi-IN", ...(isGeminiMode() && { engine: "gemini" }) }),
+    }).then(async (response) => (response.ok ? new Audio(URL.createObjectURL(await response.blob())) : undefined))
+      .catch(() => undefined);
+    greetings.set(text, audio);
+    void audio.then((got) => { if (!got) greetings.delete(text); });
+  }
+  return audio;
+}
 
 const greeted = () => { try { return sessionStorage.getItem(GREETED_KEY) === "1"; } catch { return true; } };
 
@@ -95,6 +115,7 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
   const [hearing, setHearing] = useState(false);
   const [heard, setHeard] = useState("");
   const [typing, setTyping] = useState(false);
+  const [named, setNamed] = useState(false); // the name is in: only now is the role asked
   const turn = useRef(0); // a newer turn drops the one still listening
   // On a PC the new face is a judge trying the Supervisor side.
   const [judge] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
@@ -144,12 +165,6 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
     return () => { live = false; stopCamera(); };
   }, [attempt, started]);
 
-  useEffect(() => {
-    if (!found) return;
-    const timer = window.setTimeout(() => finish(found.role), FOUND_MS);
-    return () => window.clearTimeout(timer);
-  }, [found]);
-
   function finish(role: Role) {
     const orb = orbBox.current?.firstElementChild;
     if (orb) flyOrb(orb.getBoundingClientRect(), role === "asha" ? ".mic-button .mic-face" : ".supervisor-header .brand img");
@@ -174,74 +189,103 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
       orbLevel.current = 0;
     }
   }
-  // Voice first: after the question she hears the name, then which lobe.
-  async function converse(after?: Promise<unknown>) {
+  const takeName = (next: string) => {
+    setName(next);
+    setNamed(true);
+    // fetch the likely greeting now; the other role's is fetched if she is picked
+    void greetingAudio(greeting(judge ? "supervisor" : "asha", next, "hi"));
+  };
+  // Voice first: the name (spelled out if she likes), then, as its own question, the role.
+  async function converse(question?: () => Promise<unknown>) {
     const mine = ++turn.current;
-    await after;
-    if (mine !== turn.current) return;
-    if (step === "new" && !name.trim()) {
-      const said = spokenName(await listen());
-      if (mine !== turn.current || !said) return;
-      setName(said);
+    await question?.();
+    while (mine === turn.current) {
+      const said = await listen();
+      if (mine !== turn.current || !said) return; // silence: a tap on the orb asks her to listen again
+      if (step === "new" && !named) {
+        const next = spelledName(said) || spokenName(said);
+        if (next) return takeName(next);
+        continue;
+      }
+      const role = heardRole(said) ?? (judge && step === "new" && heardYes(said) ? "supervisor" : null);
+      if (role) return void chooseRef.current(role);
+      const spelled = step === "new" ? spelledName(said) : "";
+      if (spelled) takeName(spelled);
     }
-    const role = heardRole(await listen());
-    if (mine === turn.current && role && (!judge || step !== "new" || role === "supervisor")) void chooseRef.current(role);
   }
+  const askRole = () => speak(t(judge ? "faceRoleOffer" : "faceRoleAsk", undefined, "hi")).catch(() => {});
   useEffect(() => {
     if (step === "denied" && !fallback) void playClip("denied");
-    if (fallback || (step !== "new" && step !== "pick")) return;
-    void converse(step === "new" ? playClip(judge ? "new-judge" : "new-phone") : undefined);
-    return () => { turn.current++; stopListening(); stopClip(); };
-  }, [step]);
+    if (fallback || typing || (step !== "new" && step !== "pick")) return;
+    void converse(step === "pick" ? undefined : named ? askRole : () => playClip("new-phone"));
+    return () => { turn.current++; stopListening(); stopClip(); cancelSpeech(); };
+  }, [step, named, typing]);
+  // The greeting is spoken, and she moves on once it has been heard. Offline it is the caption alone.
   useEffect(() => {
-    const clip = found && greetingClip(found.name);
-    if (clip) void playClip(clip);
+    if (!found) return;
+    let live = true;
+    const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+    const text = greeting(found.role, found.name, "hi");
+    const clip = greetingClip(found);
+    const said = clip ? playClip(clip)
+      : navigator.onLine ? greetingAudio(text).then((audio) => { if (live) return speak(text, audio); }) : undefined;
+    void Promise.race([Promise.all([said, wait(FOUND_MS)]), wait(GREET_MAX_MS)]).then(() => { if (live) finish(found.role); });
+    return () => { live = false; };
   }, [found]);
 
   const title = found ? greeting(found.role, found.name)
-    : step === "denied" ? t("faceDenied") : step === "pick" ? t("faceWho") : step === "new" ? t(judge ? "introJudgeAsk" : "faceNew")
+    : step === "denied" ? t("faceDenied") : step === "pick" ? t("faceWho") : step === "new" ? t(!named ? "faceNew" : judge ? "faceRoleOffer" : "faceRoleAsk")
       : step === "scanning" ? t("faceLook") : t("faceNeedCamera");
-  const choosing = step === "pick" || step === "new";
+  const asking = step === "pick" || step === "new";
+  const choosing = step === "pick" || (step === "new" && named); // the two lobes
   const scanning = started && (step === "camera" || step === "scanning");
-  const orb: { state: OrbState; size: number } = !started ? opening.orb
+  const orb: { state: OrbState; size: number } = !started ? { state: opening.orb, size: judge ? 440 : 320 }
     : found ? { state: "roleSelect", size: 300 }
       : step === "denied" ? { state: "thinking", size: 220 }
-        // hearing the name is one orb; choosing is its two lobes (a judge on the PC has only one choice)
-        : step === "new" ? { state: hearing && !name.trim() ? "listening" : judge ? "welcome" : "roleSelect", size: 300 }
+        // hearing the name is one orb; choosing the role is its two lobes
+        : step === "new" ? { state: named ? "roleSelect" : hearing ? "listening" : "welcome", size: 300 }
           : step === "pick" ? { state: "roleSelect", size: 340 } : { state: "morphToMic", size: 200 };
   // In the "new" state, picking a role also enrols the face just scanned.
   const choose = async (role: Role) => {
     if (step !== "new") return finish(role);
-    stopListening();
-    const said = name.trim();
     turn.current++;
+    stopListening();
+    cancelSpeech();
+    const said = named ? name.trim() : "";
     await enrolFace(said || roleName(role), role).catch(() => false);
     if (!said) return finish(role);
     setFound({ role, name: said });
     setStep("found");
-    if (!greetingClip(said)) void speak(greeting(role, said, "hi")).catch(() => {}); // live voice when online, caption only offline
   };
   const chooseRef = useRef(choose);
   chooseRef.current = choose;
 
-  return <main className="face" onPointerUp={(event) => {
-    if (!started && !(event.target as Element).closest("button, [data-slot]")) opening.skip();
+  const { beat } = opening;
+  const scene = started ? "" : beat === "idle" ? " face--intro face--asleep" : beat === "wake" || beat === "w1" ? " face--intro"
+    : beat === "w7" || beat === "ask" ? " face--intro face--end" : " face--intro face--stage";
+  // the judge on the PC is offered the Supervisor first; both roles stay possible
+  const roles = judge && step === "new" ? [...ROLES].reverse() : ROLES;
+
+  return <main className={`face${scene}`} onPointerUp={(event) => {
+    if (started || (event.target as Element).closest("button")) return;
+    if (beat === "idle") opening.wake();
+    else if (!(event.target as Element).closest("[data-slot]")) opening.skip();
   }}>
     {!fallback && <LangSwitch onChange={() => setLangTick((n) => n + 1)} />}
     {!started && opening.muted && <button type="button" className="intro-sound" aria-label={t("introSound")} onClick={opening.replay}><Icon name="mute" /></button>}
-    {!started && <Threads orb=".face-orb" chips=".face .born" />}
+    {!started && <Threads orb=".face-orb" chips=".face .live .fact.is-born:not(.is-snapped) > .fact-chip" />}
     <div ref={orbBox} className={`face-orb${scanning ? " face-orb--ring" : ""}${found || choosing ? " face-orb--lobes" : ""}`} data-slot="orb-intro" {...profileLongPress}
-      {...(choosing && !fallback ? {
-        role: "button", tabIndex: 0, "aria-label": t(step === "new" ? "faceSayName" : "faceWho"),
+      {...(asking && !fallback ? {
+        role: "button", tabIndex: 0, "aria-label": t(choosing ? "faceWho" : "faceSayName"),
         onClick: () => { if (!hearing) void converse(); },
         onKeyDown: (event: { key: string }) => { if (event.key === "Enter" && !hearing) void converse(); },
       } : { "aria-hidden": true })}>
-      <LivingOrb state={orb.state} size={judge && !started ? Math.round(orb.size * 1.25) : orb.size} level={hearing ? orbLevel : opening.level}
+      <LivingOrb state={orb.state} size={orb.size} level={hearing ? orbLevel : opening.level}
         paused={step === "scanning"} /* hidden then: the GPU and CPU belong to face matching */ />
     </div>
-    {!started ? <IntroWords beat={opening.beat} onCamera={() => setStarted(true)} /> : <>
+    {!started ? <IntroStory beat={beat} onWake={opening.wake} onCamera={() => { stopClip(); setStarted(true); }} /> : <>
       <h1 aria-live="polite">{title}</h1>
-      <div className={`face-oval face-oval--${step}`} hidden={!!found || step === "denied" || choosing}>
+      <div className={`face-oval face-oval--${step}`} hidden={!!found || step === "denied" || asking}>
         <video ref={video} muted playsInline aria-hidden="true" />
         <svg className="face-ring" viewBox="0 0 100 133" preserveAspectRatio="none" aria-hidden="true">
           <ellipse cx="50" cy="66.5" rx="48" ry="64.5" />
@@ -259,22 +303,25 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
         {/* A permanently blocked camera must not lock anyone out of the app. */}
         <button type="button" className="text-button" onClick={() => setStep("pick")}>{t("faceSkip")}</button>
       </>}
-      {choosing && <div className={`face-choices${judge && step === "new" ? " face-choices--one" : ""}`}>
-        {ROLES.filter((role) => !(judge && step === "new") || role === "supervisor").map((role) => <button key={role} type="button"
+      {step === "new" && named && !typing && <div ref={bornFromOrb} key={name} className="born fact-chip face-chip">
+        <span className="tick"><Icon name="check" size={15} /></span><strong>{name}</strong>
+      </div>}
+      {choosing && <div className="face-choices">
+        {roles.map((role) => <button key={role} type="button"
           className={`face-choice face-choice--${role}`} data-role={role} onClick={() => void choose(role)}>
           {step === "new" ? <strong>{roleLabel(role)}</strong> : <><strong>{roleName(role)}</strong><span>{roleLabel(role)}</span></>}
         </button>)}
       </div>}
-      {step === "new" && <p className="face-quiet">{t("faceSaveNote")}</p>}
-      {choosing && hearing && <p className="face-heard" aria-live="polite">{heard || t("voiceListening")}</p>}
+      {asking && hearing && <p className="face-heard" aria-live="polite">{heard || t("voiceListening")}</p>}
       {step === "new" && <>
-        {name.trim() && <div ref={bornFromOrb} className="born fact-chip face-chip">
-          <span className="tick"><Icon name="check" size={15} /></span><strong>{name}</strong>
-        </div>}
+        <p className="face-quiet">{t(named ? "faceSpellHint" : "faceSaveNote")}</p>
         {typing
-          ? <input className="face-field" value={name} onChange={(event) => setName(event.target.value)} maxLength={60} autoComplete="off" autoFocus
-            placeholder={t("faceNameHint")} aria-label={t("faceNameHint")} />
-          : <button type="button" className="text-button face-quiet" onClick={() => { turn.current++; stopListening(); stopClip(); setTyping(true); }}>{t("faceTypeName")}</button>}
+          ? <form className="face-type" onSubmit={(event) => { event.preventDefault(); if (name.trim()) { takeName(name.trim()); setTyping(false); } }}>
+            <input className="face-field" value={name} onChange={(event) => setName(event.target.value)} maxLength={60} autoComplete="off" autoFocus
+              placeholder={t("faceNameHint")} aria-label={t("faceNameHint")} />
+            <button type="submit" className="button button--gold" disabled={!name.trim()}>{t("faceNameNext")}</button>
+          </form>
+          : <button type="button" className="text-button face-quiet" onClick={() => setTyping(true)}>{t("faceTypeName")}</button>}
         <button type="button" className="text-button face-quiet" onClick={() => setStep("pick")}>{t("faceNoSave")}</button>
       </>}
     </>}
