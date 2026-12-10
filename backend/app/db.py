@@ -78,6 +78,12 @@ CREATE TABLE IF NOT EXISTS claim_lines (
 CREATE INDEX IF NOT EXISTS claims_by_month ON claim_lines (created_at);
 CREATE INDEX IF NOT EXISTS claims_by_household
     ON claim_lines (household_id, code, status);
+CREATE TABLE IF NOT EXISTS faces (
+    name TEXT NOT NULL,
+    role TEXT NOT NULL,
+    descriptor TEXT NOT NULL,
+    PRIMARY KEY (name, role)
+);
 CREATE TABLE IF NOT EXISTS drafts (
     draft_id TEXT PRIMARY KEY,
     fields TEXT NOT NULL,

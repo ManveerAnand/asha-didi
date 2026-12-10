@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api, resetServerAwake, type Household } from "./api";
 import { Anm } from "./anm";
+import { signedInName } from "./face-match";
 import { getActiveLang, readSavedLang, saveLang, t, type Lang } from "./i18n";
 import { readCache, writeCache } from "./offline";
 import { LanguagePicker, SettingsPanel } from "./settings";
@@ -47,6 +48,7 @@ export function Supervisor() {
         <img src="/icons/favicon.svg" width="36" height="36" alt="" />
         <span>{t("appName")}</span>
       </a>
+      <span className="supervisor-user">{t("faceUserName", { name: signedInName("supervisor") ?? t("profileSupervisor") })}</span>
       <nav className="supervisor-nav" aria-label={t("navViewLabel")}>
         <a href="#/anm" aria-current="page">{t("supervisorClaims")}</a>
         <a href={api.claimForm()} target="_blank" rel="noreferrer">{t("anmFormButton")}</a>

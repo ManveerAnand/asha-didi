@@ -21,7 +21,8 @@ function precacheList(): Plugin {
         if (entry.isDirectory()) walk(path);
         else if (entry.name !== "sw.js") {
           const url = "/" + relative(outDir, path).replaceAll("\\", "/");
-          if (url.startsWith("/audio/")) {
+          // Face models are big: cache them per file like audio, so a slow download never fails the shell install.
+          if (url.startsWith("/audio/") || url.startsWith("/models/")) {
             const fileHash = createHash("sha256").update(readFileSync(path)).digest("hex").slice(0, 8);
             audio[url] = fileHash;
           } else {

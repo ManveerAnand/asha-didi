@@ -2,7 +2,7 @@ import json
 import os
 from datetime import date, datetime, timedelta
 from html import escape
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -1042,6 +1042,42 @@ def claim_form(month: str | None = None):
 </html>"""
 
 
+Descriptor = Annotated[float, Field(ge=-2, le=2, allow_inf_nan=False)]
+MAX_FACES = 20
+
+
+class FaceInput(BaseModel):
+    """A face descriptor with its owner. extra="forbid" keeps images out."""
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=60)
+    role: Literal["asha", "supervisor"]
+    descriptor: list[Descriptor] = Field(min_length=128, max_length=128)
+
+
+@router.post("/faces", status_code=201)
+def add_face(face: FaceInput):
+    with connect(write=True) as db:
+        db.execute("INSERT OR REPLACE INTO faces (name, role, descriptor) VALUES (?, ?, ?)",
+                   (face.name, face.role, json.dumps(face.descriptor)))
+        db.execute("DELETE FROM faces WHERE rowid NOT IN (SELECT rowid FROM faces ORDER BY rowid DESC LIMIT ?)", (MAX_FACES,))
+    return {"ok": True}
+
+
+@router.get("/faces")
+def list_faces():
+    with connect() as db:
+        return [{**dict(row), "descriptor": json.loads(row["descriptor"])}
+                for row in db.execute("SELECT name, role, descriptor FROM faces ORDER BY rowid")]
+
+
+@router.delete("/faces")
+def delete_faces():
+    with connect(write=True) as db:
+        db.execute("DELETE FROM faces")
+    return {"ok": True}
+
+
 @router.post("/workspace/reset")
 def reset_workspace():
     workspace.reset(current_workspace.get())
@@ -1056,7 +1092,7 @@ def delete_workspace(response: Response):
         workspace.delete(ws)
     else:
         with connect(write=True) as db:
-            for table in ("claim_lines", "alerts", "visits", "drafts", "households"):
+            for table in ("claim_lines", "alerts", "visits", "drafts", "households", "faces"):
                 db.execute(f"DELETE FROM {table}")
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions'").fetchone():
                 db.execute("DELETE FROM sessions")

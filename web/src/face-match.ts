@@ -1,0 +1,158 @@
+// On-device face matching: tiny face detector, tiny landmarks and a 128-number descriptor.
+// Only descriptors are kept (this device and /api/faces). No image is ever stored or uploaded.
+import type { Role } from "./face";
+
+export const MATCH_THRESHOLD = 0.5; // Euclidean distance; qa/face_match_test.ts holds the evidence.
+export const ENROL_FRAMES = 5;
+export const SCAN_TIMEOUT_MS = 6_000;
+const DB = "asha-didi-faces"; // also deleted by clearLocalData (offline.ts) and sw.js
+const STORE = "faces";
+const FORGOTTEN_KEY = "asha-didi:faces-forgotten";
+
+const USER_KEY = "asha-didi:user";
+
+export type KnownFace = { name: string; role: Role; descriptor: number[] };
+
+export function faceDistance(a: ArrayLike<number>, b: ArrayLike<number>) {
+  let sum = 0;
+  for (let i = 0; i < a.length; i += 1) sum += (a[i] - b[i]) ** 2;
+  return Math.sqrt(sum);
+}
+
+/** The nearest known face under the threshold, else null. */
+export function matchFace(descriptor: ArrayLike<number>, faces: KnownFace[]): KnownFace | null {
+  let best: KnownFace | null = null;
+  let bestDistance = MATCH_THRESHOLD;
+  for (const face of faces) {
+    const distance = faceDistance(descriptor, face.descriptor);
+    if (distance < bestDistance) [best, bestDistance] = [face, distance];
+  }
+  return best;
+}
+
+export const averageDescriptor = (samples: ArrayLike<number>[]) =>
+  Array.from({ length: samples[0].length }, (_, i) => samples.reduce((sum, s) => sum + s[i], 0) / samples.length);
+
+let models: Promise<typeof import("@vladmandic/face-api")> | undefined;
+
+/** Loaded on first use, so only the scan screen pays for it. */
+export function loadFaceModels() {
+  return models ??= (async () => {
+    const faceapi = await import("@vladmandic/face-api");
+    const { tinyFaceDetector, faceLandmark68TinyNet, faceRecognitionNet } = faceapi.nets;
+    await Promise.all([tinyFaceDetector, faceLandmark68TinyNet, faceRecognitionNet].map((net) => net.loadFromUri("/models/face")));
+    return faceapi;
+  })().catch((error) => { models = undefined; throw error; });
+}
+
+// inputSize 320: at 224 the detector can prefer a patch of clothing over the face.
+async function readDescriptor(video: HTMLVideoElement) {
+  const faceapi = await loadFaceModels();
+  const found = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 320 }))
+    .withFaceLandmarks(true).withFaceDescriptor();
+  return found ? Array.from(found.descriptor) : null;
+}
+
+async function idb<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const open = indexedDB.open(DB, 1);
+    open.onupgradeneeded = () => open.result.createObjectStore(STORE, { keyPath: ["name", "role"] });
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => resolve(open.result);
+  });
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const transaction = db.transaction(STORE, mode);
+      const request = run(transaction.objectStore(STORE));
+      transaction.oncomplete = () => resolve(request.result);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+const server = async () => (await import("./api.ts")).api;
+
+/** This device's faces; the server copy only if the device has none and nobody asked to delete them. */
+export async function knownFaces(): Promise<KnownFace[]> {
+  const local = await idb<KnownFace[]>("readonly", (store) => store.getAll()).catch(() => []);
+  if (local.length) return local;
+  try {
+    if (localStorage.getItem(FORGOTTEN_KEY)) return [];
+    return await (await server()).faces();
+  } catch {
+    return [];
+  }
+}
+
+// Descriptors of the last unrecognised face, held in memory until enrolFace or the next scan.
+let unknown: number[][] = [];
+
+/**
+ * Watches the live video until a known face (returned), up to ENROL_FRAMES of an unknown one ("new"),
+ * or the timeout with no face at all (null).
+ */
+export async function scanFace(video: HTMLVideoElement, alive: () => boolean): Promise<KnownFace | "new" | null> {
+  unknown = [];
+  const deadline = performance.now() + SCAN_TIMEOUT_MS;
+  const inTime = <T>(work: Promise<T>) => Promise.race([work,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), Math.max(0, deadline - performance.now())))]);
+  const faces = knownFaces();
+  const samples: number[][] = [];
+  while (alive() && samples.length < ENROL_FRAMES && performance.now() < deadline) {
+    const descriptor = video.readyState < 2 ? null : await inTime(readDescriptor(video));
+    if (descriptor) {
+      const match = matchFace(descriptor, await inTime(faces) ?? []);
+      if (match) return match;
+      samples.push(descriptor);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (!samples.length || !alive()) return null;
+  unknown = samples;
+  return "new";
+}
+
+/** Remembers whose face is signed in, for the greeting and the Supervisor header. */
+export function setSignedIn(user: Pick<KnownFace, "name" | "role"> | null) {
+  try {
+    if (user) localStorage.setItem(USER_KEY, JSON.stringify({ name: user.name, role: user.role }));
+    else localStorage.removeItem(USER_KEY);
+  } catch { /* storage unavailable */ }
+}
+
+/** The signed-in name for this role; null when the role was picked without a face. */
+export function signedInName(role: Role): string | null {
+  try {
+    const user = JSON.parse(localStorage.getItem(USER_KEY) ?? "null");
+    return user?.role === role ? user.name : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Saves the face from the last "new" scan under this name and role. False if there is nothing to save. */
+export async function enrolFace(name: string, role: Role): Promise<boolean> {
+  if (!unknown.length || !name.trim()) return false;
+  const face: KnownFace = { name: name.trim().slice(0, 60), role, descriptor: averageDescriptor(unknown) };
+  unknown = [];
+  setSignedIn(face);
+  try { localStorage.removeItem(FORGOTTEN_KEY); } catch { /* storage unavailable */ }
+  const upload = server().then((api) => api.addFace(face)).then(() => true, () => false);
+  try {
+    await idb("readwrite", (store) => store.put(face));
+    return true; // the server copy is best effort, so enrolment works offline
+  } catch {
+    return upload;
+  }
+}
+
+/** Deletes every stored descriptor. Throws if the server copy could not be deleted. */
+export async function forgetFaces() {
+  unknown = [];
+  setSignedIn(null);
+  try { localStorage.setItem(FORGOTTEN_KEY, "1"); } catch { /* storage unavailable */ }
+  await idb("readwrite", (store) => store.clear());
+  await (await server()).forgetFaces();
+}

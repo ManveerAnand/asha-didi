@@ -5,6 +5,7 @@ import {
 } from "./api-base";
 import type { EngineMode } from "./engine";
 import { switchUser } from "./face";
+import { forgetFaces } from "./face-match";
 import { LANG_OPTIONS, t, type Lang, type StringKey } from "./i18n";
 import { Icon } from "./ui";
 import {
@@ -106,6 +107,7 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode
   const native = isNativeApp();
   const [speechInfo, setSpeechInfo] = useState<OfflineSpeechAvailability | null>(null);
   const [packFeedback, setPackFeedback] = useState(false);
+  const [faceState, setFaceState] = useState<"idle" | "done" | "failed">("idle");
   const [serverInput, setServerInput] = useState(() => (native ? getApiBaseUrl() : ""));
   const [serverStatus, setServerStatus] = useState<"idle" | "checking" | "saved" | "invalid" | "unreachable">("idle");
   const [hasCustomServer, setHasCustomServer] = useState(() => (native ? hasCustomApiBaseUrl() : false));
@@ -272,6 +274,11 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode
       <button type="button" className="button button--outline" onClick={switchUser}>
         {t("switchUserButton")}
       </button>
+      <button type="button" className="button button--outline"
+        onClick={() => void forgetFaces().then(() => setFaceState("done"), () => setFaceState("failed"))}>
+        {t("faceForget")}
+      </button>
+      {faceState !== "idle" && <p className="anm-feedback" role="status">{t(faceState === "done" ? "faceForgotten" : "resetDemoFailed")}</p>}
       {onTour && <button type="button" className="button button--outline" disabled={!tourAvailable} onClick={onTour}>
         {t("tourReplayButton")}
       </button>}

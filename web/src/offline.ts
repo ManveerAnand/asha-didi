@@ -142,15 +142,15 @@ export async function clearLocalData(): Promise<void> {
     await Promise.allSettled([caches.delete("asha-data"), caches.delete("asha-names")]);
   }
   if (typeof indexedDB !== "undefined") {
-    await new Promise<void>((resolve) => {
+    await Promise.all(["asha-didi", "asha-didi-faces"].map((name) => new Promise<void>((resolve) => {
       try {
-        const req = indexedDB.deleteDatabase("asha-didi");
+        const req = indexedDB.deleteDatabase(name);
         req.onsuccess = () => resolve();
         req.onerror = () => resolve();
         req.onblocked = () => resolve();
       } catch {
         resolve();
       }
-    });
+    })));
   }
 }

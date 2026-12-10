@@ -48,16 +48,16 @@ async function clearUserLocalStorage() {
   await Promise.allSettled([
     caches.delete(DATA),
     caches.delete(NAMES),
-    new Promise((resolve) => {
+    ...["asha-didi", "asha-didi-faces"].map((name) => new Promise((resolve) => {
       try {
-        const req = indexedDB.deleteDatabase("asha-didi");
+        const req = indexedDB.deleteDatabase(name);
         req.onsuccess = () => resolve();
         req.onerror = () => resolve();
         req.onblocked = () => resolve();
       } catch {
         resolve();
       }
-    }),
+    })),
   ]);
 }
 

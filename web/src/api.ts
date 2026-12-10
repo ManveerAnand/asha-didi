@@ -227,6 +227,7 @@ export interface QueuedVisit {
   sync_error?: { status: number; message: string; at: string };
 }
 
+import type { KnownFace } from "./face-match";
 import { apiUrl } from "./api-base";
 import { getEngineMode, isLocalOnlyMode } from "./engine";
 import { clearLocalData, syncQueuedVisits, visitQueue } from "./offline";
@@ -367,6 +368,9 @@ export const api = {
   claims: () => request<{ lines: ClaimWithVisit[] }>("/anm/claims"),
   approve: (id: number) => request<Line>(`/anm/claims/${id}/approve`, {}),
   query: (id: number, note: string) => request<Line>(`/anm/claims/${id}/query`, { note }),
+  faces: () => request<KnownFace[]>("/faces", undefined, { timeoutMs: 2_500 }),
+  addFace: (face: KnownFace) => request<{ ok: boolean }>("/faces", face),
+  forgetFaces: () => request<{ ok: boolean }>("/faces", undefined, { method: "DELETE" }),
   resetWorkspace: () => request<{ ok: boolean }>("/workspace/reset", {}),
   deleteWorkspace: async () => {
     const result = await request<{ ok: boolean; deleted: boolean }>("/workspace", undefined, { method: "DELETE" });

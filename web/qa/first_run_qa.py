@@ -1,4 +1,6 @@
-"""First run: camera -> mock face scan -> ASHA or Supervisor app -> tour, plus denied and missing camera.
+"""First run: camera -> scan -> ASHA or Supervisor app -> tour, plus denied and missing camera.
+
+Chromium's fake camera shows no face, so scans end at the role picker; face_qa.py covers real faces.
 
 Run from asha-didi/: `cd web && npm run build && cd .. && uv run --no-project --with playwright --with-requirements backend/requirements.txt python web/qa/first_run_qa.py web/qa/first-run`
 Starts its own uvicorn (keys unset, throwaway DB) serving web/dist on :8819.
@@ -31,9 +33,6 @@ DENIED = """
 const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
 navigator.mediaDevices.getUserMedia = (c) => window.__allow ? real(c) : Promise.reject(new DOMException('no', 'NotAllowedError'));
 """
-# Headless Chromium has no FaceDetector either; these cover the browsers that do.
-SEES_FACE = "window.FaceDetector = class { async detect() { return [{}]; } };"
-SEES_NOBODY = "window.FaceDetector = class { async detect() { return []; } };"
 STOPPED = "window.__streams.length > 0 && window.__streams.every(s => s.getTracks().every(t => t.readyState === 'ended'))"
 ROLE = "localStorage.getItem('asha-didi:role')"
 
@@ -98,10 +97,11 @@ async def main():
                 await page.goto(f"{BASE}/?demo=first-run-asha")
                 await expect(page.get_by_role("heading", name="कैमरे की तरफ़ देखिए")).to_be_visible()
                 await shot(page, "scan-390")
-                await expect(page.get_by_role("heading", name="नमस्ते, सुनीता")).to_be_visible(timeout=10_000)
-                await shot(page, "found-asha-390")
+                await expect(page.get_by_role("heading", name="आप कौन हैं?")).to_be_visible(timeout=15_000)
+                await shot(page, "picker-390")
                 assert await page.evaluate(STOPPED), "camera still running after the scan"
                 assert posts == [], f"the scan sent something: {posts}"
+                await page.locator('[data-role="asha"]').click()
                 await page.get_by_role("button", name="हिन्दी").click()
                 await expect(page.locator("dialog.tour")).to_be_visible(timeout=10_000)
                 await shot(page, "asha-tour-390")
@@ -115,7 +115,7 @@ async def main():
                 await page.get_by_role("button", name="सेटिंग्स और भाषा").click()
                 await page.get_by_role("button", name="उपयोगकर्ता बदलें").click()
                 await long_press_orb(page)
-                await expect(page.get_by_role("heading", name="नमस्ते, मीना")).to_be_visible(timeout=10_000)
+                await expect(page.get_by_role("heading", name="नमस्ते, सुशीला")).to_be_visible(timeout=10_000)
                 await supervisor_home(page)
                 assert await page.evaluate(ROLE) == "supervisor"
                 await page.reload()
@@ -127,10 +127,10 @@ async def main():
                 await shot(page, "supervisor-settings-390")
 
                 # Supervisor path from the very first run.
-                page = await new_page(browser, errors, TRACK_STREAMS, SEES_FACE, options={"viewport": {"width": 1280, "height": 800}})
+                page = await new_page(browser, errors, TRACK_STREAMS, options={"viewport": {"width": 1280, "height": 800}})
                 await page.goto(f"{BASE}/?demo=first-run-anm")
                 await long_press_orb(page)
-                await expect(page.get_by_role("heading", name="नमस्ते, मीना")).to_be_visible(timeout=10_000)
+                await expect(page.get_by_role("heading", name="नमस्ते, सुशीला")).to_be_visible(timeout=10_000)
                 await page.get_by_role("button", name="हिन्दी").click()
                 await supervisor_home(page)
                 assert await page.evaluate(STOPPED)
@@ -147,15 +147,9 @@ async def main():
                 page = await new_page(browser, errors, NO_CAMERA)
                 await page.goto(f"{BASE}/?demo=first-run-nocam")
                 await expect(page.get_by_role("heading", name="आप कौन हैं?")).to_be_visible()
-                await shot(page, "picker-390")
                 await page.locator('[data-role="supervisor"]').click()
                 await page.get_by_role("button", name="हिन्दी").click()
                 await supervisor_home(page)
-                # A detector that never finds a face ends at the role picker, camera off.
-                page = await new_page(browser, errors, TRACK_STREAMS, SEES_NOBODY)
-                await page.goto(f"{BASE}/?demo=first-run-noface")
-                await expect(page.get_by_role("heading", name="आप कौन हैं?")).to_be_visible(timeout=15_000)
-                assert await page.evaluate(STOPPED)
 
                 # Permission denied: explain, retry, and a way out.
                 page = await new_page(browser, errors, DENIED)
@@ -175,11 +169,11 @@ async def main():
                 await expect(page.get_by_role("heading", name="कैमरा बंद है")).to_be_visible()
                 await page.evaluate("window.__allow = true")
                 await page.get_by_role("button", name="दोबारा कोशिश करें").click()
-                await expect(page.get_by_role("heading", name="नमस्ते, सुनीता")).to_be_visible(timeout=10_000)
+                await expect(page.get_by_role("heading", name="आप कौन हैं?")).to_be_visible(timeout=15_000)
                 await browser.close()
 
             assert not errors, f"page errors: {errors}"
-            print("OK first run: ASHA, Supervisor, switch user, deep link, no camera, no face, denied camera")
+            print("OK first run: ASHA, Supervisor, switch user, deep link, no camera, denied camera")
         finally:
             server.terminate()
             server.wait()
