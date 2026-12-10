@@ -30,7 +30,9 @@ localStorage.setItem('asha-didi:lang', 'hi');
 localStorage.setItem('asha-didi:intro-seen', '1');  // first_run_qa.py walks the intro
 const PHOTOS = %s;
 window.__streams = [];
-navigator.mediaDevices.getUserMedia = async () => {
+navigator.mediaDevices.getUserMedia = async (constraints) => {
+  // a camera only: the name question's mic request must not count as a camera left running
+  if (!constraints.video) throw new DOMException('no mic', 'NotFoundError');
   const canvas = Object.assign(document.createElement('canvas'), { width: 320, height: 420 });
   const ctx = canvas.getContext('2d');
   const image = new Image();

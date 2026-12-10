@@ -88,6 +88,8 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
   const [hearing, setHearing] = useState(false);
   // On a PC the new face is a judge trying the Supervisor side.
   const [judge] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
+  // Load the face models while she talks, so the first scan does not spend its 6 s loading them.
+  useEffect(() => { void loadFaceModels().catch(() => {}); }, []);
   const [step, setStep] = useState<"camera" | "scanning" | "denied" | "pick" | "new" | "found">("camera");
   const [found, setFound] = useState<{ role: Role; name: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
