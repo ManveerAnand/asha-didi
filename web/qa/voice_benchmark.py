@@ -37,7 +37,9 @@ from app.nlu.extract import _name_token
 from app.nlu.lexicon import tokenize
 from app.voice import sarvam, stream as voice_stream
 
-PORT = 8819
+from free_port import free_port
+
+PORT = free_port()
 BASE = f"http://127.0.0.1:{PORT}"
 WS_BASE = f"ws://127.0.0.1:{PORT}"
 

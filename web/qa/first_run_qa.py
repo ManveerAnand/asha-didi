@@ -3,7 +3,7 @@
 Chromium's fake camera shows no face, so scans end at the role picker; face_qa.py covers real faces.
 
 Run from asha-didi/: `cd web && npm run build && cd .. && uv run --no-project --with playwright --with-requirements backend/requirements.txt python web/qa/first_run_qa.py web/qa/first-run`
-Starts its own uvicorn (keys unset, throwaway DB) serving web/dist on :8819.
+Starts its own uvicorn (keys unset, throwaway DB) serving web/dist on a free port.
 """
 import asyncio
 import os
@@ -17,7 +17,9 @@ from pathlib import Path
 from playwright.async_api import async_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[2]
-PORT = 8819
+from free_port import free_port
+
+PORT = free_port()
 BASE = f"http://localhost:{PORT}"
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "web" / "qa" / "first-run")
 PHONE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "is_mobile": True, "has_touch": True}
@@ -116,7 +118,7 @@ async def main():
                 await page.get_by_role("button", name="कैमरा चालू करें").click()
                 await expect(page.get_by_role("heading", name="कैमरे की तरफ़ देखिए")).to_be_visible()
                 await shot(page, "scan-390")
-                await expect(page.get_by_role("heading", name="आप कौन हैं?")).to_be_visible(timeout=15_000)
+                await expect(page.get_by_role("heading", name="आप कौन हैं?")).to_be_visible(timeout=30_000)  # cold scan: load, shader compile, then 6 s
                 await shot(page, "picker-390")
                 assert await page.evaluate(STOPPED), "camera still running after the scan"
                 assert posts == [], f"the scan sent something: {posts}"
@@ -189,7 +191,7 @@ async def main():
                 await expect(page.get_by_role("heading", name="कैमरा बंद है")).to_be_visible()
                 await page.evaluate("window.__allow = true")
                 await page.get_by_role("button", name="दोबारा कोशिश करें").click()
-                await expect(page.get_by_role("heading", name="आप कौन हैं?")).to_be_visible(timeout=15_000)
+                await expect(page.get_by_role("heading", name="आप कौन हैं?")).to_be_visible(timeout=30_000)  # cold scan: load, shader compile, then 6 s
                 await browser.close()
 
             assert not errors, f"page errors: {errors}"

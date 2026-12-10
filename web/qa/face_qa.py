@@ -2,7 +2,7 @@
 
 The camera is a canvas showing a public-domain portrait (qa/fixtures/), so the real models run.
 Run from asha-didi/: `cd web && npm run build && cd .. && uv run --no-project --with playwright --with-requirements backend/requirements.txt python web/qa/face_qa.py web/qa/face`
-Starts its own uvicorn (keys unset, throwaway DB) serving web/dist on :8820.
+Starts its own uvicorn (keys unset, throwaway DB) serving web/dist on a free port.
 """
 import asyncio
 import base64
@@ -18,7 +18,9 @@ from pathlib import Path
 from playwright.async_api import async_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[2]
-PORT = 8820
+from free_port import free_port
+
+PORT = free_port()
 BASE = f"http://localhost:{PORT}"
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "web" / "qa" / "face")
 PHONE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "is_mobile": True, "has_touch": True}

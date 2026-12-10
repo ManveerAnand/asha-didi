@@ -1,12 +1,14 @@
-"""Two isolated demo villages, a shared ?demo link and Naya demo, against the local docker app."""
+"""Two isolated demo villages, a shared ?demo link and Naya demo, against its own uvicorn (keys unset, throwaway DB, free port) serving web/dist."""
 import asyncio
 import sys
+import tempfile
 from pathlib import Path
 
 from playwright.async_api import async_playwright
 
-BASE = "http://localhost:3000"
-OUT = Path(sys.argv[1])
+from noise_qa import BASE, start_server
+
+OUT = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).resolve().parent / "finale")
 PHONE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "is_mobile": True, "has_touch": True}
 
 
@@ -94,4 +96,10 @@ async def main():
     print("all checks passed")
 
 
-asyncio.run(main())
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
+    server = start_server(temp)
+    try:
+        asyncio.run(main())
+    finally:
+        server.kill()
+        server.wait()

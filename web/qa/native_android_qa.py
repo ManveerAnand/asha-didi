@@ -19,7 +19,9 @@ from pathlib import Path
 from playwright.async_api import async_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[2]
-PORT = 8821
+from free_port import free_port
+
+PORT = free_port()
 BASE = f"http://localhost:{PORT}"
 PHONE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "is_mobile": True, "has_touch": True}
 

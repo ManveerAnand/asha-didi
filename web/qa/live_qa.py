@@ -1,7 +1,7 @@
 """Live sync: a save in one browser context reaches another through web/src/live-sync.ts in under 3 s.
 
 Run from asha-didi/: `uv run --no-project --with playwright --with-requirements backend/requirements.txt python web/qa/live_qa.py`
-Bundles web/qa/live_harness.tsx, starts its own uvicorn (keys unset, throwaway DB) on :8819, and checks SSE,
+Bundles web/qa/live_harness.tsx, starts its own uvicorn (keys unset, throwaway DB) on a free port, and checks SSE,
 the polling fallback and the hidden-tab pause. `--tunnel` repeats the run through a cloudflared quick tunnel.
 """
 import asyncio
@@ -20,7 +20,9 @@ from playwright.async_api import async_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "web"
-PORT = 8819
+from free_port import free_port
+
+PORT = free_port()
 LOCAL = f"http://localhost:{PORT}"
 
 

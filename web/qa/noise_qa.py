@@ -44,7 +44,9 @@ from app.voice import sarvam
 from quota_and_offline_mic_qa import make_hindi_wav
 from voice_benchmark import UTTERANCES, score_fields
 
-PORT = 8822
+from free_port import free_port
+
+PORT = free_port()
 BASE = f"http://127.0.0.1:{PORT}"
 PHONE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "is_mobile": True, "has_touch": True}
 SAMPLE_RATE = 16000

@@ -3,7 +3,7 @@
 Also asserts the two modes (no orb on normal screens, hold opens orb mode) and that the orb canvas is transparent.
 
 Run from asha-didi/: `cd web && npm run build && cd .. && uv run --no-project --with playwright --with pillow --with-requirements backend/requirements.txt python web/qa/u3_shots.py ../research/design/u3`
-Starts its own uvicorn (keys unset, throwaway DB) serving web/dist on :8830. The camera is stubbed as blocked and
+Starts its own uvicorn (keys unset, throwaway DB) serving web/dist on a free port. The camera is stubbed as blocked and
 the speech recogniser as one that "hears" window.__utter word by word; everything else is the real app.
 """
 import asyncio
@@ -21,7 +21,9 @@ from PIL import Image
 from playwright.async_api import async_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
-PORT = 8830
+from free_port import free_port
+
+PORT = free_port()
 BASE = f"http://localhost:{PORT}"
 OUT = Path(sys.argv[1]).resolve()
 PHONE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "is_mobile": True, "has_touch": True}

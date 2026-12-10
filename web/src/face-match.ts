@@ -5,6 +5,7 @@ import type { Role } from "./face";
 export const MATCH_THRESHOLD = 0.5; // Euclidean distance; qa/face_match_test.ts holds the evidence.
 export const ENROL_FRAMES = 5;
 export const SCAN_TIMEOUT_MS = 6_000;
+const MODEL_TIMEOUT_MS = 20_000; // a stalled download or compile must still end at the role picker
 const DB = "asha-didi-faces"; // also deleted by clearLocalData (offline.ts) and sw.js
 const STORE = "faces";
 const FORGOTTEN_KEY = "asha-didi:faces-forgotten";
@@ -46,9 +47,22 @@ export function loadFaceModels() {
 }
 
 // inputSize 320: at 224 the detector can prefer a patch of clothing over the face.
+const detector = (faceapi: Awaited<ReturnType<typeof loadFaceModels>>) => new faceapi.TinyFaceDetectorOptions({ inputSize: 320 });
+
+let warmed: Promise<void> | undefined;
+
+/** The first inference compiles the shaders (seconds on a slow GPU), so each net runs once on a blank frame. */
+const warmFaceModels = () => warmed ??= (async () => {
+  const faceapi = await loadFaceModels();
+  const blank = Object.assign(document.createElement("canvas"), { width: 320, height: 320 });
+  await faceapi.detectSingleFace(blank, detector(faceapi));
+  await faceapi.nets.faceLandmark68TinyNet.detectLandmarks(blank);
+  await faceapi.nets.faceRecognitionNet.computeFaceDescriptor(blank);
+})().catch((error) => { warmed = undefined; throw error; });
+
 async function readDescriptor(video: HTMLVideoElement) {
   const faceapi = await loadFaceModels();
-  const found = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 320 }))
+  const found = await faceapi.detectSingleFace(video, detector(faceapi))
     .withFaceLandmarks(true).withFaceDescriptor();
   return found ? Array.from(found.descriptor) : null;
 }
@@ -95,10 +109,17 @@ let unknown: number[][] = [];
  */
 export async function scanFace(video: HTMLVideoElement, alive: () => boolean): Promise<KnownFace | "new" | null> {
   unknown = [];
+  const faces = knownFaces();
+  // The scan's 6 s mean "nobody is here", so they start only once the models can actually look.
+  let ready = false;
+  const warming = warmFaceModels().then(() => { ready = true; });
+  const limit = performance.now() + MODEL_TIMEOUT_MS;
+  while (!ready && alive() && performance.now() < limit) {
+    await Promise.race([warming, new Promise((resolve) => setTimeout(resolve, 100))]);
+  }
   const deadline = performance.now() + SCAN_TIMEOUT_MS;
   const inTime = <T>(work: Promise<T>) => Promise.race([work,
     new Promise<null>((resolve) => setTimeout(() => resolve(null), Math.max(0, deadline - performance.now())))]);
-  const faces = knownFaces();
   const samples: number[][] = [];
   while (alive() && samples.length < ENROL_FRAMES && performance.now() < deadline) {
     const descriptor = video.readyState < 2 ? null : await inTime(readDescriptor(video));

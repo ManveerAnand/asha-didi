@@ -17,7 +17,9 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
-PORT = 8767
+from free_port import free_port
+
+PORT = free_port()
 BASE = f"http://localhost:{PORT}"
 
 
