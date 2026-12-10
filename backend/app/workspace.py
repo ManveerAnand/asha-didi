@@ -107,6 +107,9 @@ def _init(ws):
     if ws and not single_file():
         tpl = _ensure_template()
         shutil.copy2(tpl, path)
+        # A millisecond seq outruns any older cursor, so open screens learn the village was (re)made.
+        with closing(sqlite3.connect(path, timeout=10)) as db, db:
+            db.execute("INSERT INTO changes (seq, type) VALUES (?, 'reset')", (time.time_ns() // 1_000_000,))
     else:
         token = workspace.set(ws)
         try:

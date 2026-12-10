@@ -94,6 +94,30 @@ CREATE TABLE IF NOT EXISTS drafts (
     transcript TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS changes (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    type TEXT NOT NULL,
+    id INTEGER,
+    at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+);
+CREATE TRIGGER IF NOT EXISTS changes_visit AFTER INSERT ON visits BEGIN
+    INSERT INTO changes (type, id) VALUES ('visit', NEW.id);
+END;
+CREATE TRIGGER IF NOT EXISTS changes_referral AFTER UPDATE OF referral_made ON visits BEGIN
+    INSERT INTO changes (type, id) VALUES ('visit', NEW.id);
+END;
+CREATE TRIGGER IF NOT EXISTS changes_alert AFTER INSERT ON alerts BEGIN
+    INSERT INTO changes (type, id) VALUES ('alert', NEW.id);
+END;
+CREATE TRIGGER IF NOT EXISTS changes_claim AFTER INSERT ON claim_lines BEGIN
+    INSERT INTO changes (type, id) VALUES ('claim', NEW.id);
+END;
+CREATE TRIGGER IF NOT EXISTS changes_claim_status AFTER UPDATE OF status ON claim_lines WHEN OLD.status != NEW.status BEGIN
+    INSERT INTO changes (type, id) VALUES ('claim', NEW.id);
+END;
+CREATE TRIGGER IF NOT EXISTS changes_household AFTER INSERT ON households BEGIN
+    INSERT INTO changes (type, id) VALUES ('household', NEW.id);
+END;
 """
 
 
