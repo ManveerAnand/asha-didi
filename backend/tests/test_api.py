@@ -107,7 +107,7 @@ def test_health_without_keys(client):
 
 
 def test_seed_today_and_month_totals(client):
-    assert client.get("/api/asha").json()["name"] == "Meena Devi"
+    assert client.get("/api/asha").json()["name"] == "Sunita Devi"
     households = client.get("/api/households").json()
     assert len(households) == 20
     assert "रमेश की पत्नी" in households[0]["aliases"]
@@ -525,7 +525,7 @@ def test_review_query_and_print_form(client):
     response = client.get("/api/claim-form")
     assert response.headers["content-type"].startswith("text/html")
     assert all(label in response.text for label in (
-        "Meena Devi", "Bakraur", summary["month"], "NHM 2025-26 dar", "ANM signature", "&lt;b&gt;Please check&lt;/b&gt;",
+        "Sunita Devi", "Bakraur", summary["month"], "NHM 2025-26 dar", "ANM signature", "&lt;b&gt;Please check&lt;/b&gt;",
     ))
     assert note not in response.text
     assert response.text.count("<tbody>") == 1

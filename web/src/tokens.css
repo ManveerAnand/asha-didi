@@ -1,47 +1,55 @@
-/* ASHA Didi Design Tokens — High-contrast, sunlight-readable public-health palette */
+/* ASHA Didi Design Tokens — warm paper, sunlight-readable (research/design/DIRECTION.md) */
 :root {
   color-scheme: light;
 
-  /* Surfaces */
-  --surface-page: #f6f7f5;
-  --surface-card: #ffffff;
-  --surface-subtle: #edf1ef;
-  --surface-backdrop: rgba(15, 29, 36, 0.68);
+  /* Surfaces: warm paper with a 3% grain */
+  --surface-page: #faf7f0;
+  --surface-card: #fffdf8;
+  --surface-subtle: #f3ede0;
+  --surface-backdrop: rgba(31, 42, 55, 0.66);
+  --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.06'/%3E%3C/svg%3E");
 
-  /* Ink (WCAG AAA on white & page surfaces) */
-  --ink-primary: #14212b;
-  --ink-secondary: #3f505c;
+  /* Ink */
+  --ink-primary: #1f2a37;
+  --ink-secondary: #52606f;
   --ink-inverse: #ffffff;
 
   /* Borders */
-  --border-subtle: #d3dce0;
-  --border-strong: #647683;
+  --border-subtle: #ebe1cd;
+  --border-strong: #8c7b60;
 
-  /* Single primary public-health brand accent (deep teal) */
-  --brand: #0e5a5a;
-  --brand-hover: #0a4646;
-  --brand-soft: #e3f2f0;
-  --brand-border: #7fb5ae;
+  /* Brand is ink on paper; saffron is the accent. The Supervisor side turns it teal (styles.css .app--anm). */
+  --brand: #1f2a37;
+  --brand-hover: #111923;
+  --brand-soft: #fdf1da;
+  --brand-border: #edc98a;
 
-  /* Warm primary action (mic & confirm — AAA dark ink on amber) */
-  --action: #f09a1a;
-  --action-hover: #df8b0e;
-  --action-soft: #fef3dc;
-  --action-border: #c57a0d;
+  /* Saffron action (dark ink on top) */
+  --action: #f59e0b;
+  --action-2: #fb923c;
+  --action-hover: #ea8f04;
+  --action-soft: #fef0d3;
+  --action-border: #d98a0b;
+
+  /* Teal: listening, and the Supervisor side (the darker one is the text-safe one) */
+  --teal: #0f766e;
+  --teal-hover: #0b5d57;
+  --teal-soft: #e1f5f1;
+  --teal-border: #7fcfc3;
 
   /* Semantic status colours — used strictly for meaning */
-  --danger: #b42318;
+  --danger: #b4321f;
   --danger-ink: #8a1b12;
-  --danger-soft: #fdf0ef;
+  --danger-soft: #fdeeea;
   --danger-border: #e5a19b;
 
   --warn: #8f4f03;
-  --warn-soft: #fef4e2;
-  --warn-border: #dfa957;
+  --warn-soft: #fdefd0;
+  --warn-border: #e0ac55;
 
   --ok: #136b3f;
-  --ok-soft: #e6f5ec;
-  --ok-border: #8ec9a7;
+  --ok-soft: #e5f3e6;
+  --ok-border: #93c7a2;
 
   /* Typography — Devanagari-first with clean offline system fallbacks */
   --font-sans: "Noto Sans Devanagari", "Kohinoor Devanagari", "Nirmala UI", system-ui, -apple-system, sans-serif;

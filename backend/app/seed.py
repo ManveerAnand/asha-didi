@@ -13,11 +13,13 @@ def seed_if_empty():
     birth_month = month_index + 1
     four_months_ago = date(birth_year, birth_month, min(today.day, monthrange(birth_year, birth_month)[1]))
     with connect(write=True) as db:
+        # Databases seeded before the ASHA was renamed
+        db.execute("UPDATE asha SET name = 'Sunita Devi' WHERE name = 'Meena Devi'")
         if db.execute("SELECT 1 FROM households LIMIT 1").fetchone():
             return
         db.execute(
             "INSERT OR IGNORE INTO asha VALUES (1, ?, ?, ?, ?, ?, ?)",
-            ("Meena Devi", "Bakraur", "Bodh Gaya", "Gaya", "Bihar", "Sushila Kumari"),
+            ("Sunita Devi", "Bakraur", "Bodh Gaya", "Gaya", "Bihar", "Sushila Kumari"),
         )
         # Ages are elapsed days. The HBNC schedule counts the day of birth as day one.
         households = [

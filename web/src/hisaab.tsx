@@ -58,20 +58,19 @@ export function Hisaab({ data, households, failed, onRetry, onSpeak, busy }: {
         <strong className="num">{money(data.awaiting_anm)}</strong>
       </div>
     </div>
-    {data.pending_followup.length > 0 && <section className="follow-up card">
+    {data.pending_followup.length > 0 && <section className="follow-up">
       <div className="follow-up-head">
-        <div className="tile-icon"><Icon name="family" size={24} /></div>
-        <div>
-          <h2>{t("hisaabStuckTitle")}</h2>
-          <strong className="num">{money(data.pending_followup_total)}</strong>
-        </div>
+        <h2>{t("hisaabStuckTitle")}</h2>
+        <strong className="num">{money(data.pending_followup_total)}</strong>
       </div>
       <ul>
         {data.pending_followup.map((line) => {
-          const text = lang === "hi"
-            ? cleanDisplaySpeech(line.reason_speech || lookupHouseholdName(line.household_id, line.name, households, lang), lang)
-            : cleanDisplaySpeech(line.reason_text || line.name, lang);
-          return <li key={line.id}>{text}</li>;
+          const name = lookupHouseholdName(line.household_id, line.name, households, lang);
+          const reason = cleanDisplaySpeech((lang === "hi" ? line.reason_speech : line.reason_text) || "", lang);
+          return <li className="card" key={line.id}>
+            <span className="follow-up-name">{name}<span className="num">{money(line.amount)}</span></span>
+            {reason && <p>{reason}</p>}
+          </li>;
         })}
       </ul>
     </section>}

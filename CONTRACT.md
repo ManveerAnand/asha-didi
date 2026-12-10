@@ -91,7 +91,7 @@ Numbers in speech are words; on screen show word + digit ("saat (7) mahine").
 
 ## Seed data (AGENT A, `seed.py`, runs automatically when the DB is empty)
 
-ASHA: `Meena Devi`, village `Bakraur`, block `Bodh Gaya`, district `Gaya`, Bihar. ANM: `Sushila Kumari`.
+ASHA: `Sunita Devi`, village `Bakraur`, block `Bodh Gaya`, district `Gaya`, Bihar. ANM: `Sushila Kumari`.
 20 households, each with `name` (Latin), `name_hi` (Devanagari), `aliases` (list, both scripts,
 e.g. husband-name form "Ramesh ki patni"), `category` (`pregnant`|`newborn`|`child`|
 `eligible_couple`), `pregnancy_month` or `child_dob` where relevant, `phone_last4`.

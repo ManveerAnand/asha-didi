@@ -113,7 +113,7 @@ async def main():
                 await page.evaluate("(texts) => { window.__fakeSpeech.push(...texts) }", [UTTERANCE, "haan likh do"])
                 await page.locator(".mic-button").click()
                 review = page.locator(".offline-review")
-                await expect(review.get_by_text("बीपी 130/85", exact=True)).to_be_visible()
+                await expect(review.locator(".reading").filter(has_text="130/85")).to_be_visible()
                 await expect(review.get_by_role("heading", name="ललिता देवी")).to_be_visible()
                 await shot(page, "3-offline-readback")
                 await expect(page.get_by_text("फ़ोन में 1 जाँच · नेट आते ही भेजूँगी")).to_be_visible(timeout=30_000)

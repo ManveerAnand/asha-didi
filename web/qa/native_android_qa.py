@@ -253,8 +253,8 @@ async def run_checks():
                 await expect(dialog).to_be_visible(timeout=8000)
                 await expect(dialog.get_by_role("heading", name="ललिता देवी")).to_be_visible(timeout=5000)
                 await expect(dialog.get_by_text("4 महीने")).to_be_visible(timeout=5000)
-                await expect(dialog.get_by_text("बीपी 130/85")).to_be_visible(timeout=5000)
-                await expect(dialog.get_by_text("आयरन की गोली")).to_be_visible(timeout=5000)
+                await expect(dialog.locator(".reading").filter(has_text="130/85")).to_be_visible(timeout=5000)
+                await expect(dialog.locator(".tag").filter(has_text="आयरन की गोली")).to_be_visible(timeout=5000)
 
                 starts = await page.evaluate("() => window.__nativeState.starts")
                 assert len(starts) >= 1, f"Expected OfflineSpeech.start call, got {starts}"

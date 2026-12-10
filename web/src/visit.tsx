@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, type ConfirmResult, type Draft, type Household, type SpokenText } from "./api";
+import { ReadingChips, readingTiles } from "./cards";
 import {
-  displaySpoken, formatReadingTags, getActiveLang,
+  displaySpoken, getActiveLang,
   lookupHouseholdName, otherLabelText, t,
 } from "./i18n";
 import { Icon, money, RateSource, serviceLabel, symptomLabel, visitTypeMeta } from "./ui";
@@ -80,7 +81,6 @@ export function Readback({ draft, households = [], review, onEditField }: {
   const age = fields.visit_type === "ANC" ? fields.pregnancy_month : fields.child_age_days;
   const unit = fields.visit_type === "ANC" ? t("draftMonthUnit") : t("draftDayUnit");
   const name = lookupHouseholdName(fields.beneficiary_id, fields.beneficiary_name, households, lang) || t("draftFallbackName");
-  const readings = formatReadingTags(fields.readings, lang);
 
   function chip(label: string, key: string, symptom = false) {
     const cls = `tag${symptom ? " tag--symptom" : ""}${onEditField ? " tag--editable" : ""} changed-field`;
@@ -116,9 +116,9 @@ export function Readback({ draft, households = [], review, onEditField }: {
       <h3>{t("draftSectionSymptoms")}</h3>
       <div className="tags">{fields.symptoms.map((item) => chip(symptomLabel(item), item, true))}</div>
     </div>}
-    {readings.length > 0 && <div className="detail-block">
+    {readingTiles(fields.readings, fields.visit_type).length > 0 && <div className="detail-block">
       <h3>{t("draftSectionReadings")}</h3>
-      <div className="tags">{readings.map((item) => chip(item, item))}</div>
+      <ReadingChips readings={fields.readings} visitType={fields.visit_type} onEdit={onEditField} />
     </div>}
     {(fields.other?.length ?? 0) > 0 && <div className="detail-block">
       <h3>{t("draftSectionOther")}</h3>
