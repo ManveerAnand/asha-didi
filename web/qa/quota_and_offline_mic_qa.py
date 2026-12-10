@@ -189,9 +189,10 @@ async def run_checks():
                 # Tap mic: AndroidOfflineNoSpeechRecognition fires `no-speech` + empty `onend`.
                 # MediaRecorder must take over immediately without showing "Theek se sunai nahi diya".
                 await page2.locator(".mic-button").click()
-                await expect(page2.get_by_text("awaaz phone mein rakh rahi hoon")).to_be_visible(timeout=10_000)
+                # A tap opens orb mode: it shows the notice, and a tap on the orb stops the recording.
+                await expect(page2.locator(".stage").get_by_text("awaaz phone mein rakh rahi hoon")).to_be_visible(timeout=10_000)
                 await page2.wait_for_timeout(2000)
-                await page2.locator(".mic-button").click()
+                await page2.locator(".stage-orb").dispatch_event("click")  # the ?debug=1 panel lies over the orb
 
                 # Checklist must open with the audio recording attached.
                 await expect(page2.get_by_role("button", name="Sirf ghar chuna, baaki awaaz se net aane par")).to_be_visible(timeout=10_000)

@@ -166,6 +166,15 @@ async def household_checks(browser, errors):
     await shot(page, "8-house-spoken-draft")
     await drop(context, page)
 
+    # Opened by voice from orb mode: the same recap, then her next words are that house's visit.
+    context, page, touch = await open_app(browser, "house-voice", errors)
+    await page.evaluate("t => window.__fakeSpeech.push(...t)", ["ललिता देवी का घर खोलो", "BP 130/85, iron ki goli di"])
+    await finger(touch, page, ".mic-button", 1500)
+    await expect(page.locator(".stage")).to_contain_text("130/85", timeout=30_000)
+    await expect(page.locator(".stage")).to_contain_text("ललिता")
+    assert page.url.endswith("#/ghar/6") or await page.locator(".readback h2").count(), page.url
+    await drop(context, page)
+
     # A danger sign is said first and shown on the recap.
     context, page, touch = await open_app(browser, "house-danger", errors)
     await page.locator('button[aria-label="लिखकर बताइए"], .voice-side').first.click()

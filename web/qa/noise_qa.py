@@ -485,7 +485,8 @@ async def run_browser_checks(temp_dir: Path) -> None:
             f"--use-file-for-fake-audio-capture={noisy_wav}",
             "--autoplay-policy=no-user-gesture-required",
         ])
-        ctx = await browser_noisy.new_context(**PHONE, permissions=["microphone"])
+        # Flat CSS orb: headless draws the WebGL one in software, which starves the 25 ms VAD timer (40/s -> 7/s; a GPU holds 40/s).
+        ctx = await browser_noisy.new_context(**PHONE, permissions=["microphone"], reduced_motion="reduce")
         await ctx.add_init_script("try { localStorage.setItem('asha-didi:tour-seen', '1'); localStorage.setItem('asha-didi:lang', 'hi'); } catch {}")
         await ctx.add_init_script(MIC_CONSTRAINTS_SPY)
 
@@ -529,7 +530,7 @@ async def run_browser_checks(temp_dir: Path) -> None:
         # 1. Tap-to-talk with 10 dB SNR noisy Hindi WAV.
         await page.locator(".mic-button").click()
         # Wait specifically for the Draft review card (not Today's home list heading).
-        await expect(page.get_by_role("button", name="हाँ, लिख दीजिए")).to_be_visible(timeout=20_000)
+        await expect(page.locator(".stage").get_by_role("button", name="हाँ, लिख दीजिए")).to_be_visible(timeout=20_000)
         await expect(page.get_by_role("heading", name="ललिता देवी").first).to_be_visible(timeout=5_000)
 
         # Check getUserMedia constraints.
@@ -553,14 +554,18 @@ async def run_browser_checks(temp_dir: Path) -> None:
         await page.wait_for_timeout(500)
         stt_mode["mode"] = "garbled_raw"
         await page.locator(".mic-button").click()
-        await expect(page.get_by_text("आवाज़ साफ़ नहीं आई")).to_be_visible(timeout=12_000)
+        await expect(page.locator(".stage").get_by_text("सुनाई नहीं दिया")).to_be_visible(timeout=12_000)
         assert await page.locator(".draft-card").count() == 0, "Garbled transcript must never create a draft!"
         garble_events = await page.evaluate("() => (window.__ashaDebugLog || []).filter(e => e.event === 'stt:garbled')")
         assert garble_events, "Expected stt:garbled diagnostic event"
-        print("OK BROWSER TEST B (garbled transcript rejection): honest 'आवाज़ साफ़ नहीं आई', 0 drafts guessed")
+        print("OK BROWSER TEST B (garbled transcript rejection): orb stays with an honest 'सुनाई नहीं दिया', 0 drafts guessed")
 
         # 3. Push-to-talk API (startHold / endHold) via window.__ashaVoiceApi in ?debug=1.
         stt_mode["mode"] = "ok"
+        # Reload first: Didi is still saying the not-heard line, and a raw startHold throws no-speech while she talks.
+        await page.goto(f"{BASE}/?demo=noise-ptt&debug=1")
+        await page.wait_for_selector(".brand")
+        await page.wait_for_timeout(500)
         ptt_result = await page.evaluate("""async () => {
           const api = window.__ashaVoiceApi;
           if (!api) return { error: 'missing-api' };
@@ -607,7 +612,7 @@ async def run_browser_checks(temp_dir: Path) -> None:
             f"--use-file-for-fake-audio-capture={cough_wav}",
             "--autoplay-policy=no-user-gesture-required",
         ])
-        ctx2 = await browser_cough.new_context(**PHONE, permissions=["microphone"])
+        ctx2 = await browser_cough.new_context(**PHONE, permissions=["microphone"], reduced_motion="reduce")
         await ctx2.add_init_script("try { localStorage.setItem('asha-didi:tour-seen', '1'); localStorage.setItem('asha-didi:lang', 'hi'); } catch {}")
         cough_stt_calls = 0
 
