@@ -278,35 +278,43 @@ async def speak(text: str, on_pcm=None) -> bytes:
     # shortcut: concurrent misses queue behind one socket; add a small pool if more than one phone speaks at once.
     lock = _locks.setdefault(asyncio.get_running_loop(), asyncio.Lock())
     async with lock:
-        for key in _ready_keys("live"):
-            done = False
-            stream = _Stream(text, on_pcm) if on_pcm else None
-            try:
-                pcm, heard = await _read(key, text, stream)
-                if stream:
-                    stream.feed(pcm, heard, last=True)
-                    on_pcm(None)
-                done = True
-            except Exception as exc:
-                if _is_quota(exc) and not (stream and stream.sent):
-                    _cool("live", key)
-                    continue
-                raise GeminiError(str(exc) if isinstance(exc, GeminiError) else type(exc).__name__) from None
-            finally:
-                if not done:
-                    await _drop()  # late audio from this turn must never leak into the next one
-            wav = await asyncio.to_thread(_wav, pcm)
-            # Live's own transcript often stops after a few words while the audio is whole, so listen to the audio.
-            if matches(text, heard):
-                return wav
-            checked = await transcribe(wav, "audio/wav", CHECK_PROMPT)
-            if matches(text, checked):
-                return wav
-            _usage["rejected"] += 1
-            # The pair holds the spoken reply, names included; it stays in this machine's log.
-            logger.warning("Gemini Live rejected: wanted %r, live heard %r, audio check heard %r", text, heard, checked)
-            await _drop()
-            raise GeminiError("transcript mismatch")
+        pcm, heard = await _say(text, on_pcm)
+    # Checked outside the lock, so the next sentence does not wait for this one's check.
+    wav = await asyncio.to_thread(_wav, pcm)
+    # Live's own transcript often stops after a few words while the audio is whole, so listen to the audio.
+    if matches(text, heard):
+        return wav
+    checked = await transcribe(wav, "audio/wav", CHECK_PROMPT)
+    if matches(text, checked):
+        return wav
+    _usage["rejected"] += 1
+    # The pair holds the spoken reply, names included; it stays in this machine's log.
+    logger.warning("Gemini Live rejected: wanted %r, live heard %r, audio check heard %r", text, heard, checked)
+    async with lock:
+        await _drop()  # a session that misread once keeps that history
+    raise GeminiError("transcript mismatch")
+
+
+async def _say(text, on_pcm):
+    """One Live turn on the first key that works. The caller holds the lock."""
+    for key in _ready_keys("live"):
+        done = False
+        stream = _Stream(text, on_pcm) if on_pcm else None
+        try:
+            pcm, heard = await _read(key, text, stream)
+            if stream:
+                stream.feed(pcm, heard, last=True)
+                on_pcm(None)
+            done = True
+            return pcm, heard
+        except Exception as exc:
+            if _is_quota(exc) and not (stream and stream.sent):
+                _cool("live", key)
+                continue
+            raise GeminiError(str(exc) if isinstance(exc, GeminiError) else type(exc).__name__) from None
+        finally:
+            if not done:
+                await _drop()  # late audio from this turn must never leak into the next one
     raise GeminiError("no key available")
 
 

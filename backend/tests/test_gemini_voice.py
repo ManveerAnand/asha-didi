@@ -312,3 +312,26 @@ def test_gemini_stt_uses_no_sarvam_and_offline_sync_follows_the_mode(setup, monk
                          audio=base64.b64encode(b"opus").decode())
     assert asyncio.run(server_transcript(visit)) == "ममता तीन महीने"
     saaras.assert_not_awaited()
+
+
+def test_a_slow_check_does_not_hold_up_the_next_sentence(setup, monkeypatch):
+    sockets = setup[2]
+    sockets[0].heard = "ममता"  # Live's own transcript is cut short, so the audio check runs
+
+    async def run():
+        release = asyncio.Event()
+
+        async def slow_check(audio, content_type, prompt):
+            await release.wait()
+            return TEXT
+
+        monkeypatch.setattr(gemini, "transcribe", slow_check)
+        first = asyncio.create_task(gemini.speak(TEXT))
+        await asyncio.sleep(0.05)
+        done = asyncio.Event()
+        second = asyncio.create_task(gemini.speak(TEXT, lambda piece: piece is None and done.set()))
+        await asyncio.wait_for(done.wait(), 1)  # its audio is out while the first is still being checked
+        release.set()
+        await asyncio.gather(first, second, return_exceptions=True)
+
+    asyncio.run(run())
