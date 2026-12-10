@@ -102,7 +102,8 @@ export function HouseholdScreen({ id, added, offline, reloadKey = 0, busy, onOpe
           <Icon name="phone" size={20} /> {t("householdCallFamily")}
         </a>}
       </div>
-      <section className="card household-history">
+      {/* A single visit is already on the recap card above. */}
+      {detail.recent_visits.length !== 1 && <section className="card household-history">
         <h2>{t("householdHistory")}</h2>
         {detail.recent_visits.length ? <ol className="household-timeline">
           {detail.recent_visits.slice(0, 5).map((visit) => <li key={visit.id}>
@@ -116,7 +117,7 @@ export function HouseholdScreen({ id, added, offline, reloadKey = 0, busy, onOpe
             </div>
           </li>)}
         </ol> : <p>{t("householdNoHistory")}</p>}
-      </section>
+      </section>}
       <section className="card household-history">
         <div className="section-heading">
           <h2>{t("householdIncentives")}</h2>
