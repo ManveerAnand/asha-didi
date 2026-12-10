@@ -104,19 +104,26 @@ def warm_template() -> Path:
 
 def _init(ws):
     path = db_path(ws)
-    if ws and not single_file():
-        tpl = _ensure_template()
-        shutil.copy2(tpl, path)
+    new = not path.exists()  # a village that already exists keeps its data across restarts
+    if new and ws and not single_file():
+        # Built aside and renamed in, so a restart mid-copy never leaves a half-made village.
+        draft = path.with_name(path.name + ".new")
+        shutil.copy2(_ensure_template(), draft)
         # A millisecond seq outruns any older cursor, so open screens learn the village was (re)made.
-        with closing(sqlite3.connect(path, timeout=10)) as db, db:
+        with closing(sqlite3.connect(draft, timeout=10)) as db, db:
             db.execute("INSERT INTO changes (seq, type) VALUES (?, 'reset')", (time.time_ns() // 1_000_000,))
+        for leftover in _files(ws)[1:]:
+            leftover.unlink(missing_ok=True)
+        draft.replace(path)
     else:
         token = workspace.set(ws)
         try:
-            create_tables()
-            seed_if_empty()
+            create_tables()  # also brings an older village up to the current schema
+            if new:
+                seed_if_empty()
         finally:
             workspace.reset(token)
+        os.utime(path)
     _ready.add(ws)
 
 
