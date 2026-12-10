@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ClaimCode, ClaimStatus, Service, Symptom, VisitType } from "./api";
 import {
   claimLabelText, formatShortDate, getActiveLang, serviceLabelText,
@@ -85,6 +85,25 @@ export const symptomGroups: Partial<Record<VisitType, Symptom[]>> = {
 symptomGroups.IMMUNISATION = symptomGroups.HBNC;
 
 export const money = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
+/** Counts to `value`, from wherever it was last. Instant with reduced motion. */
+export function useCountUp(value: number, ms = 900) {
+  const [shown, setShown] = useState(0);
+  const current = useRef(0);
+  useEffect(() => {
+    const from = current.current;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const start = performance.now();
+    let frame = requestAnimationFrame(function tick(now) {
+      const left = still ? 0 : Math.max(0, 1 - (now - start) / ms);
+      current.current = Math.round(value - (value - from) * left ** 3);
+      setShown(current.current);
+      if (left) frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [value, ms]);
+  return shown;
+}
+
 export const shortDate = (date: string) => formatShortDate(date, getActiveLang());
 
 export function RateSource() {

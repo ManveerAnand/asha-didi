@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type MouseEventHandler, type ReactNode } f
 import type { Today } from "./api";
 import { formatShortDateCompact, getActiveLang, t } from "./i18n";
 import { ProgressRing, TodayTriage, todayProgress } from "./today";
-import { Icon, money, shortDate } from "./ui";
+import { Icon, money, shortDate, useCountUp } from "./ui";
 import type { useHold } from "./stage";
 import { VoiceOrb, type VoicePhase } from "./voice-orb";
 
@@ -61,6 +61,7 @@ export function Home({ today, updatedAt, earned, highlighted, offline, failed, o
   const hour = new Date().getHours();
   const salutation = hour < 12 ? t("greetMorning") : hour < 17 ? t("greetAfternoon") : t("greetEvening");
   const Container = sidebar ? "div" : "main";
+  const counted = useCountUp(earned ?? 0);
   return <Container className="home">
     {!sidebar && <div className="home-side">
       <section className="greeting">
@@ -78,7 +79,7 @@ export function Home({ today, updatedAt, earned, highlighted, offline, failed, o
           <div className="earned-icon"><Icon name="purse" size={24} /></div>
           <div className="earned-main">
             <span>{t("homeEarnedLabel")}</span>
-            <strong className="num">{earned === null ? t("homeViewHisaab") : money(earned)}</strong>
+            <strong className="num">{earned === null ? t("homeViewHisaab") : money(counted)}</strong>
           </div>
           <Icon name="arrow" size={22} />
         </a>

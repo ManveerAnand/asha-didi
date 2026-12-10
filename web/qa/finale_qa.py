@@ -12,7 +12,7 @@ PHONE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "i
 
 async def new_page(browser, path="/", **options):
     context = await browser.new_context(**PHONE, **options)
-    await context.add_init_script("try { localStorage.setItem('asha-didi:tour-seen', '1') } catch {}")
+    await context.add_init_script("try { localStorage.setItem('asha-didi:tour-seen', '1'); localStorage.setItem('asha-didi:lang', 'hi') } catch {}")
     page = await context.new_page()
     await page.goto(BASE + path)
     await page.wait_for_selector(".brand")
@@ -81,7 +81,7 @@ async def main():
         await a.screenshot(path=OUT / "finale-after-reset-390.png")
 
         desk = await browser.new_context(viewport={"width": 1440, "height": 900})
-        await desk.add_init_script("try { localStorage.setItem('asha-didi:tour-seen', '1') } catch {}")
+        await desk.add_init_script("try { localStorage.setItem('asha-didi:tour-seen', '1'); localStorage.setItem('asha-didi:lang', 'hi') } catch {}")
         page = await desk.new_page()
         await page.goto(BASE + "/?demo=jury-1")
         await page.wait_for_timeout(1500)

@@ -3,9 +3,9 @@ import { useEffect, useState } from "react";
 import { api, resetServerAwake, type Household } from "./api";
 import { Anm } from "./anm";
 import { signedInName } from "./face-match";
-import { getActiveLang, readSavedLang, saveLang, t, type Lang } from "./i18n";
+import { getActiveLang, saveLang, t, type Lang } from "./i18n";
 import { readCache, writeCache } from "./offline";
-import { LanguagePicker, SettingsPanel } from "./settings";
+import { SettingsPanel } from "./settings";
 import { applyTextScale, Icon, readTextScale } from "./ui";
 import { Sheet } from "./visit";
 
@@ -13,7 +13,6 @@ const desktopQuery = "(min-width: 1024px)";
 
 export function Supervisor() {
   const [lang, setLang] = useState<Lang>(getActiveLang);
-  const [showLangPicker, setShowLangPicker] = useState(() => !readSavedLang());
   const [textScale, setTextScale] = useState(readTextScale);
   const [desktop, setDesktop] = useState(() => window.matchMedia(desktopQuery).matches);
   const [households, setHouseholds] = useState(() => readCache<Household[]>("households") ?? []);
@@ -23,7 +22,6 @@ export function Supervisor() {
   function chooseLang(next: Lang) {
     saveLang(next);
     setLang(next);
-    setShowLangPicker(false);
   }
 
   useEffect(() => {
@@ -63,6 +61,5 @@ export function Supervisor() {
         onTextScale={(next) => { applyTextScale(next); setTextScale(next); }}
         onServerChanged={() => { resetServerAwake(); setVersion((v) => v + 1); }} />
     </Sheet>}
-    {showLangPicker && <LanguagePicker current={lang} onSelect={chooseLang} />}
   </div>;
 }

@@ -35,6 +35,8 @@ navigator.mediaDevices.getUserMedia = (c) => window.__allow ? real(c) : Promise.
 """
 STOPPED = "window.__streams.length > 0 && window.__streams.every(s => s.getTracks().every(t => t.readyState === 'ended'))"
 ROLE = "localStorage.getItem('asha-didi:role')"
+# A device that has heard the intro and chosen Hindi.
+SEEN = "localStorage.setItem('asha-didi:intro-seen', '1'); localStorage.setItem('asha-didi:lang', 'hi')"
 
 
 def start_server(temp):
@@ -90,11 +92,20 @@ async def main():
                 fake = ["--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"]
                 browser = await p.chromium.launch(args=[*fake, "--use-fake-ui-for-media-stream"])
 
-                # ASHA path: scan -> language -> tour -> app without an ANM entry.
+                # ASHA path: intro -> scan -> tour -> app without an ANM entry.
                 page = await new_page(browser, errors, TRACK_STREAMS)
                 posts = []
                 page.on("request", lambda req: posts.append(req.url) if req.method != "GET" else None)
                 await page.goto(f"{BASE}/?demo=first-run-asha")
+                # English by default, with the three-way switch; a tap skips to the camera ask.
+                await expect(page.locator(".lang-switch [aria-pressed='true']")).to_have_text("EN")
+                await page.locator(".lang-switch").get_by_role("button", name="हिं").click()
+                await expect(page.locator(".intro-line")).to_contain_text("आशा दीदी", timeout=5_000)
+                await shot(page, "intro-hello-390")
+                assert await page.evaluate("window.__streams.length") == 0, "camera opened before she asked"
+                await page.mouse.click(195, 700)
+                await expect(page.get_by_role("heading", name="पहले आपको पहचान लूँ?")).to_be_visible()
+                await page.get_by_role("button", name="कैमरा चालू करें").click()
                 await expect(page.get_by_role("heading", name="कैमरे की तरफ़ देखिए")).to_be_visible()
                 await shot(page, "scan-390")
                 await expect(page.get_by_role("heading", name="आप कौन हैं?")).to_be_visible(timeout=15_000)
@@ -102,7 +113,6 @@ async def main():
                 assert await page.evaluate(STOPPED), "camera still running after the scan"
                 assert posts == [], f"the scan sent something: {posts}"
                 await page.locator('[data-role="asha"]').click()
-                await page.get_by_role("button", name="हिन्दी").click()
                 await expect(page.locator("dialog.tour")).to_be_visible(timeout=10_000)
                 await shot(page, "asha-tour-390")
                 assert await page.evaluate(ROLE) == "asha"
@@ -115,7 +125,7 @@ async def main():
                 await page.get_by_role("button", name="सेटिंग्स और भाषा").click()
                 await page.get_by_role("button", name="उपयोगकर्ता बदलें").click()
                 await long_press_orb(page)
-                await expect(page.get_by_role("heading", name="नमस्ते, सुशीला")).to_be_visible(timeout=10_000)
+                await expect(page.get_by_role("heading", name="नमस्ते सुशीला जी!")).to_be_visible(timeout=10_000)
                 await supervisor_home(page)
                 assert await page.evaluate(ROLE) == "supervisor"
                 await page.reload()
@@ -127,11 +137,10 @@ async def main():
                 await shot(page, "supervisor-settings-390")
 
                 # Supervisor path from the very first run.
-                page = await new_page(browser, errors, TRACK_STREAMS, options={"viewport": {"width": 1280, "height": 800}})
+                page = await new_page(browser, errors, SEEN, TRACK_STREAMS, options={"viewport": {"width": 1280, "height": 800}})
                 await page.goto(f"{BASE}/?demo=first-run-anm")
                 await long_press_orb(page)
-                await expect(page.get_by_role("heading", name="नमस्ते, सुशीला")).to_be_visible(timeout=10_000)
-                await page.get_by_role("button", name="हिन्दी").click()
+                await expect(page.get_by_role("heading", name="नमस्ते सुशीला जी!")).to_be_visible(timeout=10_000)
                 await supervisor_home(page)
                 assert await page.evaluate(STOPPED)
                 await shot(page, "supervisor-1280")
@@ -144,15 +153,14 @@ async def main():
                 await expect(page.locator(".face")).to_be_visible()
 
                 # No camera: role picker.
-                page = await new_page(browser, errors, NO_CAMERA)
+                page = await new_page(browser, errors, SEEN, NO_CAMERA)
                 await page.goto(f"{BASE}/?demo=first-run-nocam")
                 await expect(page.get_by_role("heading", name="आप कौन हैं?")).to_be_visible()
                 await page.locator('[data-role="supervisor"]').click()
-                await page.get_by_role("button", name="हिन्दी").click()
                 await supervisor_home(page)
 
                 # Permission denied: explain, retry, and a way out.
-                page = await new_page(browser, errors, DENIED)
+                page = await new_page(browser, errors, SEEN, DENIED)
                 await page.goto(f"{BASE}/?demo=first-run-denied")
                 await expect(page.get_by_role("heading", name="कैमरा बंद है")).to_be_visible()
                 await shot(page, "denied-390")
@@ -160,11 +168,10 @@ async def main():
                 await expect(page.get_by_role("heading", name="कैमरा बंद है")).to_be_visible()
                 await page.get_by_role("button", name="बिना कैमरा आगे बढ़ें").click()
                 await page.locator('[data-role="asha"]').click()
-                await page.get_by_role("button", name="हिन्दी").click()
                 await expect(page.locator("dialog.tour")).to_be_visible(timeout=10_000)
 
                 # Retry after allowing the camera scans normally.
-                page = await new_page(browser, errors, DENIED)
+                page = await new_page(browser, errors, SEEN, DENIED)
                 await page.goto(f"{BASE}/?demo=first-run-retry")
                 await expect(page.get_by_role("heading", name="कैमरा बंद है")).to_be_visible()
                 await page.evaluate("window.__allow = true")

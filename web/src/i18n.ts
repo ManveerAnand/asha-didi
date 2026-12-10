@@ -1,6 +1,6 @@
 import type {
   Category, ClaimCode, ClaimStatus, Household, HouseholdCard,
-  Readings, Service, SpokenText, Symptom, TodayItem, VisitType,
+  Service, SpokenText, Symptom, TodayItem, VisitType,
 } from "./api";
 
 export type Lang = "hi" | "hinglish" | "en";
@@ -35,7 +35,7 @@ const hi = {
   greetMorning: "सुप्रभात",
   greetAfternoon: "नमस्ते",
   greetEvening: "शुभ संध्या",
-  greetLine: "{salutation}, मीना दीदी",
+  greetLine: "{salutation}, सुनीता दीदी",
   navAsha: "आशा",
   navAnm: "सुपरवाइज़र",
   navViewLabel: "स्क्रीन चुनें",
@@ -43,8 +43,21 @@ const hi = {
   profileSupervisor: "सुशीला",
   faceUserName: "{name} जी",
   faceNeedCamera: "पहचान के लिए कैमरा चाहिए",
+  introHello: "नमस्ते! मैं हूँ आशा दीदी — आशा बहनों की साथी।",
+  introVisit: "आप बस बोलिए, मैं विज़िट लिख दूँगी",
+  introDanger: "ख़तरे के संकेत बताऊँगी",
+  introMoney: "और पूरा हिसाब रखूँगी",
+  introCameraAsk: "पहले आपको पहचान लूँ?",
+  introCameraButton: "कैमरा चालू करें",
+  introVisitName: "ललिता · 4 महीने",
+  introDangerAction: "बीपी बहुत ज़्यादा — आज ही पी एच सी ले जाइए",
   faceLook: "कैमरे की तरफ़ देखिए",
-  faceFound: "नमस्ते, {name}",
+  greetAsha: "नमस्ते {name} दीदी!",
+  greetSupervisor: "नमस्ते {name} जी!",
+  faceRecognised: "पहचान हो गई",
+  faceNameHint: "आपका नाम",
+  faceSayName: "नाम बोलिए",
+  introJudgeAsk: "क्या आप सुपरवाइज़र बनकर देखेंगे? कैमरे की तरफ़ देखिए और अपना नाम बताइए।",
   faceDenied: "कैमरा बंद है",
   faceDeniedBody: "आपको पहचानने के लिए कैमरे की अनुमति दीजिए।",
   faceRetry: "दोबारा कोशिश करें",
@@ -65,7 +78,7 @@ const hi = {
   readingPads: "पैड/दिन",
   readingFeeds: "दूध/दिन",
   readingUrine: "पेशाब/दिन",
-  faceNew: "नया चेहरा। आप कौन हैं?",
+  faceNew: "आप नई हैं — अपना नाम बताइए?",
   faceSaveNote: "भूमिका चुनते ही आपका चेहरा पहचान के लिए सहेजा जाएगा। फ़ोटो नहीं रखी जाती।",
   faceNoSave: "बिना सहेजे आगे बढ़ें",
   faceForget: "चेहरा हटाएँ",
@@ -81,8 +94,6 @@ const hi = {
   resetDemoBusy: "शुरू हो रहा है…",
   resetDemoFailed: "अभी नहीं हो पाया। फिर कोशिश करें।",
 
-  langPickerTitle: "अपनी भाषा चुनिए",
-  langPickerHint: "आप इसे बाद में सेटिंग्स से कभी भी बदल सकती हैं।",
   langSectionTitle: "भाषा",
   textSizeTitle: "अक्षरों का आकार",
   textSizeSmaller: "छोटा",
@@ -440,7 +451,7 @@ const hinglish: Record<StringKey, string> = {
   greetMorning: "Suprabhat",
   greetAfternoon: "Namaste",
   greetEvening: "Shubh sandhya",
-  greetLine: "{salutation}, Meena didi",
+  greetLine: "{salutation}, Sunita didi",
   navAsha: "ASHA",
   navAnm: "Supervisor",
   navViewLabel: "Screen chunein",
@@ -448,8 +459,21 @@ const hinglish: Record<StringKey, string> = {
   profileSupervisor: "Sushila",
   faceUserName: "{name} ji",
   faceNeedCamera: "Pehchaan ke liye camera chahiye",
+  introHello: "Namaste! Main hoon ASHA Didi — ASHA behno ki saathi.",
+  introVisit: "Aap bas boliye, main visit likh doongi",
+  introDanger: "Khatre ke sanket bataoongi",
+  introMoney: "Aur poora hisaab rakhoongi",
+  introCameraAsk: "Pehle aapko pehchaan loon?",
+  introCameraButton: "Camera chalu karein",
+  introVisitName: "Lalita · 4 mahine",
+  introDangerAction: "BP bahut zyada — aaj hi PHC le jaiye",
   faceLook: "Camera ki taraf dekhiye",
-  faceFound: "Namaste, {name}",
+  greetAsha: "Namaste {name} didi!",
+  greetSupervisor: "Namaste {name} ji!",
+  faceRecognised: "Pehchaan ho gayi",
+  faceNameHint: "Aapka naam",
+  faceSayName: "Naam boliye",
+  introJudgeAsk: "Kya aap supervisor bankar dekhenge? Camera ki taraf dekhiye aur apna naam bataiye.",
   faceDenied: "Camera band hai",
   faceDeniedBody: "Aapko pehchaanne ke liye camera ki anumati dijiye.",
   faceRetry: "Dobara koshish karein",
@@ -470,7 +494,7 @@ const hinglish: Record<StringKey, string> = {
   readingPads: "Pad/din",
   readingFeeds: "Doodh/din",
   readingUrine: "Peshab/din",
-  faceNew: "Naya chehra. Aap kaun hain?",
+  faceNew: "Aap nayi hain — apna naam bataiye?",
   faceSaveNote: "Role chunte hi aapka chehra pehchaan ke liye save hoga. Photo nahi rakhi jaati.",
   faceNoSave: "Bina save kiye aage badhein",
   faceForget: "Chehra hatayein",
@@ -486,8 +510,6 @@ const hinglish: Record<StringKey, string> = {
   resetDemoBusy: "Ho raha hai…",
   resetDemoFailed: "Abhi nahi ho paaya. Phir koshish karein.",
 
-  langPickerTitle: "Apni bhasha chuniye",
-  langPickerHint: "Aap ise baad mein settings se kabhi bhi badal sakti hain.",
   langSectionTitle: "Bhasha",
   textSizeTitle: "Akshar ka aakaar",
   textSizeSmaller: "Chhota",
@@ -843,7 +865,7 @@ const en: Record<StringKey, string> = {
   greetMorning: "Good morning",
   greetAfternoon: "Good afternoon",
   greetEvening: "Good evening",
-  greetLine: "{salutation}, Meena",
+  greetLine: "{salutation}, Sunita",
   navAsha: "ASHA",
   navAnm: "Supervisor",
   navViewLabel: "Switch role",
@@ -851,8 +873,21 @@ const en: Record<StringKey, string> = {
   profileSupervisor: "Sushila",
   faceUserName: "{name}",
   faceNeedCamera: "Camera needed to recognise you",
+  introHello: "Hello! I'm ASHA Didi, a companion for ASHA workers.",
+  introVisit: "Just speak, and I'll write the visit",
+  introDanger: "I'll warn you of danger signs",
+  introMoney: "And I'll keep your full accounts",
+  introCameraAsk: "Shall I recognise you first?",
+  introCameraButton: "Turn on the camera",
+  introVisitName: "Lalita · 4 months",
+  introDangerAction: "BP is very high — take her to the PHC today",
   faceLook: "Look at the camera",
-  faceFound: "Hello, {name}",
+  greetAsha: "Hello {name} didi!",
+  greetSupervisor: "Hello {name} ji!",
+  faceRecognised: "Recognised",
+  faceNameHint: "Your name",
+  faceSayName: "Say your name",
+  introJudgeAsk: "Would you like to try being the Supervisor? Look at the camera and say your name.",
   faceDenied: "Camera is off",
   faceDeniedBody: "Allow the camera so you can be recognised.",
   faceRetry: "Try again",
@@ -873,7 +908,7 @@ const en: Record<StringKey, string> = {
   readingPads: "Pads/day",
   readingFeeds: "Feeds/day",
   readingUrine: "Wet diapers/day",
-  faceNew: "New face. Who are you?",
+  faceNew: "You're new. What's your name?",
   faceSaveNote: "Choosing a role saves your face for recognition. No photo is kept.",
   faceNoSave: "Continue without saving",
   faceForget: "Delete saved faces",
@@ -889,8 +924,6 @@ const en: Record<StringKey, string> = {
   resetDemoBusy: "Resetting…",
   resetDemoFailed: "Could not reset right now. Please try again.",
 
-  langPickerTitle: "Choose your language",
-  langPickerHint: "You can change this anytime in Settings.",
   langSectionTitle: "Language",
   textSizeTitle: "Text size",
   textSizeSmaller: "Smaller",
@@ -1240,7 +1273,7 @@ const en: Record<StringKey, string> = {
 
 const DICT: Record<Lang, Record<StringKey, string>> = { hi, hinglish, en };
 const LANG_IDX: Record<Lang, 0 | 1 | 2> = { hi: 0, hinglish: 1, en: 2 };
-let activeLang: Lang = "hi";
+let activeLang: Lang = "en";
 
 export function isValidLang(value: string | null | undefined): value is Lang {
   return value === "hi" || value === "hinglish" || value === "en";
@@ -1498,22 +1531,6 @@ export function displayTodayReason(item: TodayItem, lang: Lang = activeLang): st
   return cleanDisplaySpeech(item.why_text || item.reason_text, "hinglish");
 }
 
-export function formatReadingTags(r: Readings = {}, lang: Lang = activeLang): string[] {
-  const idx = LANG_IDX[lang];
-  const rows: ReadonlyArray<[boolean, Tri]> = [
-    [r.temp_f !== undefined, [`तापमान ${r.temp_f}°`, `Taapmaan ${r.temp_f}°F`, `Temp ${r.temp_f}°F`]],
-    [r.bp_sys !== undefined, [`बीपी ${r.bp_sys}${r.bp_dia !== undefined ? `/${r.bp_dia}` : ""}`, `BP ${r.bp_sys}${r.bp_dia !== undefined ? `/${r.bp_dia}` : ""}`, `BP ${r.bp_sys}${r.bp_dia !== undefined ? `/${r.bp_dia}` : ""}`]],
-    [r.weight_kg !== undefined, [`वज़न ${r.weight_kg} किलो`, `Wajan ${r.weight_kg} kg`, `Weight ${r.weight_kg} kg`]],
-    [r.hb !== undefined, [`एचबी ${r.hb}`, `Hb ${r.hb}`, `Hb ${r.hb}`]],
-    [r.mother_temp_f !== undefined, [`माँ का तापमान ${r.mother_temp_f}°`, `Maa ka taapmaan ${r.mother_temp_f}°F`, `Mother temp ${r.mother_temp_f}°F`]],
-    [r.pads_per_day !== undefined, [`दिन में ${r.pads_per_day} पैड`, `Din mein ${r.pads_per_day} pad`, `${r.pads_per_day} pads/day`]],
-    [r.feeds_per_day !== undefined, [`${r.feeds_per_day} बार दूध`, `${r.feeds_per_day} baar doodh`, `${r.feeds_per_day} feeds/day`]],
-    [r.urine_per_day !== undefined, [`${r.urine_per_day} बार पेशाब`, `${r.urine_per_day} baar peshab`, `${r.urine_per_day} wet diapers/day`]],
-    [r.rr !== undefined, [`साँस ${r.rr}/मिनट`, `Saans ${r.rr}/min`, `Breathing ${r.rr}/min`]],
-  ];
-  return rows.filter(([ok]) => ok).map(([, tri]) => tri[idx]);
-}
-
 export function formatHouseholdIdentity(household: HouseholdCard, lang: Lang = activeLang): string {
   const relation = household.husband_name
     ? t("householdWifeOf", { name: localizePlace(household.husband_name, lang) }, lang)
@@ -1542,7 +1559,7 @@ export function formatWhatsappSummary(
   lang: Lang = activeLang,
 ): string {
   const lines: Tri[] = [
-    [`मीना देवी · ${month}`, `Meena Devi · ${month}`, `Meena Devi · ${month}`],
+    [`सुनीता देवी · ${month}`, `Sunita Devi · ${month}`, `Sunita Devi · ${month}`],
     [`कुल कमाई: ${moneyFn(data.earned)}`, `Kul kamai: ${moneyFn(data.earned)}`, `Total earned: ${moneyFn(data.earned)}`],
     [`मंज़ूर: ${moneyFn(data.approved)}`, `Manzoor: ${moneyFn(data.approved)}`, `Approved: ${moneyFn(data.approved)}`],
     [`सुपरवाइज़र के पास: ${moneyFn(data.awaiting_anm)}`, `Supervisor ke paas: ${moneyFn(data.awaiting_anm)}`, `Awaiting supervisor: ${moneyFn(data.awaiting_anm)}`],

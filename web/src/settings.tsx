@@ -21,42 +21,6 @@ const ENGINE_OPTIONS: readonly { mode: EngineMode; labelKey: StringKey; hintKey:
 export const APP_VERSION = "0.1.0";
 export const TEXT_SCALES = [0.9, 1, 1.15, 1.3] as const;
 
-export function LanguagePicker({ current, onSelect }: { current: Lang; onSelect: (lang: Lang) => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-
-  useEffect(() => {
-    const el = dialog.current;
-    el?.showModal();
-    heading.current?.focus({ preventScroll: true });
-    return () => el?.close();
-  }, []);
-
-  return <dialog className="lang-picker-dialog" ref={dialog} aria-labelledby="lang-picker-title"
-    onCancel={(e) => { e.preventDefault(); onSelect(current); }}>
-    <div className="lang-picker-card stack">
-      <div className="lang-picker-brand">
-        <img src="/icons/favicon.svg" width="44" height="44" alt="" />
-        <h1 id="lang-picker-title" ref={heading} tabIndex={-1}>{t("langPickerTitle")}</h1>
-      </div>
-      <div className="lang-picker-options" role="group" aria-label={t("langSectionTitle")}>
-        {LANG_OPTIONS.map((opt) => (
-          <button key={opt.code} type="button"
-            className={`lang-option${opt.code === current ? " lang-option--active" : ""}`}
-            lang={opt.htmlLang}
-            aria-pressed={opt.code === current}
-            onClick={() => onSelect(opt.code)}>
-            <strong>{opt.name}</strong>
-            <span>{opt.sub}</span>
-          </button>
-        ))}
-      </div>
-      <p className="lang-picker-hint">{t("langPickerHint")}</p>
-      <p className="lang-picker-privacy"><Icon name="shield" size={16} /> {t("privacyBody")}</p>
-    </div>
-  </dialog>;
-}
-
 export function MicRationaleDialog({ onAllow, onUseForm }: {
   onAllow: () => void;
   onUseForm: () => void;

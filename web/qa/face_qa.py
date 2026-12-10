@@ -27,6 +27,7 @@ PHOTOS = {p.stem: "data:image/jpeg;base64," + base64.b64encode(p.read_bytes()).d
 # localStorage 'test-face' picks who is in front of the camera; anything unknown is an empty room.
 CAMERA = """
 localStorage.setItem('asha-didi:lang', 'hi');
+localStorage.setItem('asha-didi:intro-seen', '1');  // first_run_qa.py walks the intro
 const PHOTOS = %s;
 window.__streams = [];
 navigator.mediaDevices.getUserMedia = async () => {
@@ -61,7 +62,7 @@ LOCAL_FACES = """() => new Promise((resolve) => {
 })"""
 SERVER_FACES = "async () => (await fetch('/api/faces', { headers: { 'X-Demo-Workspace': 'face' } })).json()"
 SCANNING = "कैमरे की तरफ़ देखिए"
-NEW = "नया चेहरा। आप कौन हैं?"
+NEW = "आप नई हैं — अपना नाम बताइए?"
 PICK = "आप कौन हैं?"
 
 
@@ -144,7 +145,7 @@ async def main():
 
                 # A different photo of the same person is recognised and routed by role.
                 await rescan(page, "collins2")
-                await expect(heading(page, "नमस्ते, सुशीला")).to_be_visible(timeout=15_000)
+                await expect(heading(page, "नमस्ते सुशीला जी!")).to_be_visible(timeout=15_000)
                 await shot(page, "recognised-390")
                 await expect(page.locator(".supervisor-nav")).to_be_visible(timeout=10_000)
 
@@ -169,7 +170,7 @@ async def main():
                 await page.mouse.down()
                 await page.wait_for_timeout(1000)
                 await page.mouse.up()
-                await expect(heading(page, "नमस्ते, सुशीला")).to_be_visible(timeout=10_000)
+                await expect(heading(page, "नमस्ते सुशीला जी!")).to_be_visible(timeout=10_000)
                 await expect(page.locator(".supervisor-nav")).to_be_visible(timeout=10_000)
                 assert await page.evaluate("localStorage.getItem('asha-didi:face-next')") is None
 
@@ -178,7 +179,7 @@ async def main():
                 await page.evaluate("localStorage.setItem('asha-didi:role', 'scan'); localStorage.setItem('test-face', 'collins1')")
                 await page.context.set_offline(True)
                 await page.reload()
-                await expect(heading(page, "नमस्ते, सुशीला")).to_be_visible(timeout=30_000)
+                await expect(heading(page, "नमस्ते सुशीला जी!")).to_be_visible(timeout=30_000)
                 await page.context.set_offline(False)
                 await expect(page.locator(".supervisor-nav")).to_be_visible(timeout=10_000)
 
@@ -189,7 +190,7 @@ async def main():
                                                  headers={"Content-Type": "application/json", "X-Demo-Workspace": "judge"})
                 urllib.request.urlopen(request, timeout=10)
                 judge = await open_page(browser, errors, "jemison1", demo="judge")
-                await expect(heading(judge, "नमस्ते, रवि")).to_be_visible(timeout=30_000)
+                await expect(heading(judge, "नमस्ते रवि जी!")).to_be_visible(timeout=30_000)
                 await expect(judge.locator(".supervisor-user")).to_have_text("रवि जी", timeout=10_000)
                 await shot(judge, "judge-390")
                 await judge.context.close()
@@ -205,7 +206,7 @@ async def main():
                     # Measured, not asserted: on a slow device the first scan can hit the 6 s timeout while models load.
                     await expect(heading(slow, SCANNING)).to_be_visible(timeout=30_000)
                     started = time.monotonic()
-                    await expect(heading(slow, "नमस्ते, सुशीला").or_(heading(slow, PICK))).to_be_visible(timeout=30_000)
+                    await expect(heading(slow, "नमस्ते सुशीला जी!").or_(heading(slow, PICK))).to_be_visible(timeout=30_000)
                     cold = time.monotonic() - started
                     first = "recognised"
                     if await heading(slow, PICK).is_visible():
@@ -213,7 +214,7 @@ async def main():
                         await slow.locator('[data-role="supervisor"]').click()
                     await expect(slow.locator(".supervisor-nav")).to_be_visible(timeout=30_000)
                     await rescan(slow, "collins1")
-                    warm = await scan_seconds(slow, "नमस्ते, सुशीला")
+                    warm = await scan_seconds(slow, "नमस्ते सुशीला जी!")
                     print(f"CPU {rate}x slower: cold models {first} after {cold:.1f} s, loaded models recognised in {warm:.1f} s; 2.0 s is the minimum scan")
                     await slow.context.close()
 
@@ -226,6 +227,17 @@ async def main():
                 assert await page.evaluate(SERVER_FACES) == []
                 await page.get_by_role("button", name="उपयोगकर्ता बदलें").click()
                 await expect(heading(page, NEW)).to_be_visible(timeout=15_000)
+
+                # Voice sign-up: the name greets them, and the next launch recognises them with a quick scan.
+                await page.get_by_role("textbox", name="आपका नाम").fill("रवि")
+                await page.locator('[data-role="supervisor"]').click()
+                await expect(heading(page, "नमस्ते रवि जी!")).to_be_visible()
+                await expect(page.locator(".supervisor-user")).to_have_text("रवि जी", timeout=10_000)
+                later = await page.context.new_page()
+                later.on("pageerror", lambda err: errors.append(str(err)))
+                await later.goto(f"{BASE}/?demo=face")
+                await expect(heading(later, "नमस्ते रवि जी!")).to_be_visible(timeout=30_000)
+                await expect(later.locator(".supervisor-nav")).to_be_visible(timeout=10_000)
                 await browser.close()
 
             assert not errors, f"page errors: {errors}"

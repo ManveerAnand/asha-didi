@@ -27,7 +27,6 @@ const DesktopHome = lazy(() => import("./desktop").then((m) => ({ default: m.Des
 const DesktopVoice = lazy(() => import("./desktop").then((m) => ({ default: m.DesktopVoice })));
 const HouseholdScreen = lazy(() => import("./household").then((m) => ({ default: m.HouseholdScreen })));
 const Hisaab = lazy(() => import("./hisaab").then((m) => ({ default: m.Hisaab })));
-const LanguagePicker = lazy(() => import("./settings").then((m) => ({ default: m.LanguagePicker })));
 const MicRationaleDialog = lazy(() => import("./settings").then((m) => ({ default: m.MicRationaleDialog })));
 const SettingsPanel = lazy(() => import("./settings").then((m) => ({ default: m.SettingsPanel })));
 const OfflineChecklist = lazy(() => import("./offline-ui").then((m) => ({ default: m.OfflineChecklist })));
@@ -124,11 +123,10 @@ function keepDraft(panels: ConversationPanel[]) {
 function App() {
   const initialSavedLang = readSavedLang();
   const [lang, setLangState] = useState<Lang>(() => {
-    const chosen = initialSavedLang ?? "hi";
+    const chosen = initialSavedLang ?? "en";
     setActiveLang(chosen);
     return chosen;
   });
-  const [showLangPicker, setShowLangPicker] = useState(() => !initialSavedLang && !hasSeenTour());
   const [textScale, setTextScaleState] = useState(() => {
     const scale = readTextScale();
     applyTextScale(scale);
@@ -142,7 +140,6 @@ function App() {
   function chooseLang(next: Lang) {
     saveLang(next);
     setLangState(next);
-    setShowLangPicker(false);
   }
 
   function changeTextScale(next: number) {
@@ -342,7 +339,7 @@ function App() {
     window.scrollTo(0, 0);
   }
 
-  const tourAvailable = phase === "idle" && !busy && (!sheet || sheet === "settings") && !showLangPicker;
+  const tourAvailable = phase === "idle" && !busy && (!sheet || sheet === "settings");
 
   function openTour() {
     if (!tourAvailable || listening.current || actionLocked.current) return;
@@ -381,8 +378,11 @@ function App() {
   }
 
   useEffect(() => {
-    if (tourPending && !showLangPicker && phase === "idle" && !busy && !sheet) openTour();
-  }, [tourPending, showLangPicker, phase, busy, sheet]);
+    if (!tourPending || phase !== "idle" || busy || sheet) return;
+    // let the intro orb land in the mic before the tour covers it
+    const timer = window.setTimeout(openTour, document.querySelector(".orb-flight") ? 1_000 : 0);
+    return () => window.clearTimeout(timer);
+  }, [tourPending, phase, busy, sheet]);
 
   function moveTour(step: number) {
     tourStage.current = step;
@@ -1168,7 +1168,7 @@ function App() {
   }
 
   useEffect(() => {
-    if (!desktop || page === "anm" || sheet || showLangPicker || (tourOpen && tourStep !== 2 && tourStep !== 3)) return;
+    if (!desktop || page === "anm" || sheet || (tourOpen && tourStep !== 2 && tourStep !== 3)) return;
     const keyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
       if (event.key === "Escape" && (listening.current || phase !== "idle")) {
@@ -1391,7 +1391,6 @@ function App() {
     {stage && <Stage view={stageView} heard={partial || lastHeard} caption={stageView === "cards" ? prompt || stage.text : spokenCaption || stage.text}
       speech={stage.speech} cards={replyCards(stage.actions, households)} footer={stageFooter} mode={replyMode}
       onMode={chooseReplyMode} onClose={closeStage} hold={micHold} />}
-    {showLangPicker && <Suspense fallback={null}><LanguagePicker current={lang} onSelect={chooseLang} /></Suspense>}
     {showMicRationale && <Suspense fallback={null}><MicRationaleDialog onAllow={() => void allowNativeMic()} onUseForm={declineNativeMic} /></Suspense>}
     {tourOpen && <Suspense fallback={null}><GuidedTour index={tourStep} onMove={guideTo} onClose={closeTour} todayReady={Boolean(today)}
       desktop={desktop} page={page} practiceName={practiceDisplayName} practiceAudioKey={practiceAudioKey}

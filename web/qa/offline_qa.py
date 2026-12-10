@@ -77,7 +77,7 @@ async def main():
                 browser = await p.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
                                                         "--autoplay-policy=no-user-gesture-required"])
                 context = await browser.new_context(**PHONE, permissions=["microphone"])
-                await context.add_init_script("try { localStorage.setItem('asha-didi:tour-seen', '1') } catch {}")
+                await context.add_init_script("try { localStorage.setItem('asha-didi:tour-seen', '1'); localStorage.setItem('asha-didi:lang', 'hi') } catch {}")
                 await context.add_init_script(FAKE_RECOGNITION)
                 clips = []
                 context.on("request", lambda request: clips.append(request.url) if "/audio/offline/" in request.url else None)

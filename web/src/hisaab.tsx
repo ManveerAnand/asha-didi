@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { api, type HisaabData, type Household } from "./api";
 import { cleanDisplaySpeech, formatMonthYear, formatWhatsappSummary, getActiveLang, lookupHouseholdName, t } from "./i18n";
-import { claimLabel, Icon, money, Notice, RateSource, SkeletonList, Status } from "./ui";
+import { claimLabel, Icon, money, Notice, RateSource, SkeletonList, Status, useCountUp } from "./ui";
 
 export function Hisaab({ data, households, failed, onRetry, onSpeak, busy }: {
   data: HisaabData | null; households: Household[]; failed: boolean; onRetry: () => void; onSpeak: () => void; busy: boolean;
 }) {
   const [copyStatus, setCopyStatus] = useState("");
   const lang = getActiveLang();
+  const earned = useCountUp(data?.earned ?? 0);
 
   if (!data) return <main className="stack secondary">
     <h1>{t("hisaabTitle")}</h1>
@@ -42,7 +43,7 @@ export function Hisaab({ data, households, failed, onRetry, onSpeak, busy }: {
     {failed && <Notice onRetry={onRetry}>{t("hisaabRefreshFailed")}</Notice>}
     <section className="hisaab-hero" data-tour="hisaab">
       <p>{t("hisaabMonthLabel", { month })}</p>
-      <h2 className="num">{money(data.earned)}</h2>
+      <h2 className="num">{money(earned)}</h2>
       <p className="hisaab-hero-summary num">
         {t("hisaabHeroSummary", { earned: money(data.earned), stuck: money(data.pending_followup_total) })}
       </p>

@@ -1,10 +1,13 @@
 // Camera scan that picks the app: ASHA or Supervisor.
 // Matching runs on the device (face-match.ts). Only descriptors are kept; no frame is stored or uploaded.
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { enrolFace, loadFaceModels, scanFace, setSignedIn } from "./face-match";
+import { enrolFace, loadFaceModels, scanFace, setSignedIn, signedInName } from "./face-match";
 import "./face.css";
-import { getActiveLang, readSavedLang, setActiveLang, t } from "./i18n";
+import { getActiveLang, readSavedLang, setActiveLang, t, type Lang } from "./i18n";
+import { flyOrb, IntroWords, LangSwitch, spokenName, useIntro } from "./intro";
+import { LivingOrb, type OrbState } from "./orb";
 import { applyTextScale, Icon, readTextScale } from "./ui";
+import { listenOnce, speak, stopListening } from "./voice";
 
 const Supervisor = lazy(() => import("./supervisor").then((m) => ({ default: m.Supervisor })));
 
@@ -13,8 +16,10 @@ const ROLES: readonly Role[] = ["asha", "supervisor"];
 const ROLE_KEY = "asha-didi:role";
 const NEXT_KEY = "asha-didi:face-next";
 const SWITCH_EVENT = "asha-didi:switch-user";
+const INTRO_KEY = "asha-didi:intro-seen";
+const GREETED_KEY = "asha-didi:greeted"; // per session: later launches greet with a quick scan
 const MIN_SCAN_MS = 2_000;
-const FOUND_MS = 1_200;
+const FOUND_MS = 2_600;
 const LONG_PRESS_MS = 800;
 
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -69,14 +74,27 @@ export const profileLongPress = {
 
 const roleName = (role: Role) => t(role === "asha" ? "profileAsha" : "profileSupervisor");
 const roleLabel = (role: Role) => t(role === "asha" ? "navAsha" : "navAnm");
+const greeting = (role: Role, name: string, lang?: Lang) => t(role === "asha" ? "greetAsha" : "greetSupervisor", { name }, lang);
+const greeted = () => { try { return sessionStorage.getItem(GREETED_KEY) === "1"; } catch { return true; } };
 
-function FaceScan({ onRole }: { onRole: (role: Role) => void }) {
+function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback?: Role }) {
   const video = useRef<HTMLVideoElement>(null);
+  const orbBox = useRef<HTMLDivElement>(null);
+  // The first open tells who she is before it asks for the camera; later scans go straight to it.
+  const [started, setStarted] = useState(() => !!fallback || read(INTRO_KEY) === "1");
+  const opening = useIntro(!started);
+  const [, setLangTick] = useState(0);
+  const [name, setName] = useState("");
+  const [hearing, setHearing] = useState(false);
+  // On a PC the new face is a judge trying the Supervisor side.
+  const [judge] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
   const [step, setStep] = useState<"camera" | "scanning" | "denied" | "pick" | "new" | "found">("camera");
   const [found, setFound] = useState<{ role: Role; name: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (!started) return;
+    write(INTRO_KEY, "1");
     let live = true;
     let stream: MediaStream | undefined;
     const stopCamera = () => stream?.getTracks().forEach((track) => track.stop());
@@ -108,44 +126,108 @@ function FaceScan({ onRole }: { onRole: (role: Role) => void }) {
       }
     })();
     return () => { live = false; stopCamera(); };
-  }, [attempt]);
+  }, [attempt, started]);
 
   useEffect(() => {
     if (!found) return;
-    const timer = window.setTimeout(() => onRole(found.role), FOUND_MS);
+    const timer = window.setTimeout(() => finish(found.role), FOUND_MS);
     return () => window.clearTimeout(timer);
   }, [found]);
 
-  const title = found ? t("faceFound", { name: found.name })
-    : step === "denied" ? t("faceDenied") : step === "pick" ? t("faceWho") : step === "new" ? t("faceNew")
+  function finish(role: Role) {
+    const orb = orbBox.current?.firstElementChild;
+    if (orb) flyOrb(orb.getBoundingClientRect(), role === "asha" ? ".mic-button .voice-orb" : ".supervisor-header .brand img");
+    onRole(role);
+  }
+
+  // A later launch never stops at a question: an unknown face or a blocked camera keeps the last role.
+  useEffect(() => {
+    if (fallback && (step === "pick" || step === "new" || step === "denied")) finish(fallback);
+  }, [step]);
+
+  async function hearName() {
+    setHearing(true);
+    try {
+      const heard = spokenName(await listenOnce());
+      if (heard) setName(heard);
+    } catch { /* no mic or nothing heard: the name can be typed */ }
+    setHearing(false);
+  }
+  useEffect(() => {
+    if (step !== "new" || fallback) return;
+    void hearName();
+    return () => stopListening();
+  }, [step]);
+
+  const title = found ? greeting(found.role, found.name)
+    : step === "denied" ? t("faceDenied") : step === "pick" ? t("faceWho") : step === "new" ? t(judge ? "introJudgeAsk" : "faceNew")
       : step === "scanning" ? t("faceLook") : t("faceNeedCamera");
   const choosing = step === "pick" || step === "new";
-  // In the "new" state, picking a role also enrols the face just scanned. The voice intro can call enrolFace instead.
+  const scanning = started && (step === "camera" || step === "scanning");
+  const orb: { state: OrbState; size: number } = !started ? opening.orb
+    : found ? { state: "roleSelect", size: 220 }
+      : step === "denied" ? { state: "thinking", size: 160 }
+        : step === "new" ? { state: hearing ? "listening" : "welcome", size: 160 }
+          : { state: step === "pick" ? "roleSelect" : "morphToMic", size: 160 };
+  // In the "new" state, picking a role also enrols the face just scanned.
   const choose = async (role: Role) => {
-    if (step === "new") await enrolFace(roleName(role), role).catch(() => false);
-    onRole(role);
+    if (step !== "new") return finish(role);
+    stopListening();
+    const said = name.trim();
+    await enrolFace(said || roleName(role), role).catch(() => false);
+    if (!said) return finish(role);
+    setFound({ role, name: said });
+    setStep("found");
+    void speak(greeting(role, said, "hi")).catch(() => {}); // live voice when online, caption only offline
   };
 
-  return <main className="face">
-    {/* Placeholder for the intro orb (orb.tsx / intro.tsx). Keep profileLongPress on whatever replaces it. */}
-    <div className="face-orb" data-slot="orb-intro" aria-hidden="true" {...profileLongPress} />
-    <h1 aria-live="polite">{title}</h1>
-    <div className={`face-oval face-oval--${found ? "found" : step}`} hidden={step === "denied" || choosing}>
-      <video ref={video} muted playsInline aria-hidden="true" />
-      {step === "scanning" && <span className="face-line" />}
-      {found && <Icon name="check" size={96} />}
+  return <main className="face" onPointerUp={(event) => {
+    if (!started && !(event.target as Element).closest("button, [data-slot]")) opening.skip();
+  }}>
+    {!fallback && <LangSwitch onChange={() => setLangTick((n) => n + 1)} />}
+    <div ref={orbBox} className={`face-orb${scanning ? " face-orb--ring" : ""}`} data-slot="orb-intro" aria-hidden="true" {...profileLongPress}>
+      <LivingOrb state={orb.state} size={orb.size} level={opening.level} />
     </div>
-    {found && <p className="face-role">{roleLabel(found.role)}</p>}
-    {step === "denied" && <>
-      <p>{t("faceDeniedBody")}</p>
-      <button type="button" className="button button--gold" onClick={() => { setStep("camera"); setAttempt(attempt + 1); }}>{t("faceRetry")}</button>
-      {/* A permanently blocked camera must not lock anyone out of the app. */}
-      <button type="button" className="button button--outline" onClick={() => setStep("pick")}>{t("faceSkip")}</button>
+    {!started ? <IntroWords beat={opening.beat} onCamera={() => setStarted(true)} /> : <>
+      <h1 aria-live="polite">{title}</h1>
+      <div className={`face-oval face-oval--${step}`} hidden={!!found || step === "denied" || choosing}>
+        <video ref={video} muted playsInline aria-hidden="true" />
+        <svg className="face-ring" viewBox="0 0 100 133" preserveAspectRatio="none" aria-hidden="true">
+          <ellipse cx="50" cy="66.5" rx="48" ry="64.5" />
+          <ellipse className="face-ring-trace" cx="50" cy="66.5" rx="48" ry="64.5" pathLength="100" />
+        </svg>
+        {step === "scanning" && <span className="face-dots" />}
+      </div>
+      {found && <>
+        <div className="face-lobes">{ROLES.map((role) => <span key={role}
+          className={`face-lobe face-lobe--${role}${role === found.role ? " face-lobe--match" : ""}`}>{roleLabel(role)}</span>)}</div>
+        <div className="slip face-slip">
+          <strong className="slip-name">{found.name} — {roleLabel(found.role)}</strong>
+          <p><Icon name="check" size={18} /> {t("faceRecognised")}</p>
+        </div>
+      </>}
+      {step === "denied" && <>
+        <p>{t("faceDeniedBody")}</p>
+        <button type="button" className="button button--gold" onClick={() => { setStep("camera"); setAttempt(attempt + 1); }}>{t("faceRetry")}</button>
+        {/* A permanently blocked camera must not lock anyone out of the app. */}
+        <button type="button" className="text-button" onClick={() => setStep("pick")}>{t("faceSkip")}</button>
+      </>}
+      {step === "new" && <>
+        <div className="slip face-name">
+          <input value={name} onChange={(event) => setName(event.target.value)} maxLength={60} autoComplete="off"
+            placeholder={t("faceNameHint")} aria-label={t("faceNameHint")} />
+          <button type="button" className="icon-button" aria-label={t("faceSayName")} aria-pressed={hearing} onClick={() => void hearName()}>
+            <Icon name="mic" size={24} />
+          </button>
+        </div>
+        <p>{t("faceSaveNote")}</p>
+      </>}
+      {choosing && ROLES.filter((role) => !(judge && step === "new") || role === "supervisor").map((role) => <button key={role} type="button"
+        className={`button button--outline face-choice face-choice--${role}`} data-role={role} onClick={() => void choose(role)}>
+        {step === "new" ? roleLabel(role) : `${roleName(role)} · ${roleLabel(role)}`}
+      </button>)}
+      {step === "new" && <button type="button" className="text-button" onClick={() => setStep("pick")}>{t("faceNoSave")}</button>}
     </>}
-    {step === "new" && <p>{t("faceSaveNote")}</p>}
-    {choosing && ROLES.map((role) => <button key={role} type="button" className="button button--outline" data-role={role}
-      onClick={() => void choose(role)}>{roleName(role)} · {roleLabel(role)}</button>)}
-    {step === "new" && <button type="button" className="button button--outline" onClick={() => setStep("pick")}>{t("faceNoSave")}</button>}
   </main>;
 }
 
@@ -153,10 +235,11 @@ function FaceScan({ onRole }: { onRole: (role: Role) => void }) {
 export function RoleGate({ asha }: { asha: ReactNode }) {
   const [role, setRole] = useState(readRole);
   const [anmLink, setAnmLink] = useState(() => window.location.hash === "#/anm");
+  const [quick, setQuick] = useState(() => !!role && !anmLink && !greeted() && !!signedInName(role));
 
   useEffect(() => {
     const navigate = () => setAnmLink(window.location.hash === "#/anm");
-    const rescan = () => { setAnmLink(false); setRole(null); };
+    const rescan = () => { setAnmLink(false); setQuick(false); setRole(null); };
     window.addEventListener("hashchange", navigate);
     window.addEventListener(SWITCH_EVENT, rescan);
     return () => {
@@ -165,9 +248,15 @@ export function RoleGate({ asha }: { asha: ReactNode }) {
     };
   }, []);
 
-  if (role === "asha" && !anmLink) return asha;
+  if (role === "asha" && !anmLink && !quick) return asha;
   setActiveLang(readSavedLang() ?? getActiveLang());
   applyTextScale(readTextScale());
-  if (anmLink || role === "supervisor") return <Suspense fallback={null}><Supervisor /></Suspense>;
-  return <FaceScan onRole={(next) => { write(ROLE_KEY, next); forget(NEXT_KEY); setRole(next); }} />;
+  if (!quick && (anmLink || role === "supervisor")) return <Suspense fallback={null}><Supervisor /></Suspense>;
+  return <FaceScan fallback={quick ? role ?? undefined : undefined} onRole={(next) => {
+    write(ROLE_KEY, next);
+    forget(NEXT_KEY);
+    try { sessionStorage.setItem(GREETED_KEY, "1"); } catch { /* storage unavailable */ }
+    setQuick(false);
+    setRole(next);
+  }} />;
 }
