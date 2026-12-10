@@ -1,0 +1,49 @@
+/* proto-C's paper chips and glowing threads (born.tsx), used by the live cards, intro and face screen. */
+.threads { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; pointer-events: none; }
+.threads b {
+  position: absolute; left: 0; top: -1px; width: 100px; height: 2px; transform-origin: 0 50%; opacity: 0;
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.05), rgba(251, 191, 77, 0.95));
+  box-shadow: 0 0 7px rgba(245, 158, 11, 0.7);
+}
+
+.fact-chip, .fact-row {
+  --slip: #fffdf8; --slip-line: #eadfcb; --slip-soft: #6b6558;
+  --slip-shadow: 0 1px 2px rgba(92, 64, 20, 0.1), 0 8px 18px -6px rgba(92, 64, 20, 0.2), 0 22px 40px -22px rgba(92, 64, 20, 0.28);
+  display: flex; align-items: center; gap: 8px; color: #1f2a37; background: var(--slip); border: 1px solid var(--slip-line);
+  border-radius: 16px; box-shadow: var(--slip-shadow); padding: 7px 14px; font-size: 18px; font-weight: 700; line-height: 1.35; text-align: left;
+}
+.fact-chip > svg { color: #f59e0b; flex: none; }
+.fact-chip small, .fact-row small { display: block; font-size: 14px; font-weight: 600; color: var(--slip-soft); line-height: 1.2; }
+.fact-chip .write { font-size: 26px; font-weight: 700; line-height: 1.2; animation: write 0.9s steps(9) 0.3s backwards; }
+@keyframes write { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+.is-age { background: #fff0d6; border-color: #f6d9a4; color: #8a4b07; }
+.is-warn { background: #fde7b8; border-color: #f2c76b; color: #8a4b07; }
+.is-warn > svg { color: #b45309; }
+.is-warn small { color: inherit; }
+.is-ok { background: #dcf0df; border-color: #bfe0c4; }
+.is-watch { background: #fde7b8; border-color: #f2c76b; }
+.is-danger { background: #b3372f; border-color: #b3372f; color: #fff; }
+.is-danger small, .is-danger em, .is-danger > svg { color: #ffe2de; }
+.is-money { background: #fff0d6; border-color: #f6d9a4; }
+
+/* a reading chip: label, rolling value, status word */
+.is-reading.fact-chip { flex-direction: column; gap: 0; min-width: 118px; min-height: 92px; justify-content: center; text-align: center; }
+.fact-chip em, .fact-row em { font-style: normal; font-size: 13px; font-weight: 700; line-height: 1.1; }
+.is-ok em { color: #1f6b3a; }
+.is-watch em { color: #8a4b07; }
+.fact-chip em { animation: rise 0.4s var(--ease-calm) 1.2s backwards; }
+@keyframes rise { from { opacity: 0; transform: translateY(5px); } }
+
+.tick { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #14b8a6; color: #fff; animation: tick 0.45s cubic-bezier(0.3, 1.9, 0.5, 1) 0.5s backwards; }
+.tick svg { stroke-width: 3.4; }
+@keyframes tick { from { scale: 0; } }
+
+/* born from the orb on the intro and face screens (--bx/--by: where the orb is) */
+.born { animation: born 0.75s var(--ease-calm) both; animation-delay: var(--wait, 0ms); transition: transform 0.65s var(--ease-calm), opacity 0.65s; }
+@keyframes born { from { transform: translate(var(--bx, 0px), var(--by, 0px)) scale(0.2); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .threads { display: none; }
+  .born, .fact-chip .write, .fact-chip em, .tick { animation: none; }
+}

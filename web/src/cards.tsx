@@ -29,7 +29,7 @@ export function readingTiles(r: Readings = {}, visitType?: VisitType | null): Re
   return tiles;
 }
 
-const riskWords: Record<Risk, StringKey> = { ok: "readingNormal", watch: "readingWatch", danger: "urgencyDangerWord" };
+export const riskWords: Record<Risk, StringKey> = { ok: "readingNormal", watch: "readingWatch", danger: "urgencyDangerWord" };
 
 export function ReadingChips({ readings, visitType, onEdit }: {
   readings?: Readings; visitType?: VisitType | null; onEdit?: (label: string) => void;

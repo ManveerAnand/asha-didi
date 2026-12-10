@@ -247,6 +247,7 @@ async def main():
                 await expect(heading(page, NEW)).to_be_visible(timeout=15_000)
 
                 # Voice sign-up: the name greets them, and the next launch recognises them with a quick scan.
+                await page.get_by_role("button", name="लिखकर बताएँ").click()
                 await page.get_by_role("textbox", name="आपका नाम").fill("रवि")
                 await page.locator('[data-role="supervisor"]').click()
                 await expect(heading(page, "नमस्ते रवि जी!")).to_be_visible()

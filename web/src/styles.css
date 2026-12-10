@@ -460,6 +460,16 @@ html:has(.stage) { overflow: hidden; } /* the page behind must not scroll or fla
 .stage--full .stage-orb-wrap { scale: 0.55; }
 .stage-orb { position: absolute; left: -100px; top: -100px; width: 200px; height: 200px; padding: 0; border: 0; border-radius: 50%; background: none; }
 .stage-orb .orb { position: absolute; top: 50%; left: 50%; translate: -50% -50%; }
+/* proto-C's two orbit rings, each carrying a spark */
+.stage-ring { position: absolute; left: -150px; top: -150px; width: 300px; height: 300px; border: 1px solid rgba(245, 158, 11, 0.22); border-radius: 50%; pointer-events: none; animation: ring-turn 40s linear infinite, ring-in 1.2s var(--ease-calm) backwards; }
+.stage-ring::before { content: ""; position: absolute; left: 50%; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: #f59e0b; }
+.stage-ring--outer { left: -225px; top: -225px; width: 450px; height: 450px; animation-duration: 64s, 1.2s; animation-direction: reverse, normal; }
+@keyframes ring-turn { to { rotate: 360deg; } }
+@keyframes ring-in { from { opacity: 0; scale: 0.7; } }
+@media (prefers-reduced-motion: reduce) { .stage-ring { animation: none; } }
+/* live cards, phone and PC: orb, card, then her words and the question under it, as in proto-C */
+.stage--live .stage-words { order: 2; }
+.stage--live .stage-footer { order: 3; }
 .stage-wave { position: absolute; left: -50vw; top: -65px; width: 100vw; height: 130px; pointer-events: none; }
 .stage-space { flex: none; height: calc(34dvh + 128px); transition: height 700ms var(--ease-calm); }
 .stage--full .stage-space { height: 188px; }

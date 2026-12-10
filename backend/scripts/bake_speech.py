@@ -265,6 +265,19 @@ def bake_offline(ffmpeg):
     print(f"Verified {len(files)} offline clips, {total:,} bytes (newly baked: {stats['baked']}, Sarvam calls: {stats['sarvam_calls']}).")
 
 
+# The first-open and face-screen lines (research/intro-lines.md), played by web/src/intro.tsx.
+INTRO_DIR = ROOT / "web" / "public" / "audio" / "intro"
+INTRO_LINES = {
+    "hello": "नमस्ते! मैं हूँ आशा दीदी — आशा बहनों की साथी। आप बस बोलिए, मैं विज़िट लिख दूँगी। ख़तरे के संकेत बताऊँगी। और पूरा हिसाब रखूँगी।",
+    "camera": "पहले आपको पहचान लूँ?",
+    "denied": "कोई बात नहीं। पहचान के लिए बस कैमरा चालू कर दीजिए।",
+    "sunita": "नमस्ते सुनीता दीदी!",
+    "sushila": "नमस्ते सुशीला जी!",
+    "new-phone": "आप नई हैं — अपना नाम बताइए?",
+    "new-judge": "क्या आप सुपरवाइज़र बनकर देखेंगे? कैमरे की तरफ़ देखिए और अपना नाम बताइए।",
+}
+
+
 def literal_speech():
     files = [*sorted((APP_DIR / "brain").glob("*.py")), APP_DIR / "routes.py",
              APP_DIR / "claims.py", APP_DIR / "nlu" / "speech.py"]
@@ -405,6 +418,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reference-dir", type=Path, help="Save three source WAVs for codec A/B measurements")
     parser.add_argument("--offline", action="store_true", help="Only bake the phrase clips for offline turns")
+    parser.add_argument("--intro", action="store_true", help="Only bake the first-open lines")
     args = parser.parse_args()
     env_file = dotenv_values(ROOT / ".env")
     for env_name in sarvam.KEY_ENV_VARS:
@@ -416,6 +430,12 @@ def main():
         parser.error("A SARVAM_API_KEY in .env and ffmpeg on PATH are required")
     if args.offline:
         bake_offline(ffmpeg)
+        return
+    if args.intro:
+        entries = {INTRO_DIR / f"{name}.mp3": text for name, text in INTRO_LINES.items()}
+        missing = sum(not path.is_file() for path in entries)
+        asyncio.run(bake(ffmpeg, entries, None, set()))
+        print(f"Intro: {len(entries)} clips, {missing} newly baked (one Sarvam call each).")
         return
     tour = json.loads(TOUR_SOURCE.read_text(encoding="utf-8"))
     entries = {TOUR_DIR / f"{name}.mp3": text for name, text in tour.items()}

@@ -2,11 +2,12 @@
 
 Also asserts the two modes (no orb on normal screens, hold opens orb mode) and that the orb canvas is transparent.
 
-Run from asha-didi/: `cd web && npm run build && cd .. && uv run --no-project --with playwright --with pillow --with-requirements backend/requirements.txt python web/qa/u3_shots.py ../research/design/u3`
+Run from asha-didi/: `cd web && npm run build && cd .. && uv run --no-project --with playwright --with pillow --with-requirements backend/requirements.txt python web/qa/u3_shots.py ../research/design/u4`
 Starts its own uvicorn (keys unset, throwaway DB) serving web/dist on a free port. The camera is stubbed as blocked and
 the speech recogniser as one that "hears" window.__utter word by word; everything else is the real app.
 """
 import asyncio
+import base64
 import io
 import os
 import shutil
@@ -53,6 +54,20 @@ class Heard {
 window.SpeechRecognition = window.webkitSpeechRecognition = Heard;
 """
 errors = []
+# A real face she has never seen, from the face QA fixtures.
+FACE = (ROOT / "web" / "qa" / "fixtures" / "faces" / "collins1.jpg").read_bytes()
+CAMERA = """
+const photo = 'data:image/jpeg;base64,%s';
+navigator.mediaDevices.getUserMedia = async (c) => {
+  if (!c.video) throw new DOMException('no mic', 'NotFoundError');
+  const canvas = Object.assign(document.createElement('canvas'), { width: 320, height: 420 });
+  const g = canvas.getContext('2d'), image = new Image();
+  image.src = photo; await image.decode();
+  const draw = () => g.drawImage(image, 0, 0, 320, 320 * image.naturalHeight / image.naturalWidth);
+  draw(); setInterval(draw, 100);
+  return canvas.captureStream(10);
+};
+""" % base64.b64encode(FACE).decode()
 
 
 def start_server(temp):
@@ -165,7 +180,7 @@ async def main():
                 await page.wait_for_timeout(5500)
                 await shot(page, "01-intro-hello-390")
                 await check_transparent(page, "hello")
-                await page.wait_for_selector(".intro-slip.slip--money", timeout=20_000)
+                await page.wait_for_selector(".intro-chips .is-money", timeout=20_000)
                 await page.wait_for_timeout(1500)
                 await shot(page, "02-intro-slips-390")
                 await page.wait_for_selector(".face .button--gold", timeout=15_000)
@@ -186,6 +201,32 @@ async def main():
                 await page.wait_for_timeout(2500)
                 await close(context, page, "intro")
 
+                # --- a face she does not know: name by voice into a chip, then the two lobes ---
+                for options, size, demo in ((PHONE, 390, "u4new"), (DESK, 1440, "u4judge")):
+                    context, page = await open_page(browser, options, f"/?demo={demo}", CAMERA)
+                    await page.wait_for_selector(".orb canvas")
+                    await page.mouse.click(options["viewport"]["width"] // 2, options["viewport"]["height"] - 40)
+                    await page.locator(".face .button--gold").click()
+                    await page.wait_for_selector(".face-oval--scanning")
+                    await page.wait_for_timeout(900)
+                    await shot(page, f"19-scan-{size}")
+                    await page.wait_for_selector(".face-choices", timeout=30_000)
+                    await page.evaluate("window.__utter = 'mera naam Ravi Kumar hai'")
+                    await page.wait_for_selector(".face-heard", timeout=15_000)
+                    await page.wait_for_timeout(2300)
+                    await shot(page, f"20-name-listening-{size}")
+                    await page.wait_for_selector(".face-chip", timeout=20_000)
+                    await page.wait_for_timeout(1200)
+                    await shot(page, f"21-name-chip-{size}")
+                    await page.get_by_role("button", name="Likhkar batayein").click()
+                    await page.wait_for_timeout(500)
+                    await shot(page, f"22-name-typed-{size}")
+                    await page.locator('[data-role="supervisor"]').click()
+                    await page.wait_for_selector(".face-chip small")
+                    await page.wait_for_timeout(1100)
+                    await shot(page, f"23-result-{size}")
+                    await close(context, page)
+
                 # --- phone: one voice visit ---
                 seen = "localStorage.setItem('asha-didi:role','asha'); localStorage.setItem('asha-didi:tour-seen','1');"
                 context, page = await open_page(browser, PHONE, "/?demo=u3", seen, video="voice-visit")
@@ -198,10 +239,10 @@ async def main():
                 await page.wait_for_timeout(100)
                 await shot(page, "07a-mic-morphing-390")
                 print("listening fps", await frames(page))
-                await page.wait_for_selector(".fact--warn, .fact--done", timeout=15_000)
+                await page.wait_for_selector(".fact--warn > .fact-chip, .fact--done > .fact-chip", timeout=15_000)
                 await page.wait_for_timeout(900)
                 await shot(page, "08-live-mid-390")
-                await page.wait_for_selector(".fact--warn", timeout=15_000)
+                await page.wait_for_selector(".fact--warn > .fact-chip", timeout=15_000)
                 await page.wait_for_timeout(1400)
                 await shot(page, "09-live-resorted-390")
                 await page.mouse.up()
@@ -240,15 +281,34 @@ async def main():
                 await close(context, page)
 
                 # --- desktop ---
-                context, page = await open_page(browser, DESK, "/?demo=u3desk")
+                context, page = await open_page(browser, DESK, "/?demo=u3desk", video="intro-1440")
                 await page.wait_for_selector(".orb canvas")
                 await page.wait_for_timeout(5500)
                 await shot(page, "15-intro-hello-1440")
                 await check_transparent(page, "desk intro")
-                await page.wait_for_selector(".intro-slip.slip--money", timeout=20_000)
+                await page.wait_for_selector(".intro-chips .is-money", timeout=20_000)
                 await page.wait_for_timeout(1500)
                 await shot(page, "16-intro-slips-1440")
-                await close(context, page)
+                await page.wait_for_selector(".face .button--gold", timeout=15_000)
+                await page.wait_for_timeout(1500)
+                await shot(page, "16a-camera-ask-1440")
+                await close(context, page, "intro-1440")
+                context, page = await open_page(browser, DESK, "/?demo=u3video", seen, video="voice-visit-1440")
+                await page.wait_for_selector(".desktop-focus h2")
+                await page.wait_for_timeout(2000)
+                await hold_mic(page, UTTERANCE)
+                await page.wait_for_selector(".fact--warn > .fact-chip", timeout=15_000)
+                await page.wait_for_timeout(1500)
+                await page.mouse.up()
+                await page.wait_for_selector(".live--card", timeout=20_000)
+                await page.wait_for_timeout(2500)
+                await page.locator(".stage-footer .button--gold").click()
+                await page.wait_for_selector(".live--sealed", timeout=20_000)
+                await page.wait_for_timeout(1200)
+                await shot(page, "17d-seal-1440")
+                await page.wait_for_timeout(2600)
+                await shot(page, "17e-saved-1440")
+                await close(context, page, "voice-visit-1440")
                 context, page = await open_page(browser, DESK, "/?demo=u3", seen)
                 await page.wait_for_selector(".desktop-focus h2")
                 await page.wait_for_timeout(3000)
@@ -256,7 +316,7 @@ async def main():
                 await no_orb(page, "desk home")
                 await silent_hold(page, "desk orb mode", "17a-orb-listening-1440")
                 await hold_mic(page, "Kavita, chhe mahine, BP 120 by 80, iron ki goli di, pairon mein sujan")
-                await page.wait_for_selector(".fact--warn", timeout=15_000)
+                await page.wait_for_selector(".fact--warn > .fact-chip", timeout=15_000)
                 await page.wait_for_timeout(1400)
                 await shot(page, "17b-orb-live-1440")
                 await page.mouse.up()

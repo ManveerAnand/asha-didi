@@ -11,13 +11,18 @@ body:has(.face) { background: var(--ink-stage); }
 .intro-line .intro-word--now { color: #fff; text-shadow: 0 0 18px var(--action); }
 .intro-line .intro-word--next { opacity: 0; }
 
-.intro-slips { display: grid; gap: var(--space-2); width: 100%; text-align: left; }
-.intro-slip { animation: intro-out 0.65s var(--ease-calm) both; transition: transform 0.65s var(--ease-calm), opacity 0.65s; }
-.intro-slip.slip--danger { animation-name: intro-flip; }
-/* pulled back into the orb */
-.intro-slips--pull .intro-slip { transform: translateY(-220px) scale(0.1); opacity: 0; }
-@keyframes intro-out { from { transform: translateY(-120px) scale(0.2); opacity: 0; } }
-@keyframes intro-flip { from { transform: perspective(600px) rotateX(-90deg); opacity: 0; } }
+/* Beat 2: chips born from the orb on threads, then pulled back in */
+.intro-chips { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-3); width: 100%; max-width: 420px; position: relative; }
+.intro-chips .fact-chip { transition: none; }
+.intro-chips .write { font-size: 20px; }
+/* fanned out, so each thread reads on its own */
+.intro-chips .is-danger { margin-right: auto; max-width: 92%; }
+.intro-chips .is-money { margin-left: auto; margin-right: var(--space-4); }
+.threads ~ h1, .threads ~ p { position: relative; } /* text sits above the threads; the scan has none */
+.intro-money { display: block; font-size: var(--text-2xl); line-height: 1.1; }
+.intro-chips--pull .born { animation: pull-in 0.65s var(--ease-calm) forwards; }
+@keyframes pull-in { to { transform: translate(var(--bx, 0px), var(--by, -200px)) scale(0.1); opacity: 0; } }
+.intro-sound { position: absolute; top: max(var(--space-2), env(safe-area-inset-top)); left: var(--space-3); display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid rgba(245, 244, 241, 0.22); border-radius: 50%; background: rgba(245, 244, 241, 0.08); color: var(--on-stage); }
 
 .lang-switch { position: absolute; top: max(var(--space-2), env(safe-area-inset-top)); right: var(--space-3); display: flex; gap: 2px; padding: 3px; border: 1px solid rgba(245, 244, 241, 0.22); border-radius: var(--radius-pill); background: rgba(245, 244, 241, 0.08); }
 .lang-switch button { min-width: 44px; min-height: 40px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: none; font-size: var(--text-sm); font-weight: 600; color: rgba(245, 244, 241, 0.72); }
@@ -35,26 +40,33 @@ body:has(.face) { background: var(--ink-stage); }
 @keyframes ring-open { from { opacity: 0; transform: scale(0.4); } }
 @keyframes ring-trace { from { stroke-dashoffset: 100; } }
 @keyframes dots { from { opacity: 0.12; } to { opacity: 0.7; } }
-.face-lobes { display: flex; gap: var(--space-4); margin-top: calc(-1 * var(--space-4)); }
+.face-lobes { position: relative; display: flex; gap: var(--space-4); }
 .face-lobe { min-width: 120px; padding: var(--space-1) var(--space-3); border: 2px solid; border-radius: var(--radius-pill); font-weight: 600; opacity: 0.3; transition: opacity var(--dur-med), box-shadow var(--dur-med); }
 .face-lobe--asha { color: #fba04a; }
 .face-lobe--supervisor { color: #2dd4bf; }
 .face-lobe--match { box-shadow: 0 0 18px currentColor; opacity: 1; }
-.face-slip, .face-name { width: 100%; animation: intro-out 0.5s var(--ease-out) backwards; }
-.face .face-name { display: flex; gap: var(--space-2); }
-.face-name input { flex: 1; min-width: 0; }
+.face .face-chip { position: relative; max-width: 100%; overflow-wrap: anywhere; }
+.face-chip strong { font-size: var(--text-xl); line-height: 1.2; }
+.face-heard { font-size: calc(1.4rem * var(--user-text-scale)); font-weight: 700; line-height: 1.4; max-width: 340px; overflow-wrap: anywhere; }
+.face .face-quiet { min-height: 44px; font-size: var(--text-sm); font-weight: 500; opacity: 0.72; }
+.face .face-field { width: min(100%, 340px); min-height: 54px; padding: 0 var(--space-4); border: 1px solid rgba(245, 244, 241, 0.25); border-radius: var(--radius-pill); background: rgba(245, 244, 241, 0.08); backdrop-filter: blur(10px); color: var(--on-stage); font: inherit; font-weight: 600; text-align: center; }
+.face-field::placeholder { color: rgba(245, 244, 241, 0.5); }
 .orb-flight {
   position: fixed; z-index: 60; border-radius: 50%; pointer-events: none;
   background: radial-gradient(circle at 34% 28%, #fffdf9 0%, #fde9c4 20%, #fb9a3c 46%, transparent 72%),
     radial-gradient(circle at 68% 76%, #14b8a6 0%, #5fd0c4 30%, #f59e0b 72%, #fde9c4 100%);
   box-shadow: 0 0 36px rgba(251, 160, 80, 0.45);
 }
-/* The role picker is the orb's two lobes: saffron over ASHA, teal over the Supervisor */
-.face .face-orb--lobes { margin-block: -30px -64px; }
-.face-choices { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--space-3); width: 100%; animation: intro-out 0.5s var(--ease-out) backwards; }
-.face .face-choice { display: grid; align-content: center; gap: 2px; min-height: 92px; border: 2px solid; border-radius: var(--radius-lg); background: var(--surface-card); font-weight: 600; }
-.face-choice strong { font-size: var(--text-xl); line-height: 1.15; }
-.face .face-choice--asha { color: var(--warn); border-color: var(--action); box-shadow: 0 10px 26px -10px rgba(239, 99, 7, 0.55); }
-.face .face-choice--supervisor { color: var(--teal); border-color: #14b8a6; box-shadow: 0 10px 26px -10px rgba(15, 118, 110, 0.55); }
+/* The role picker is the orb's two lobes: a label under each, saffron ASHA and teal Supervisor */
+.face .face-orb--lobes { margin-block: -30px -64px; cursor: pointer; }
+.face-choices { position: relative; display: grid; grid-template-columns: 1fr 1fr; width: min(100%, 340px); animation: face-in 0.5s var(--ease-out) backwards; }
+.face-choices--one { grid-template-columns: 1fr; }
+.face .face-choice { display: grid; justify-items: center; align-content: start; gap: 4px; min-width: 0; min-height: 72px; padding: var(--space-2) 2px; border: 0; background: none; font: inherit; font-weight: 600; }
+.face-choice::before { content: ""; width: 28px; height: 3px; border-radius: 2px; background: currentColor; box-shadow: 0 0 12px currentColor; }
+.face-choice strong { font-size: 1.3rem; line-height: 1.2; white-space: nowrap; }
+.face-choice span { font-size: var(--text-sm); color: var(--on-stage); opacity: 0.72; }
+.face .face-choice--asha { color: #fba04a; }
+.face .face-choice--supervisor { color: #2dd4bf; }
+@keyframes face-in { from { opacity: 0; transform: translateY(14px); } }
 /* first light sits in the middle of the page */
 .face:has(.orb--idle):not(:has(h1)) { justify-content: center; }

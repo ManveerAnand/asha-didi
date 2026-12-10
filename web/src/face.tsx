@@ -1,11 +1,13 @@
 // Camera scan that picks the app: ASHA or Supervisor.
 // Matching runs on the device (face-match.ts). Only descriptors are kept; no frame is stored or uploaded.
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { bornFromOrb, Threads } from "./born";
 import { enrolFace, loadFaceModels, scanFace, setSignedIn, signedInName } from "./face-match";
 import "./face.css";
 import { getActiveLang, readSavedLang, setActiveLang, t, type Lang } from "./i18n";
-import { flyOrb, IntroWords, LangSwitch, spokenName, useIntro } from "./intro";
+import { flyOrb, IntroWords, LangSwitch, playClip, spokenName, stopClip, useIntro } from "./intro";
 import { LivingOrb, type OrbState } from "./orb";
+import { hearMic, orbLevel } from "./speech-meter";
 import { applyTextScale, Icon, readTextScale } from "./ui";
 import { listenOnce, speak, stopListening } from "./voice";
 
@@ -74,6 +76,11 @@ export const profileLongPress = {
 const roleName = (role: Role) => t(role === "asha" ? "profileAsha" : "profileSupervisor");
 const roleLabel = (role: Role) => t(role === "asha" ? "navAsha" : "navAnm");
 const greeting = (role: Role, name: string, lang?: Lang) => t(role === "asha" ? "greetAsha" : "greetSupervisor", { name }, lang);
+// The two seeded people have a baked greeting.
+const greetingClip = (name: string) => (/sunita|सुनीता/i.test(name) ? "sunita" : /sushila|सुशीला/i.test(name) ? "sushila" : null);
+const heardRole = (heard: string): Role | null =>
+  /supervisor|\banm\b|सुपरवाइ|एएनएम/i.test(heard.normalize("NFC")) ? "supervisor" : /\basha\b|आशा/i.test(heard) ? "asha" : null;
+
 const greeted = () => { try { return sessionStorage.getItem(GREETED_KEY) === "1"; } catch { return true; } };
 
 function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback?: Role }) {
@@ -86,6 +93,9 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
   const [, setLangTick] = useState(0);
   const [name, setName] = useState("");
   const [hearing, setHearing] = useState(false);
+  const [heard, setHeard] = useState("");
+  const [typing, setTyping] = useState(false);
+  const turn = useRef(0); // a newer turn drops the one still listening
   // On a PC the new face is a judge trying the Supervisor side.
   const [judge] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
   // Load the face models while she talks, so the first scan does not spend its 6 s loading them.
@@ -151,19 +161,42 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
     if (fallback && (step === "pick" || step === "new" || step === "denied")) finish(fallback);
   }, [step]);
 
-  async function hearName() {
+  async function listen() {
     setHearing(true);
+    setHeard("");
     try {
-      const heard = spokenName(await listenOnce());
-      if (heard) setName(heard);
-    } catch { /* no mic or nothing heard: the name can be typed */ }
-    setHearing(false);
+      // the speech engine's own notice is not her words
+      return await listenOnce({ onPartial: (text) => setHeard(text.startsWith("आवाज़ पहचान") ? "" : text), onLevel: hearMic });
+    } catch {
+      return ""; // no mic or nothing heard: the name can be typed and the lobes tapped
+    } finally {
+      setHearing(false);
+      orbLevel.current = 0;
+    }
+  }
+  // Voice first: after the question she hears the name, then which lobe.
+  async function converse(after?: Promise<unknown>) {
+    const mine = ++turn.current;
+    await after;
+    if (mine !== turn.current) return;
+    if (step === "new" && !name.trim()) {
+      const said = spokenName(await listen());
+      if (mine !== turn.current || !said) return;
+      setName(said);
+    }
+    const role = heardRole(await listen());
+    if (mine === turn.current && role && (!judge || step !== "new" || role === "supervisor")) void chooseRef.current(role);
   }
   useEffect(() => {
-    if (step !== "new" || fallback) return;
-    void hearName();
-    return () => stopListening();
+    if (step === "denied" && !fallback) void playClip("denied");
+    if (fallback || (step !== "new" && step !== "pick")) return;
+    void converse(step === "new" ? playClip(judge ? "new-judge" : "new-phone") : undefined);
+    return () => { turn.current++; stopListening(); stopClip(); };
   }, [step]);
+  useEffect(() => {
+    const clip = found && greetingClip(found.name);
+    if (clip) void playClip(clip);
+  }, [found]);
 
   const title = found ? greeting(found.role, found.name)
     : step === "denied" ? t("faceDenied") : step === "pick" ? t("faceWho") : step === "new" ? t(judge ? "introJudgeAsk" : "faceNew")
@@ -173,26 +206,37 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
   const orb: { state: OrbState; size: number } = !started ? opening.orb
     : found ? { state: "roleSelect", size: 300 }
       : step === "denied" ? { state: "thinking", size: 220 }
-        : step === "new" ? { state: hearing ? "listening" : "welcome", size: 200 }
+        // hearing the name is one orb; choosing is its two lobes (a judge on the PC has only one choice)
+        : step === "new" ? { state: hearing && !name.trim() ? "listening" : judge ? "welcome" : "roleSelect", size: 300 }
           : step === "pick" ? { state: "roleSelect", size: 340 } : { state: "morphToMic", size: 200 };
   // In the "new" state, picking a role also enrols the face just scanned.
   const choose = async (role: Role) => {
     if (step !== "new") return finish(role);
     stopListening();
     const said = name.trim();
+    turn.current++;
     await enrolFace(said || roleName(role), role).catch(() => false);
     if (!said) return finish(role);
     setFound({ role, name: said });
     setStep("found");
-    void speak(greeting(role, said, "hi")).catch(() => {}); // live voice when online, caption only offline
+    if (!greetingClip(said)) void speak(greeting(role, said, "hi")).catch(() => {}); // live voice when online, caption only offline
   };
+  const chooseRef = useRef(choose);
+  chooseRef.current = choose;
 
   return <main className="face" onPointerUp={(event) => {
     if (!started && !(event.target as Element).closest("button, [data-slot]")) opening.skip();
   }}>
     {!fallback && <LangSwitch onChange={() => setLangTick((n) => n + 1)} />}
-    <div ref={orbBox} className={`face-orb${scanning ? " face-orb--ring" : ""}${orb.state === "roleSelect" ? " face-orb--lobes" : ""}`} data-slot="orb-intro" aria-hidden="true" {...profileLongPress}>
-      <LivingOrb state={orb.state} size={judge && !started ? Math.round(orb.size * 1.25) : orb.size} level={opening.level}
+    {!started && opening.muted && <button type="button" className="intro-sound" aria-label={t("introSound")} onClick={opening.replay}><Icon name="mute" /></button>}
+    {(!started || found || step === "new") && <Threads orb=".face-orb" chips=".face .born" />}
+    <div ref={orbBox} className={`face-orb${scanning ? " face-orb--ring" : ""}${found || choosing ? " face-orb--lobes" : ""}`} data-slot="orb-intro" {...profileLongPress}
+      {...(choosing && !fallback ? {
+        role: "button", tabIndex: 0, "aria-label": t(step === "new" ? "faceSayName" : "faceWho"),
+        onClick: () => { if (!hearing) void converse(); },
+        onKeyDown: (event: { key: string }) => { if (event.key === "Enter" && !hearing) void converse(); },
+      } : { "aria-hidden": true })}>
+      <LivingOrb state={orb.state} size={judge && !started ? Math.round(orb.size * 1.25) : orb.size} level={hearing ? orbLevel : opening.level}
         paused={step === "scanning"} /* hidden then: the GPU and CPU belong to face matching */ />
     </div>
     {!started ? <IntroWords beat={opening.beat} onCamera={() => setStarted(true)} /> : <>
@@ -208,9 +252,9 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
       {found && <>
         <div className="face-lobes">{ROLES.map((role) => <span key={role}
           className={`face-lobe face-lobe--${role}${role === found.role ? " face-lobe--match" : ""}`}>{roleLabel(role)}</span>)}</div>
-        <div className="slip face-slip">
-          <strong className="slip-name">{found.name}, {roleLabel(found.role)}</strong>
-          <p><Icon name="check" size={18} /> {t("faceRecognised")}</p>
+        <div ref={bornFromOrb} className="born fact-chip face-chip" style={{ "--wait": "250ms" } as CSSProperties}>
+          <span className="tick"><Icon name="check" size={15} /></span>
+          <span><strong>{found.name}, {roleLabel(found.role)}</strong><small>{t("faceRecognised")}</small></span>
         </div>
       </>}
       {step === "denied" && <>
@@ -219,23 +263,23 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
         {/* A permanently blocked camera must not lock anyone out of the app. */}
         <button type="button" className="text-button" onClick={() => setStep("pick")}>{t("faceSkip")}</button>
       </>}
-      {step === "new" && <>
-        <div className="slip face-name">
-          <input value={name} onChange={(event) => setName(event.target.value)} maxLength={60} autoComplete="off"
-            placeholder={t("faceNameHint")} aria-label={t("faceNameHint")} />
-          <button type="button" className="icon-button" aria-label={t("faceSayName")} aria-pressed={hearing} onClick={() => void hearName()}>
-            <Icon name="mic" size={24} />
-          </button>
-        </div>
-        <p>{t("faceSaveNote")}</p>
-      </>}
-      {choosing && <div className="face-choices">
+      {choosing && <div className={`face-choices${judge && step === "new" ? " face-choices--one" : ""}`}>
         {ROLES.filter((role) => !(judge && step === "new") || role === "supervisor").map((role) => <button key={role} type="button"
-          className={`button face-choice face-choice--${role}`} data-role={role} onClick={() => void choose(role)}>
+          className={`face-choice face-choice--${role}`} data-role={role} onClick={() => void choose(role)}>
           {step === "new" ? <strong>{roleLabel(role)}</strong> : <><strong>{roleName(role)}</strong><span>{roleLabel(role)}</span></>}
         </button>)}
       </div>}
-      {step === "new" && <button type="button" className="text-button" onClick={() => setStep("pick")}>{t("faceNoSave")}</button>}
+      {choosing && hearing && <p className="face-heard" aria-live="polite">{heard || t("voiceListening")}</p>}
+      {step === "new" && <>
+        {name.trim() && <div ref={bornFromOrb} className="born fact-chip face-chip">
+          <span className="tick"><Icon name="check" size={15} /></span><strong>{name}</strong>
+        </div>}
+        {typing
+          ? <input className="face-field" value={name} onChange={(event) => setName(event.target.value)} maxLength={60} autoComplete="off" autoFocus
+            placeholder={t("faceNameHint")} aria-label={t("faceNameHint")} />
+          : <button type="button" className="text-button face-quiet" onClick={() => { turn.current++; stopListening(); stopClip(); setTyping(true); }}>{t("faceTypeName")}</button>}
+        <button type="button" className="text-button face-quiet" onClick={() => setStep("pick")}>{t("faceNoSave")}</button>
+      </>}
     </>}
   </main>;
 }

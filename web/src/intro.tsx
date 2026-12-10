@@ -1,16 +1,29 @@
 // The first open (research/intro-storyboard.md, beats 0-3): a point of light, hello, what she does, the camera ask.
-// Captions only: no audio until the owner approves the wording in research/intro-lines.md.
-import { useEffect, useRef, useState } from "react";
-import { ReadingChips } from "./cards";
+// Voiced by the baked clips in public/audio/intro (backend/scripts/bake_speech.py --intro).
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { bornFromOrb } from "./born";
 import { getActiveLang, saveLang, t, type Lang } from "./i18n";
 import "./intro.css";
 import type { OrbLevel, OrbState } from "./orb";
-import { money, useCountUp } from "./ui";
+import { Icon, money, useCountUp } from "./ui";
 
-// ms from first light. Set these to the clips' phrase starts once they are recorded.
-const AT = { hello: 2_000, visit: 8_000, danger: 12_000, money: 15_500, pull: 18_500, ask: 20_000 };
+// ms from first light: the hello clip starts at `hello`, the rest are its phrase starts (4.5, 6.7 and 8.3 s in).
+const AT = { hello: 2_000, visit: 6_500, danger: 8_700, money: 10_300, pull: 14_000, ask: 15_300 };
 export type Beat = "light" | keyof typeof AT;
-const WORD_MS = 380;
+// how long each caption is spoken
+const SPOKEN = { hello: 4_100, visit: 1_900, danger: 1_500, money: 1_700 };
+
+let clip: HTMLAudioElement | undefined;
+export const stopClip = () => clip?.pause();
+/** Plays a baked line and resolves when it is over; false when the browser refuses to autoplay it. */
+export function playClip(name: string): Promise<boolean> {
+  stopClip();
+  const audio = clip = new Audio(`/audio/intro/${name}.mp3`);
+  return new Promise((done) => {
+    audio.onended = audio.onpause = audio.onerror = () => done(true);
+    audio.play().catch((error: Error) => done(error.name !== "NotAllowedError"));
+  });
+}
 
 const ORB: Record<Beat, { state: OrbState; size: number }> = {
   light: { state: "idle", size: 56 },
@@ -26,15 +39,24 @@ const ORB: Record<Beat, { state: OrbState; size: number }> = {
 export function useIntro(on: boolean) {
   const [timed, setBeat] = useState<Beat>("light");
   const [skipped, setSkipped] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [run, setRun] = useState(0);
   const level = useRef(0) as OrbLevel;
   const beat: Beat = skipped ? "ask" : timed;
   const talking = on && beat !== "light" && beat !== "pull" && beat !== "ask";
 
   useEffect(() => {
     if (!on) return;
-    const timers = (Object.keys(AT) as (keyof typeof AT)[]).map((name) => window.setTimeout(() => setBeat(name), AT[name]));
-    return () => timers.forEach(clearTimeout);
-  }, [on]);
+    const timers = (Object.keys(AT) as (keyof typeof AT)[]).map((name) => window.setTimeout(() => {
+      setBeat(name);
+      if (name === "hello") void playClip("hello").then((played) => setMuted(!played));
+    }, AT[name]));
+    return () => { timers.forEach(clearTimeout); stopClip(); };
+  }, [on, run]);
+
+  useEffect(() => {
+    if (on && beat === "ask") void playClip("camera");
+  }, [on, beat]);
 
   // Ripples while the caption is being written, standing in for the voice level.
   useEffect(() => {
@@ -43,15 +65,17 @@ export function useIntro(on: boolean) {
     return () => { clearInterval(timer); level.current = 0; };
   }, [talking]);
 
-  return { beat, level, orb: ORB[beat], skip: () => setSkipped(true) };
+  // The browser held the sound back: the tap that allows it starts her hello again.
+  const replay = () => { setMuted(false); setSkipped(false); setBeat("light"); setRun(run + 1); };
+  return { beat, level, orb: ORB[beat], muted, replay, skip: () => setSkipped(true) };
 }
 
 /** A line that writes itself word by word; the current word glows. Every word is in the DOM from the start. */
-function Writing({ text }: { text: string }) {
+function Writing({ text, ms }: { text: string; ms: number }) {
   const words = text.split(" ");
   const [at, setAt] = useState(0);
   useEffect(() => {
-    const timer = window.setInterval(() => setAt((i) => i + 1), WORD_MS);
+    const timer = window.setInterval(() => setAt((i) => i + 1), ms / words.length);
     return () => clearInterval(timer);
   }, []);
   return <h1 className="intro-line">
@@ -59,11 +83,10 @@ function Writing({ text }: { text: string }) {
   </h1>;
 }
 
-function MoneySlip() {
+function MoneyChip() {
   const amount = useCountUp(1_675, 1_400);
-  return <div className="slip slip--money intro-slip">
-    <h3>{t("homeEarnedLabel")}</h3>
-    <strong className="slip-money num">{money(amount)}</strong>
+  return <div ref={bornFromOrb} className="born fact-chip is-money">
+    <span><small>{t("homeEarnedLabel")}</small><strong className="intro-money num">{money(amount)}</strong></span>
   </div>;
 }
 
@@ -76,18 +99,18 @@ export function IntroWords({ beat, onCamera }: { beat: Beat; onCamera: () => voi
   </>;
   const line = beat === "hello" ? t("introHello") : beat === "visit" ? t("introVisit") : beat === "danger" ? t("introDanger") : t("introMoney");
   const order = ["hello", "visit", "danger", "money", "pull"].indexOf(beat);
+  const spoken = beat === "pull" ? "money" : beat;
   return <>
-    <Writing key={`${lang}-${beat === "pull" ? "money" : beat}`} text={line} />
-    {order >= 1 && <div className={`intro-slips${beat === "pull" ? " intro-slips--pull" : ""}`}>
-      <div className="slip intro-slip">
-        <strong className="slip-name">{t("introVisitName")}</strong>
-        <ReadingChips readings={{ bp_sys: 130, bp_dia: 85 }} visitType="ANC" />
+    <Writing key={`${lang}-${spoken}`} text={line} ms={SPOKEN[spoken]} />
+    {order >= 1 && <div className={`intro-chips${beat === "pull" ? " intro-chips--pull" : ""}`}>
+      <div ref={bornFromOrb} className="born fact-chip"><Icon name="home" size={21} /><span className="write">{t("introVisitName")}</span></div>
+      <div ref={bornFromOrb} className="born fact-chip is-reading is-ok" style={{ "--wait": "220ms" } as CSSProperties}>
+        <small>{t("readingBp")}</small><b className="roll">130/85</b><em>{t("readingNormal")}</em>
       </div>
-      {order >= 2 && <div className="slip slip--danger intro-slip">
-        <h3>{t("urgencyDangerWord")}</h3>
-        <p>{t("introDangerAction")}</p>
+      {order >= 2 && <div ref={bornFromOrb} className="born fact-chip is-danger intro-wide">
+        <Icon name="warning" size={28} /><span>{t("urgencyDangerWord")}<small>{t("introDangerAction")}</small></span>
       </div>}
-      {order >= 3 && <MoneySlip />}
+      {order >= 3 && <MoneyChip />}
     </div>}
   </>;
 }

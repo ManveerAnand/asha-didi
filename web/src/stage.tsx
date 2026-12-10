@@ -1,5 +1,6 @@
 // Orb mode: the one place the orb lives. Hold the mic and it grows into the orb on ink; the reply is built as cards.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { Threads } from "./born";
 import { t } from "./i18n";
 import { flyOrb } from "./intro";
 import { LivingOrb, type OrbState } from "./orb";
@@ -153,8 +154,10 @@ export function Stage({ view, heard, caption, speech, cards, live, ask, footer, 
     <button type="button" className="stage-mode" onClick={() => onMode(visual ? "voice" : "visual")} aria-pressed={visual}
       aria-label={t("replySilentToggle")}><Icon name={visual ? "mute" : "speaker"} /></button>
     <button type="button" className="stage-close icon-button" onClick={onClose} aria-label={t("sheetCloseAria")}><Icon name="close" /></button>
+    {live && <Threads orb=".stage-orb" chips=".stage .live--orbit .fact.is-born > .fact-chip" />}
     <div className="stage-orb-wrap">
       {view === "listening" && !full && <Wave />}
+      {(view === "listening" || !!live) && <><i className="stage-ring" /><i className="stage-ring stage-ring--outer" /></>}
       <button type="button" className="stage-orb" {...hold} aria-label={t(view === "listening" ? "voiceListeningAria" : "voiceIdleAria")}>
         <LivingOrb state={orbStates[view]} size={orbSize()} level={orbLevel} />
       </button>

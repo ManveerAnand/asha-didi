@@ -35,7 +35,8 @@ DENIED = """
 const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
 navigator.mediaDevices.getUserMedia = (c) => window.__allow ? real(c) : Promise.reject(new DOMException('no', 'NotAllowedError'));
 """
-STOPPED = "window.__streams.length > 0 && window.__streams.every(s => s.getTracks().every(t => t.readyState === 'ended'))"
+# camera streams only: the role picker also listens, so a mic stream may be open
+STOPPED = "window.__streams.some(s => s.getVideoTracks().length) && window.__streams.every(s => s.getVideoTracks().every(t => t.readyState === 'ended'))"
 ROLE = "localStorage.getItem('asha-didi:role')"
 # A device that has chosen Hindi.
 HINDI = "localStorage.setItem('asha-didi:lang', 'hi')"
