@@ -3,6 +3,7 @@ import type { Today } from "./api";
 import { formatShortDateCompact, getActiveLang, t } from "./i18n";
 import { ProgressRing, TodayTriage, todayProgress } from "./today";
 import { Icon, money, shortDate } from "./ui";
+import type { useHold } from "./stage";
 import { VoiceOrb, type VoicePhase } from "./voice-orb";
 
 export function Header({ desktop, onHome, onSettings, today, earned }: {
@@ -96,10 +97,10 @@ export function Home({ today, updatedAt, earned, highlighted, offline, failed, o
   </Container>;
 }
 
-export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, offline, failure, onMic, onSamples, onType }: {
+export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, offline, failure, hold, onSamples, onType }: {
   phase: VoicePhase; waiting: boolean; partial: string; spoken: string; prompt: string; message: string;
   offline: boolean; failure: { text: string; retry: () => void } | null;
-  onMic: () => void; onSamples: () => void; onType: () => void;
+  hold: ReturnType<typeof useHold>; onSamples: () => void; onType: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const dockRef = useRef<HTMLDivElement>(null);
@@ -177,7 +178,7 @@ export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, of
         <span>{t("voiceTypeButton")}</span>
       </button>
       <button type="button" className={`mic-button mic-button--${visualPhase}${offline ? " mic-button--offline" : ""}`}
-        data-tour="orb" onClick={onMic} disabled={processing}
+        data-tour="orb" {...hold} disabled={processing}
         aria-pressed={listening} aria-label={ariaLabel}>
         <VoiceOrb phase={visualPhase} offline={offline} />
         <span className="mic-state-label">{micStateText}</span>

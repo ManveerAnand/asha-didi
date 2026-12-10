@@ -1,0 +1,103 @@
+// Paper slips and reading chips, built only from what the brain already returned.
+import type { CSSProperties, ReactNode } from "react";
+import type { ConversationAction, Household, Readings, VisitType } from "./api";
+import { displayName, displaySpoken, getActiveLang, lookupHouseholdName, t, type StringKey } from "./i18n";
+import { Icon, money, serviceLabel, symptomLabel, visitTypeMeta } from "./ui";
+import { urgencyOf } from "./today";
+
+type Risk = "ok" | "watch" | "danger";
+export type ReadingTile = { key: string; label: StringKey; value: string; risk?: Risk };
+
+// Cut-offs match reading_symptoms() in backend/app/nlu/readings.py; Hb uses the NHM anaemia bands (<7 severe, <11 anaemic).
+export function readingTiles(r: Readings = {}, visitType?: VisitType | null): ReadingTile[] {
+  const newborn = visitType === "HBNC" || visitType === "IMMUNISATION";
+  const tiles: ReadingTile[] = [];
+  const add = (key: string, label: StringKey, value: number | string | undefined, risk?: Risk) => {
+    if (value !== undefined) tiles.push({ key, label, value: String(value), risk });
+  };
+  const { bp_sys: sys, bp_dia: dia, temp_f: temp, mother_temp_f: mother, hb } = r;
+  if (sys !== undefined) add("bp", "readingBp", dia === undefined ? sys : `${sys}/${dia}`, sys >= 140 || (dia ?? 0) >= 90 ? "danger" : "ok");
+  if (temp !== undefined) add("temp", "readingTemp", `${temp}°`,
+    newborn ? (temp > 99 || temp < 95.9 ? "danger" : "ok") : temp > 102 ? "danger" : temp > 100 ? "watch" : "ok");
+  if (mother !== undefined) add("mother", "readingMotherTemp", `${mother}°`, mother > 102 ? "danger" : mother > 100 ? "watch" : "ok");
+  if (hb !== undefined) add("hb", "readingHb", hb, hb < 7 ? "danger" : hb < 11 ? "watch" : "ok");
+  add("weight", "readingWeight", r.weight_kg, newborn && r.weight_kg !== undefined && r.weight_kg < 1.8 ? "danger" : undefined);
+  add("rr", "readingBreaths", r.rr, newborn && (r.rr ?? 0) >= 60 ? "danger" : undefined);
+  add("pads", "readingPads", r.pads_per_day, visitType === "HBNC" && (r.pads_per_day ?? 0) > 5 ? "danger" : undefined);
+  add("feeds", "readingFeeds", r.feeds_per_day, newborn && (r.feeds_per_day ?? 99) < 7 ? "danger" : undefined);
+  add("urine", "readingUrine", r.urine_per_day, newborn && (r.urine_per_day ?? 99) < 6 ? "danger" : undefined);
+  return tiles;
+}
+
+const riskWords: Record<Risk, StringKey> = { ok: "readingNormal", watch: "readingWatch", danger: "urgencyDangerWord" };
+
+export function ReadingChips({ readings, visitType, onEdit }: {
+  readings?: Readings; visitType?: VisitType | null; onEdit?: (label: string) => void;
+}) {
+  const tiles = readingTiles(readings, visitType);
+  if (!tiles.length) return null;
+  return <div className="readings">
+    {tiles.map(({ key, label, value, risk }) => {
+      const body = <><span>{t(label)}</span><strong className="num">{value}</strong>{risk && <small>{t(riskWords[risk])}</small>}</>;
+      const className = `reading${risk ? ` reading--${risk}` : ""}`;
+      return onEdit
+        ? <button type="button" key={key} className={`${className} changed-field`} aria-label={t("draftEditFieldAria", { field: `${t(label)} ${value}` })}
+          onClick={() => onEdit(`${t(label)} ${value}`)}>{body}</button>
+        : <div key={key} className={`${className} changed-field`}>{body}</div>;
+    })}
+  </div>;
+}
+
+function Slip({ index, kind, children }: { index: number; kind?: "danger" | "money"; children: ReactNode }) {
+  return <div className={`slip${kind ? ` slip--${kind}` : ""}`} style={{ "--i": index } as CSSProperties}>{children}</div>;
+}
+
+/** The reply as a stack of slips: danger first, then who, readings, what was found and done, and money. */
+export function replyCards(actions: ConversationAction[], households: Household[]): ReactNode[] {
+  const lang = getActiveLang();
+  const slips: { kind?: "danger" | "money"; body: ReactNode }[] = [];
+  const list = (title: StringKey, items: string[]) => items.length && slips.push({
+    body: <><h3>{t(title)}</h3><ul className="checklist">{items.map((item) => <li key={item}><Icon name="check" size={20} />{item}</li>)}</ul></>,
+  });
+  const money_ = (label: StringKey, amount: number) => slips.push({
+    kind: "money", body: <><h3>{t(label)}</h3><strong className="slip-money num">{money(amount)}</strong></>,
+  });
+  const who = (name: string, detail: string) => slips.push({ body: <><strong className="slip-name">{name}</strong>{detail && <p>{detail}</p>}</> });
+
+  for (const action of actions) {
+    if (action.type === "show_draft") {
+      const fields = action.draft.fields;
+      const age = fields.visit_type === "ANC" && fields.pregnancy_month !== null ? `${fields.pregnancy_month} ${t("draftMonthUnit")}`
+        : fields.child_age_days !== null ? `${fields.child_age_days} ${t("draftDayUnit")}` : "";
+      const name = lookupHouseholdName(fields.beneficiary_id, fields.beneficiary_name, households, lang);
+      if (name) who(name, [fields.visit_type && visitTypeMeta(fields.visit_type).label, age].filter(Boolean).join(" · "));
+      if (readingTiles(fields.readings, fields.visit_type).length) {
+        slips.push({ body: <ReadingChips readings={fields.readings} visitType={fields.visit_type} /> });
+      }
+      list("draftSectionSymptoms", fields.symptoms.map(symptomLabel));
+      list("draftSectionServices", fields.services_given.map(serviceLabel));
+    } else if (action.type === "confirmed") {
+      const { alerts, claim_lines, earned_total } = action.result;
+      if (alerts.length) slips.unshift({
+        kind: "danger",
+        body: <><h3><Icon name="warning" size={22} /> {t("dangerTitle")}</h3>{alerts.map((alert) => <p key={alert.rule_id}>{displaySpoken(alert, lang)}</p>)}
+          <a className="button" href="tel:108"><Icon name="phone" size={20} /> {t("dangerCall108")}</a></>,
+      });
+      const total = claim_lines.reduce((sum, line) => sum + line.amount, 0);
+      if (total) money_("resultClaimAdded", total);
+      money_("homeEarnedLabel", earned_total);
+    } else if (action.type === "show_hisaab") {
+      money_("homeEarnedLabel", action.hisaab.earned);
+      money_("hisaabApproved", action.hisaab.approved);
+      money_("hisaabAwaiting", action.hisaab.awaiting_anm);
+    } else if (action.type === "show_today") {
+      for (const item of action.today.items.filter((item) => !item.done_today).slice(0, 4)) {
+        slips.push({ kind: urgencyOf(item) === "danger" ? "danger" : undefined,
+          body: <><strong className="slip-name">{displayName(item, lang)}</strong><p>{visitTypeMeta(item.kind).label}</p></> });
+      }
+    } else if (action.type === "show_household" || action.type === "household_added") {
+      who(displayName(action.household, lang), action.household.summary_text && lang !== "hi" ? action.household.summary_text : "");
+    }
+  }
+  return slips.map(({ kind, body }, index) => <Slip key={index} index={index} kind={kind}>{body}</Slip>);
+}

@@ -37,6 +37,7 @@ const iconPaths = {
   check: "m5 12 4 4L19 6",
   edit: "m15 5 4 4 M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15Z",
   speaker: "M3 9h4l5-4v14l-5-4H3z M16 9a4 4 0 0 1 0 6 M19 6a8 8 0 0 1 0 12",
+  mute: "M3 9h4l5-4v14l-5-4H3z M16 9l5 6 M21 9l-5 6",
   warning: "M10.5 4.5a1.7 1.7 0 0 1 3 0L22 19H2z M12 9v4 M12 16h.01",
   offline: "m3 3 18 18 M8 15a6 6 0 0 1 7-1 M5 12l2-2 M11 8a10 10 0 0 1 8 4 M3 8a15 15 0 0 1 18 0 M11.5 19h1",
   paper: "M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8 M8 16h8",

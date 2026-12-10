@@ -566,8 +566,9 @@ function compile(gl: WebGLRenderingContext, type: number, source: string) {
 
 /** Starts the render loop; returns its stop function, or null where WebGL cannot run the shader. */
 function startOrb(canvas: HTMLCanvasElement, cheap: boolean, stateRef: { current: OrbState }, levelRef: OrbLevel | undefined,
-  spring: { value: number; velocity: number }) {
-  const gl = canvas.getContext("webgl", { alpha: true, premultipliedAlpha: false, antialias: false });
+  spring: { value: number; velocity: number }, onSlow: () => void) {
+  // Software-rendered WebGL would burn the CPU the microphone needs: take the CSS orb instead.
+  const gl = canvas.getContext("webgl", { alpha: true, premultipliedAlpha: false, antialias: false, failIfMajorPerformanceCaveat: true });
   if (!gl) return null;
   const defines = cheap ? "#define CHEAP\n#define MARCH_STEPS 32\n#define LAYERS 2\n" : "#define MARCH_STEPS 64\n#define LAYERS 4\n";
   const vs = compile(gl, gl.VERTEX_SHADER, VERTEX_SHADER_SOURCE);
@@ -597,12 +598,18 @@ function startOrb(canvas: HTMLCanvasElement, cheap: boolean, stateRef: { current
   let time = 0;
   let skip = false;
   let onScreen = true;
+  let slow = 0; // a weak GPU cannot hold the full shader: count slow frames and step down once
 
   const render = (now: number) => {
     frame = requestAnimationFrame(render);
     // The docked mic runs at half rate: it is small and always on screen.
     if (cheap && (skip = !skip)) return;
-    const dt = Math.min(0.05, Math.max(0.001, (now - last) * 0.001));
+    const gap = now - last;
+    if (!cheap && gap < 250) {
+      slow = gap > 30 ? slow + 1 : Math.max(0, slow - 1);
+      if (slow > 45) { slow = -Infinity; onSlow(); }
+    }
+    const dt = Math.min(0.05, Math.max(0.001, gap * 0.001));
     last = now;
     time += dt;
     const target = STATE_PRESETS[stateRef.current];
@@ -668,6 +675,7 @@ export function LivingOrb({ state, size, level, cheap = false, children }: {
   const stateRef = useRef(state);
   const spring = useRef({ value: 0, velocity: 0 });
   const [flat, setFlat] = useState(reducedMotion);
+  const [slow, setSlow] = useState(false);
 
   useEffect(() => {
     if (stateRef.current !== state) {
@@ -682,10 +690,10 @@ export function LivingOrb({ state, size, level, cheap = false, children }: {
     // A fresh canvas per effect run: a lost context cannot be revived on the same one.
     const canvas = document.createElement("canvas");
     holder.current.prepend(canvas);
-    const stop = startOrb(canvas, cheap, stateRef, level, spring.current);
+    const stop = startOrb(canvas, cheap || slow, stateRef, level, spring.current, () => setSlow(true));
     if (!stop) setFlat(true);
     return () => { stop?.(); canvas.remove(); };
-  }, [cheap, flat, level]);
+  }, [cheap, slow, flat, level]);
 
   return <span ref={holder} className={`orb orb--${state}${flat ? " orb--flat" : ""}`} style={{ width: size, height: size }} aria-hidden="true">
     {children && <span className="orb-icon">{children}</span>}

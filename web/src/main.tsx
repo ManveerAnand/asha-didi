@@ -2,7 +2,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  api, ApiError, resetServerAwake, type Brain, type ConversationReply, type ConversationScreen,
+  api, ApiError, resetServerAwake, type Brain, type ConversationAction, type ConversationReply, type ConversationScreen,
   type HisaabData, type Household, type QueuedVisit, type RuleData, type Service, type SpokenText, type Symptom,
   type Today, type VisitType,
 } from "./api";
@@ -36,11 +36,14 @@ const tourKey = "asha-didi:tour-seen";
 const hasSeenTour = () => { try { return localStorage.getItem(tourKey) === "1"; } catch { return false; } };
 const rememberTour = () => { try { localStorage.setItem(tourKey, "1"); } catch { /* ignore */ } };
 import { AlertCard, Sheet, TranscriptForm } from "./visit";
-import { cacheNameClips, lastRecordedAudio, listenOffline, offlineRecognitionWorks, resetVoiceServerCache, speakOffline, voiceStatus, type VoiceMode } from "./voice";
+import { cacheNameClips, lastRecordedAudio, listenOffline, startHoldOffline, offlineRecognitionWorks, resetVoiceServerCache, speakOffline, voiceStatus, type VoiceMode } from "./voice";
 import { checkNativeMicPermission, requestNativeMicPermission } from "./voice/native-speech";
 import offlineLines from "./voice/offline-lines.json";
 // `?duplex=1` streams voice over one WebSocket; without the flag these are the classic ./voice functions.
-import { bargedIn, cancelSpeech, converse, listenOnce, speak, stopListening } from "./voice/duplex";
+import { bargedIn, cancelHold, cancelSpeech, converse, endHold, listenOnce, speak, startHold, stopListening } from "./voice/duplex";
+import { replyCards } from "./cards";
+import { hearMic, orbLevel } from "./speech-meter";
+import { readReplyMode, saveReplyMode, Stage, useHold, type ReplyMode, type StageView } from "./stage";
 import type { VoicePhase } from "./voice-orb";
 import "./tokens.css";
 import "./styles.css";
@@ -223,6 +226,12 @@ function App() {
   const [tourSaved, setTourSaved] = useState(false);
   const [failure, setFailure] = useState<{ text: string; retry: () => void } | null>(null);
   const listening = useRef<{ controller: AbortController; stopped: boolean }>();
+  // The conversation orb is up from the moment she presses the mic until Didi has answered.
+  const [stage, setStage] = useState<{ actions: ConversationAction[]; replied: boolean; text: string; speech: string } | null>(null);
+  const [replyMode, setReplyModeState] = useState<ReplyMode>(readReplyMode);
+  const replyModeRef = useRef(replyMode);
+  replyModeRef.current = replyMode;
+  const holdReleased = useRef(false);
   const voiceEpoch = useRef(0);
   const sessionId = useRef<string | null>(null);
   const activePage = useRef(page);
@@ -569,9 +578,15 @@ function App() {
     setOfflineTurnState(turn);
   }
 
-  async function sayOffline(reply: SpokenText, listenAfter: boolean) {
+  async function sayOffline(reply: SpokenText, listenAfter: boolean, danger?: SpokenText) {
     const epoch = stopVoice();
     const visible = displaySpoken(reply, langRef.current);
+    if (replyModeRef.current === "visual") {
+      setLastReply(visible);
+      // Silent mode still speaks danger, briefly.
+      if (danger) await speakOffline(danger.speech);
+      return;
+    }
     setSpokenCaption(visible);
     setLastReply(visible);
     setPhase("speaking");
@@ -596,7 +611,14 @@ function App() {
     setSheet("offline");
   }
 
-  async function captureOffline() {
+  /** Mic callbacks shared by the online and offline paths. */
+  function micState(state: "opening" | "listening", hold: boolean) {
+    setPhase(state);
+    // Released before the mic had opened: stop as soon as it does.
+    if (hold && state === "listening" && holdReleased.current) queueMicrotask(stopListening);
+  }
+
+  async function captureOffline(hold = false) {
     if (actionLocked.current) return;
     setOfflineDanger([]);
     const epoch = stopVoice();
@@ -604,9 +626,10 @@ function App() {
     const active = { controller, stopped: false };
     listening.current = active;
     try {
-      const heard = await listenOffline({
+      const heard = await (hold ? startHoldOffline : listenOffline)({
         signal: controller.signal,
-        onState: (state) => { if (!controller.signal.aborted && !active.stopped) setPhase(state); },
+        onState: (state) => { if (!controller.signal.aborted && !active.stopped) micState(state, hold); },
+        onLevel: hearMic,
         onPartial: (text) => { if (!controller.signal.aborted) setPartial(text); },
         onRecording: () => setPartial(t("voiceOfflineRecording", undefined, langRef.current)),
       });
@@ -703,12 +726,13 @@ function App() {
       const previous = activePage.current;
       const next = routeFromHash();
       if (next === "hisaab" || next === "anm") setUndoEntry(null);
-      const stage = tourStage.current;
-      if (stage >= 0 && !(stage === 1 && (next === "household" || next === "home"))
-        && !(stage === 4 && (next === "hisaab" || next === "home")) && !(stage === 5 && next === "anm")) {
+      setStage(null);
+      const guide = tourStage.current;
+      if (guide >= 0 && !(guide === 1 && (next === "household" || next === "home"))
+        && !(guide === 4 && (next === "hisaab" || next === "home")) && !(guide === 5 && next === "anm")) {
         closeTour(false);
       }
-      if (stage === 1 && previous === "household" && next === "home") moveTour(2);
+      if (guide === 1 && previous === "household" && next === "home") moveTour(2);
       if (previous === "home" && next === "household") todayScroll.current = window.scrollY;
       activePage.current = next;
       setPage(next);
@@ -748,7 +772,7 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [confirmedHousehold, desktop, page, today]);
 
-  async function capture(auto: boolean) {
+  async function capture(auto: boolean, hold = false) {
     if (tourOpen && tourStage.current !== 2 && tourStage.current !== 3) return;
     const epoch = stopVoice();
     const controller = new AbortController();
@@ -758,11 +782,12 @@ function App() {
     try {
       for (let attempt = 0; attempt < attempts; attempt++) {
         try {
-          const transcript = await listenOnce({
+          const transcript = await (hold ? startHold : listenOnce)({
             signal: controller.signal,
             onState: (state) => {
-              if (!controller.signal.aborted && !activeListen.stopped) setPhase(state);
+              if (!controller.signal.aborted && !activeListen.stopped) micState(state, hold);
             },
+            onLevel: hearMic,
             onPartial: (text) => { if (!controller.signal.aborted) setPartial(text); },
           });
           if (epoch === voiceEpoch.current && transcript.trim()) {
@@ -780,7 +805,7 @@ function App() {
           if (controller.signal.aborted || activeListen.stopped) return;
           const code = error instanceof Error ? error.message : "no-speech";
           if (code === "local-only") {
-            void captureOffline();
+            void captureOffline(hold);
             return;
           }
           if (code === "stt-recorded-fallback") {
@@ -810,8 +835,18 @@ function App() {
     }
   }
 
-  async function say(reply: SpokenText, expectReply: boolean, epoch: number, readToday: boolean, practiceCue = false) {
+  async function say(reply: SpokenText, expectReply: boolean, epoch: number, readToday: boolean, practiceCue = false, danger?: SpokenText) {
     const visible = displaySpoken(reply, langRef.current);
+    if (replyModeRef.current === "visual") {
+      setLastReply(visible);
+      // Silent mode: the slips are the reply. Danger is still spoken, briefly.
+      if (danger) {
+        await speak(danger.speech);
+        if (epoch !== voiceEpoch.current) return;
+      }
+      if (practiceCue) await tourCue.current?.();
+      return;
+    }
     setSpokenCaption(visible);
     setLastReply(visible);
     setPhase("speaking");
@@ -821,6 +856,7 @@ function App() {
     setSpokenCaption("");
     setPhase("idle");
     setHighlighted(false);
+    setStage(null);
     if (practiceCue) await tourCue.current?.();
     if (epoch !== voiceEpoch.current) return;
     if ((bargedIn() || expectReply) && navigator.onLine && !isLocalOnlyMode()) void capture(true);
@@ -891,8 +927,8 @@ function App() {
     if (actionLocked.current) return;
     const screen = activePage.current === "anm" ? "home" : activePage.current;
     const draft = pendingDraft(panels);
-    const stage = tourStage.current;
-    const guided = stage === 2 || stage === 3;
+    const guide = tourStage.current;
+    const guided = guide === 2 || guide === 3;
     if ((!online || isLocalOnlyMode()) && !guided) {
       stopVoice();
       setBrain("rules");
@@ -911,7 +947,7 @@ function App() {
       let response: ConversationReply;
       // Show & play a short "ek second…" cue ONLY if the model takes > 1.5 s.
       const waitTimer = window.setTimeout(() => {
-        if (epoch !== voiceEpoch.current) return;
+        if (epoch !== voiceEpoch.current || replyModeRef.current === "visual") return;
         setVoiceMessage(t("voiceWaitMoment", undefined, langRef.current));
         void speakOffline("एक सेकंड");
       }, 1500);
@@ -952,21 +988,21 @@ function App() {
       const openedDraft = response.actions.find((action) => action.type === "show_draft");
       const beneficiary = openedDraft?.draft.fields.beneficiary_id;
       const confirmed = response.actions.find((action) => action.type === "confirmed");
-      if (stage === 2) {
+      if (guide === 2) {
         const fields = openedDraft?.draft.fields;
         if (!fields || beneficiary !== tourSample?.id || fields.visit_type !== "ANC" || fields.symptoms.length
           || !fields.services_given.includes("bp_check") || openedDraft.draft.missing.length) {
           throw new Error("The practice draft did not match the prepared sample");
         }
         moveTour(3);
-      } else if (stage === 3 && response.actions.some((action) => action.type === "duplicate")) {
+      } else if (guide === 3 && response.actions.some((action) => action.type === "duplicate")) {
         if (target != null) tourUsed.current.add(target);
         setPanels([]);
         goHome();
         moveTour(2);
         setVoiceMessage(t("tourPracticeDuplicate", undefined, langRef.current));
         return;
-      } else if (stage === 3 && confirmed) {
+      } else if (guide === 3 && confirmed) {
         setTourSaved(confirmed.result.claim_lines.length > 0);
         moveTour(4);
       }
@@ -978,25 +1014,37 @@ function App() {
       setBrain(response.brain);
       setSheet(null);
       setTypingSeed("");
-      const expect = response.expect_reply && !(stage === 3 && confirmed);
+      const expect = response.expect_reply && !(guide === 3 && confirmed);
       setExpectReply(expect);
       setPrompt(expect && !response.silent ? nextPrompt(response, langRef.current) : "");
       const readToday = applyReply(response);
-      if (response.silent || !response.reply.speech.trim()) {
+      const quiet = response.silent || !response.reply.speech.trim();
+      setStage((open) => open && (quiet ? null : {
+        actions: response.actions, replied: true, text: displaySpoken(response.reply, langRef.current), speech: response.reply.speech,
+      }));
+      if (quiet) {
         // Stay completely quiet (fillers, side-talk, half-sentence, or "ruko"/"chup").
-        if (expect && navigator.onLine && !isLocalOnlyMode()) void capture(true);
+        if (expect && navigator.onLine && !isLocalOnlyMode() && replyModeRef.current === "voice") void capture(true);
       } else {
-        void say(response.reply, expect || (selectedHousehold !== undefined && beneficiary === selectedHousehold), epoch, readToday, stage === 2);
+        void say(response.reply, expect || (selectedHousehold !== undefined && beneficiary === selectedHousehold), epoch, readToday, guide === 2,
+          confirmed?.result.alerts[0]);
       }
     }, isSample ? t("sampleFailed", undefined, langRef.current) : undefined);
   }
 
-  function startMicCapture() {
-    if (!online || isLocalOnlyMode()) void captureOffline();
-    else if (!actionLocked.current) void capture(false);
+  function startMicCapture(hold = false) {
+    if (actionLocked.current) return;
+    holdReleased.current = false;
+    orbLevel.current = 0;
+    setLastHeard("");
+    // Holding raises the orb; silent mode needs it for the slips too. A voice-mode tap keeps the dock, whose mic stops it.
+    // The tour points at the real screen and the desktop has its own panel.
+    if (!desktop && !tourOpen && (hold || replyModeRef.current === "visual")) setStage({ actions: [], replied: false, text: "", speech: "" });
+    if (!online || isLocalOnlyMode()) void captureOffline(hold);
+    else void capture(false, hold);
   }
 
-  function tapMic() {
+  function tapMic(hold = false) {
     if (listening.current) {
       listening.current.stopped = true;
       setPhase("transcribing");
@@ -1006,13 +1054,58 @@ function App() {
     }
     if (isNativeApp()) {
       void checkNativeMicPermission().then((perm) => {
-        if (perm === "granted") startMicCapture();
+        if (perm === "granted") startMicCapture(hold);
         else setShowMicRationale(true);
       });
       return;
     }
-    startMicCapture();
+    startMicCapture(hold);
   }
+
+  function holdMicStart() {
+    // Holding while Didi talks, or while a tap turn is open, starts a fresh push-to-talk turn.
+    if (listening.current) stopVoice();
+    tapMic(true);
+  }
+
+  function holdMicEnd() {
+    holdReleased.current = true;
+    endHold();
+  }
+
+  function holdMicCancel() {
+    holdReleased.current = true;
+    cancelHold();
+    closeStage();
+  }
+
+  function closeStage() {
+    stopVoice();
+    setStage(null);
+  }
+
+  function chooseReplyMode(next: ReplyMode) {
+    saveReplyMode(next);
+    replyModeRef.current = next;
+    setReplyModeState(next);
+    // Silencing Didi mid-sentence leaves her answer on screen as slips.
+    if (next === "visual" && phase === "speaking") stopVoice();
+    else if (next === "voice" && stage?.replied && stage.speech) void say({ text: stage.text, speech: stage.speech }, false, voiceEpoch.current, false);
+  }
+
+  const micHold = useHold({
+    canHold: !busy && phase !== "transcribing" && !tourOpen && !listening.current,
+    onTap: () => tapMic(), onHoldStart: holdMicStart, onHoldEnd: holdMicEnd, onHoldCancel: holdMicCancel,
+  });
+
+  // A turn that ends without a reply (no speech, error, offline checklist) hands the screen back.
+  useEffect(() => {
+    if (!stage) return;
+    if (sheet) { setStage(null); return; }
+    if (stage.replied || phase !== "idle" || busy) return;
+    const timer = window.setTimeout(() => setStage(null), 500);
+    return () => window.clearTimeout(timer);
+  }, [stage, phase, busy, sheet]);
 
   async function allowNativeMic() {
     setShowMicRationale(false);
@@ -1045,7 +1138,7 @@ function App() {
       else navigator.vibrate?.(40);
       const willSyncNow = navigator.onLine && !(isLocalOnlyMode() && Boolean(visit.audio));
       const lines = willSyncNow ? alerts : [...alerts, offlineLines.saved];
-      if (lines.length) void sayOffline({ text: lines.map((line) => line.text).join(" "), speech: lines.map((line) => line.speech).join(" ") }, false);
+      if (lines.length) void sayOffline({ text: lines.map((line) => line.text).join(" "), speech: lines.map((line) => line.speech).join(" ") }, false, alerts[0]);
       if (willSyncNow) {
         void navigator.serviceWorker?.ready
           .then((registration) => (registration as ServiceWorkerRegistration & { sync?: { register(tag: string): Promise<void> } }).sync?.register("visits"))
@@ -1131,7 +1224,7 @@ function App() {
     partial={partial} spoken={spokenCaption} prompt={online ? prompt : ""}
     message={openingMic ? t("voiceOpening") : voiceMessage || (online ? "" : t("voiceOfflineHint"))}
     offline={!online} failure={!openingMic && !sheet ? failure : null}
-    onMic={tapMic} onSamples={() => openSheet("samples")} onType={online ? () => openType() : () => openOfflineForm(null)} />;
+    hold={micHold} onSamples={() => openSheet("samples")} onType={online ? () => openType() : () => openOfflineForm(null)} />;
 
   const resumeDraftName = suspendedDraft
     ? lookupHouseholdName(suspendedDraft.fields.beneficiary_id, suspendedDraft.fields.beneficiary_name, households, lang) || t("draftResumeMissingName")
@@ -1204,6 +1297,16 @@ function App() {
     settings: t("settingsTitle"),
   };
 
+  const stageView: StageView = phase === "listening" || phase === "opening" ? "listening"
+    : phase === "speaking" ? "speaking"
+      : busy || phase === "transcribing" || !stage?.replied ? "thinking" : "cards";
+  const stageDraft = pendingDraft(panels);
+  const stageFooter = stageDraft && !stageDraft.missing.length && !stageDraft.candidates.length
+    && stage?.actions.some((action) => action.type === "show_draft") ? <>
+      <button type="button" className="button button--gold" disabled={busy} onClick={() => submit("haan darj karo")}><Icon name="check" /> {t("draftConfirm")}</button>
+      <button type="button" className="button button--outline" onClick={closeStage}>{t("draftChange")}</button>
+    </> : <button type="button" className="button button--outline" onClick={closeStage}>{t("replyOk")}</button>;
+
   return <div className={`app${page === "anm" ? " app--anm" : desktop ? " app--workspace" : " app--has-dock"}${!desktop && page === "home" ? " app--today" : ""}`}>
     <Header desktop={desktop} today={today} earned={earned}
       onSettings={() => openSheet("settings")}
@@ -1234,7 +1337,7 @@ function App() {
       </div>
       <Suspense fallback={null}><DesktopVoice phase={phase} busy={busy} online={online}
         caption={voiceMessage || (phase === "listening" ? partial : spokenCaption || prompt)} failure={!sheet ? failure : null}
-        inputRef={desktopInput} onMic={tapMic} onTurn={submit} onSample={(text) => submit(text, undefined, false, true)}
+        inputRef={desktopInput} onMic={() => tapMic()} onTurn={submit} onSample={(text) => submit(text, undefined, false, true)}
         practiceName={guideTryBox ? practiceDisplayName : undefined} onPractice={runTourSample} /></Suspense>
     </div>}
     {!desktop && <>
@@ -1276,7 +1379,7 @@ function App() {
       {sheet === "typing" && <TranscriptForm correction={page === "draft"} fieldHint={editFieldHint} initialText={typingSeed} onSubmit={submit} disabled={busy || (!online && !localOnly)} />}
       {sheet === "offline" && offlineTurn && <Suspense fallback={null}><OfflineReview draft={offlineTurn.draft} households={households} transcript={offlineTurn.transcript}
         listening={phase === "listening" || phase === "opening"} partial={partial} busy={busy}
-        onYes={confirmOffline} onChange={changeOffline} onMic={tapMic} /></Suspense>}
+        onYes={confirmOffline} onChange={changeOffline} onMic={() => tapMic()} /></Suspense>}
       {sheet === "offline" && !offlineTurn && <Suspense fallback={null}><OfflineChecklist key={offlineForm?.initial?.client_id ?? "blank"} households={households}
         cachedAt={householdsCachedAt} rules={rules} onSave={saveChecklist} busy={busy} onHouseholdChange={setChecklistName}
         initial={offlineForm?.initial} onSaveAudio={offlineForm?.audio ? saveAudioOnly : undefined}
@@ -1285,6 +1388,9 @@ function App() {
         engineMode={engineMode} onEngineMode={chooseEngineMode} onServerChanged={handleServerChanged}
         onTour={openTour} tourAvailable={tourAvailable} /></Suspense>}
     </Sheet>}
+    {stage && <Stage view={stageView} heard={partial || lastHeard} caption={stageView === "cards" ? prompt || stage.text : spokenCaption || stage.text}
+      speech={stage.speech} cards={replyCards(stage.actions, households)} footer={stageFooter} mode={replyMode}
+      onMode={chooseReplyMode} onClose={closeStage} hold={micHold} />}
     {showLangPicker && <Suspense fallback={null}><LanguagePicker current={lang} onSelect={chooseLang} /></Suspense>}
     {showMicRationale && <Suspense fallback={null}><MicRationaleDialog onAllow={() => void allowNativeMic()} onUseForm={declineNativeMic} /></Suspense>}
     {tourOpen && <Suspense fallback={null}><GuidedTour index={tourStep} onMove={guideTo} onClose={closeTour} todayReady={Boolean(today)}
