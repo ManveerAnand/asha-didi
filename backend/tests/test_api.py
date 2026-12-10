@@ -99,6 +99,7 @@ def test_health_without_keys(client):
         "sarvam_backup": False,
         "gemini": False,
         "gemini_backup": False,
+        "indicf5": False,
         "rules": True,
     }
     assert isinstance(body["version"], str) and body["version"]

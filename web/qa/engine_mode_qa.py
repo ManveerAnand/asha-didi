@@ -6,6 +6,7 @@
 4. In auto mode, a 429 from /api/converse or /api/tts degrades silently to local rules + stitched clips (zero 429 UI error).
 5. Gemini mode (?engine=gemini, even with ?duplex=1) never asks for Sarvam: every voice request is tagged for
    Gemini, the duplex socket stays closed, and a failed Gemini voice falls back to the baked clips.
+6. Local-only mode speaks through the IndicF5 sidecar, before stitched clips, when /api/health says it is up.
 
 Run:
     uv run --no-project --with playwright --with-requirements backend/requirements.txt python web/qa/engine_mode_qa.py
@@ -329,6 +330,35 @@ async def run_checks():
                 assert usage["stt_calls"] == 0 and usage["tts_calls"] == 0, usage
                 print(f"OK TEST 5 (gemini mode): {len(stt_bodies)} STT + {len(tts_bodies)} TTS tagged gemini, 0 Sarvam calls, clips played")
                 await talker.close()
+
+                # --- TEST 6: local-only mode uses the IndicF5 voice, before stitched clips, when it is up ---
+                ctx6 = await browser.new_context(**PHONE, permissions=["microphone"], service_workers="block")
+                await ctx6.add_init_script("try { localStorage.setItem('asha-didi:tour-seen', '1'); localStorage.setItem('asha-didi:lang', 'hi'); } catch {}")
+                await ctx6.add_init_script(FAKE_RECOGNITION)
+                f5_bodies = []
+
+                async def f5_health(route):
+                    await route.fulfill(status=200, content_type="application/json", body=json.dumps(
+                        {"ok": True, "sarvam": "missing", "providers": {"indicf5": True}, "tts_providers": ["cache", "indicf5", "clips"]}))
+
+                async def f5_tts(route):
+                    f5_bodies.append(route.request.post_data_json)
+                    await route.fulfill(status=200, content_type="audio/mpeg", body=sample_mp3)
+
+                await ctx6.route("**/api/health", f5_health)
+                await ctx6.route("**/api/tts", f5_tts)
+                page6 = await ctx6.new_page()
+                await page6.goto(f"{BASE}/?demo=engine-f5-qa&engine=local")
+                await page6.wait_for_selector(".brand")
+                await page6.wait_for_timeout(1200)
+                await page6.evaluate("(texts) => { window.__fakeSpeech.push(...texts) }", ["Lalita, chaar mahine, BP 130/85, iron ki goli di"])
+                await page6.locator(".mic-button").click()
+                await expect(page6.locator(".offline-review").get_by_role("heading", name="ललिता देवी")).to_be_visible(timeout=10_000)
+                await page6.wait_for_timeout(2000)
+                assert f5_bodies and all(body.get("engine") == "local" for body in f5_bodies), f5_bodies
+                assert await page6.evaluate("() => window.__ashaClipPlays || 0") == 0, "stitched clips played although IndicF5 was up"
+                print(f"OK TEST 6 (local-only + IndicF5): {len(f5_bodies)} sidecar readback(s), 0 stitched clips")
+                await ctx6.close()
 
                 await browser.close()
         finally:

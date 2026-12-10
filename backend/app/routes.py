@@ -192,7 +192,7 @@ APP_VERSION = os.getenv("APP_VERSION", "0.2.0").strip() or "0.2.0"
 @router.get("/health")
 def health():
     from app.brain import llm as brain_llm
-    from app.voice import gemini, sarvam
+    from app.voice import gemini, indicf5, sarvam
     from app.voice.routes import provider_order
 
     sarvam_state = sarvam.sarvam_status()
@@ -210,6 +210,7 @@ def health():
             "sarvam_backup": len(sarvam_keys) > 1,
             "gemini": gemini_primary,
             "gemini_backup": gemini_backup,
+            "indicf5": "indicf5" in provider_order() and indicf5.ready(),
             "rules": True,
         },
         "keys": {

@@ -21,7 +21,7 @@ import httpx
 import websockets
 
 from app.brain.llm import configured_gemini_keys
-from app.nlu.numbers import HINDI, number_words_hi
+from app.nlu.numbers import HINDI
 
 from . import cache, sarvam
 
@@ -83,21 +83,9 @@ def _cool(kind, key):
 
 # ---- transcript check -------------------------------------------------------------------------------------------
 
-def _number(value: int) -> str:
-    for size, name in ((100_000, "लाख"), (1000, "हज़ार")):
-        if value >= size:
-            high, low = divmod(value, size)
-            return f"{_number(high)} {name} {_number(low) if low else ''}"
-    return number_words_hi(value)
-
-
 def _words(text: str) -> list[str]:
     """Spelling-insensitive Hindi words: digits spoken out, nukta and nasal variants folded, punctuation dropped."""
-    text = cache.normalize_text(text)
-    text = re.sub(r"(?<=\d),(?=\d)", "", text)
-    text = re.sub(r"(?<=\d)\s*/\s*(?=\d)", " बटे ", text)
-    text = re.sub(r"(?<=\d)\.(?=\d)", " दशमलव ", text)
-    text = re.sub(r"\d+", lambda match: f" {_number(int(match[0]))} ", text)
+    text = cache.spoken_numbers(cache.normalize_text(text))
     text = unicodedata.normalize("NFD", text).replace("\u093c", "")
     # Nasal marks are spelled many ways (पंचानवे/पचानवे, हिन्दी/हिंदी), so they are dropped on both sides.
     text = re.sub(r"[ङञणनम]\u094d(?=[क-ह])|[\u0901\u0902]", "", text).replace("पॉइट", "दशमलव").lower()

@@ -84,7 +84,7 @@ let speaking: AbortController | undefined;
 let healthRequest: Promise<SarvamStatus> | undefined;
 // Cached for the session once degraded ("no_credits" or "missing"), so we never send doomed TTS/STT calls.
 let sessionSarvamStatus: SarvamStatus | undefined;
-let serverHasGeminiVoice = false; // the server can still speak a new line when Sarvam cannot
+let serverHasOtherVoice = false; // the server can still speak a new line when Sarvam cannot
 let bundledRequest: Promise<BundledIndex | null> | undefined;
 let bundledIndex: BundledIndex | null | undefined;
 let microphone: Microphone | undefined;
@@ -94,9 +94,9 @@ let micGeneration = 0;
 let browserRecognition: Recognition | undefined;
 let lastAudioRecording: Blob | undefined;
 const audioCache = new Map<string, Blob>();
-// A Gemini clip is only ever replayed in Gemini mode, so that mode has its own entries.
+// Gemini mode has its own entries; other modes keep a clip only when the server says its voice may be replayed there.
 const memoryKey = (text: string) => (isGeminiMode() ? `gemini\n${text}` : text);
-const isGeminiClip = (response: Response) => response.headers.get("X-TTS-Voice") === "gemini";
+const mayKeep = (response: Response) => response.headers.get("X-TTS-Keep") !== "no";
 const voiceLog: VoiceEvent[] = [];
 
 if (typeof window !== "undefined") {
@@ -232,7 +232,8 @@ export async function sarvamHealth(): Promise<SarvamStatus> {
           ? data.sarvam
           : data.keys?.sarvam === true ? "ok" : "missing";
         sessionSarvamStatus = status;
-        serverHasGeminiVoice = data.providers?.gemini === true && Boolean(data.tts_providers?.includes("gemini_live"));
+        serverHasOtherVoice = data.providers?.indicf5 === true
+          || (data.providers?.gemini === true && Boolean(data.tts_providers?.includes("gemini_live")));
         updateDiagState({ sarvam: status });
         diag("health:sarvam", { status });
         if (status !== "ok") void loadBundledIndex();
@@ -1123,7 +1124,7 @@ async function fetchTtsBlob(normalizedText: string, signal: AbortSignal, timeout
   if (cached) return cached;
   if (signal.aborted || (typeof navigator !== "undefined" && !navigator.onLine)) return undefined;
   const sarvam = await sarvamHealth();
-  if (sarvam !== "ok" && !serverHasGeminiVoice) {
+  if (sarvam !== "ok" && !serverHasOtherVoice) {
     // Never send doomed Sarvam requests; only fetch /api/tts if the exact line is already baked in BUNDLED_DIR.
     if (!await isBundledOnServer(normalizedText)) return undefined;
   }
@@ -1149,7 +1150,7 @@ async function fetchTtsBlob(normalizedText: string, signal: AbortSignal, timeout
     }
     const blob = await response.blob();
     if (blob.size) {
-      if (isGeminiMode() || !isGeminiClip(response)) {
+      if (isGeminiMode() || mayKeep(response)) {
         if (audioCache.size >= 48) audioCache.delete(audioCache.keys().next().value!);
         audioCache.set(memoryKey(normalizedText), blob);
       }
@@ -1159,6 +1160,25 @@ async function fetchTtsBlob(normalizedText: string, signal: AbortSignal, timeout
     diag("tts:fetch-error");
   }
   return undefined;
+}
+
+// Local-only mode's one server voice: IndicF5 on the server machine, when /api/health says it is up. No cloud API.
+async function playIndicF5(text: string, signal: AbortSignal): Promise<boolean> {
+  try {
+    const health = await fetch(apiUrl("/api/health"), {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(2500)]), cache: "no-store",
+    });
+    if (!(await health.json()).providers?.indicf5) return false;
+    const response = await fetch(apiUrl("/api/tts"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, lang: "hi-IN", engine: "local" }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
+    });
+    return response.ok && await playAudio(await response.blob(), signal);
+  } catch {
+    return false;
+  }
 }
 
 export async function speak(speech: string, localAudio?: HTMLAudioElement): Promise<void> {
@@ -1186,7 +1206,7 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
       return;
     }
     if (isLocalOnlyMode()) {
-      await clipFallback(speech);
+      if (!await playIndicF5(fullNormalized, signal) && !signal.aborted) await clipFallback(speech);
       return;
     }
     const online = typeof navigator === "undefined" || navigator.onLine;
@@ -1205,7 +1225,7 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
     const sarvam = await sarvamHealth();
     if (signal.aborted) return;
 
-    if (sarvam === "ok" || serverHasGeminiVoice) {
+    if (sarvam === "ok" || serverHasOtherVoice) {
       // Online with a server voice: always fetch ONE whole-reply audio from /api/tts (server checks
       // bundled/runtime cache first, otherwise calls Sarvam once). Never split or stitch clips online.
       const wholeBlob = await fetchTtsBlob(fullNormalized, signal, Math.min(15_000, lineCap));
@@ -1301,7 +1321,7 @@ export async function cacheNameClips(names: string[], maxFetches = MAX_NAME_CLIP
         return;
       }
       if (response.status === 429 || !response.ok) return; // Rate-limited or Sarvam down: stop immediately.
-      if (isGeminiClip(response)) return; // name clips are kept for good, so only Bulbul ones are stored
+      if (!mayKeep(response)) return; // name clips are kept for good
       await cache.put(nameUrl(name), new Response(await response.blob(), { headers: { "Content-Type": response.headers.get("Content-Type") ?? "audio/mpeg" } }));
       fetched += 1;
     }
@@ -1430,7 +1450,10 @@ export async function speakOffline(speech: string): Promise<void> {
   warmAudioContext();
   const controller = new AbortController();
   speaking = controller;
-  try { await playClips(speech, controller.signal); }
+  try {
+    const spoken = isLocalOnlyMode() && await playIndicF5(speechText(speech), controller.signal);
+    if (!spoken && !controller.signal.aborted) await playClips(speech, controller.signal);
+  }
   catch { /* speech is optional */ }
   finally {
     if (speaking === controller) {

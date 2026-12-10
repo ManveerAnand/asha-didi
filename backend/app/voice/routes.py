@@ -9,7 +9,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from . import cache, gemini, sarvam
+from . import cache, gemini, indicf5, sarvam
 
 
 router = APIRouter(prefix="/api")
@@ -32,17 +32,18 @@ _NO_CREDITS_TTS = {
 class SpeechInput(BaseModel):
     text: str = Field(min_length=1, max_length=2500)
     lang: str = "hi-IN"
-    engine: Literal["auto", "gemini"] = "auto"
+    engine: Literal["auto", "gemini", "local"] = "auto"
 
 
-LIVE_PROVIDERS = ("sarvam", "gemini_live")
+DEFAULT_PROVIDERS = ("sarvam", "gemini_live")
+PROVIDERS = (*DEFAULT_PROVIDERS, "indicf5")  # indicf5 is off unless listed
 
 
 def provider_order() -> list[str]:
     """TTS_PROVIDERS from .env. The disk cache is always tried first and the phone's baked clips are always last."""
     names = [name.strip().lower() for name in os.getenv("TTS_PROVIDERS", "").split(",")]
-    names = [name for name in dict.fromkeys(names) if name in ("cache", "clips", *LIVE_PROVIDERS)]
-    live = [name for name in names if name in LIVE_PROVIDERS] if names else LIVE_PROVIDERS
+    names = [name for name in dict.fromkeys(names) if name in ("cache", "clips", *PROVIDERS)]
+    live = [name for name in names if name in PROVIDERS] if names else DEFAULT_PROVIDERS
     return ["cache", *live, "clips"]
 
 
@@ -89,8 +90,15 @@ async def _sarvam_tts(text: str, lang: str) -> bytes:
 
 
 async def _synthesize(text: str, lang: str, engine: str) -> tuple[bytes, str]:
-    """Walk the provider order and name the voice used; the Gemini engine mode never touches Sarvam."""
-    providers = ["gemini_live"] if engine == "gemini" else provider_order()[1:-1]
+    """Walk the provider order and name the voice used.
+
+    Gemini mode never touches Sarvam; local-only mode calls no cloud API, only the sidecar if it is listed.
+    """
+    providers = provider_order()[1:-1]
+    if engine == "gemini":
+        providers = ["gemini_live"]
+    elif engine == "local":
+        providers = [name for name in providers if name == "indicf5"]
     failure = None
     for provider in providers:
         if provider == "sarvam" and sarvam.configured_keys():
@@ -104,6 +112,14 @@ async def _synthesize(text: str, lang: str, engine: str) -> tuple[bytes, str]:
                 return await gemini.speak(text), "gemini"
             except gemini.GeminiError as exc:
                 logger.info("Gemini Live TTS skipped: %s", exc)
+                failure = failure or HTTPException(
+                    502, {"error": "speech synthesis unavailable", "code": "tts_unavailable"})
+        elif provider == "indicf5" and await asyncio.to_thread(indicf5.ready):
+            try:
+                logger.info("TTS cache miss; requesting IndicF5")
+                return await indicf5.speak(text), "indicf5"
+            except indicf5.IndicF5Error as exc:
+                logger.info("IndicF5 TTS skipped: %s", exc)
                 failure = failure or HTTPException(
                     502, {"error": "speech synthesis unavailable", "code": "tts_unavailable"})
     raise failure or HTTPException(503, "key not set")
@@ -168,19 +184,25 @@ async def text_to_speech(payload: SpeechInput):
     text = cache.normalize_text(payload.text)
     if not text:
         raise HTTPException(400, "empty text")
-    keys = {"bulbul": cache.cache_key(text, payload.lang)}
-    gemini_key = cache.cache_key(text, payload.lang, (gemini.LIVE_MODEL, gemini.VOICE))
-    # Only Gemini mode may replay a Gemini clip. It prefers one, and takes a Bulbul clip over generating.
-    readable = [("gemini", gemini_key)] if payload.engine == "gemini" else []
-    readable.append(("bulbul", keys["bulbul"]))
-    keys["gemini"] = gemini_key
+    keys = {
+        "bulbul": cache.cache_key(text, payload.lang),
+        "gemini": cache.cache_key(text, payload.lang, (gemini.LIVE_MODEL, gemini.VOICE)),
+        "indicf5": cache.cache_key(text, payload.lang, indicf5.VOICE),
+    }
+    # Auto and Online replay Bulbul only, plus IndicF5 when the owner put it ahead of Sarvam.
+    order = provider_order()
+    auto_voices = ["bulbul"]
+    if "indicf5" in order and ("sarvam" not in order or order.index("indicf5") < order.index("sarvam")):
+        auto_voices.insert(0, "indicf5")
+    # Gemini and local-only modes prefer their own voice and take a Bulbul clip over generating.
+    readable = {"gemini": ["gemini", "bulbul"], "local": ["indicf5", "bulbul"]}.get(payload.engine, auto_voices)
     directory = cache.runtime_dir()
     lock = tts_locks.get(keys["bulbul"])
     if lock is None:
         lock = tts_locks[keys["bulbul"]] = asyncio.Lock()
     async with lock:
-        for voice, key in readable:
-            found = await asyncio.to_thread(cache.find_audio, key, directory)
+        for voice in readable:
+            found = await asyncio.to_thread(cache.find_audio, keys[voice], directory)
             if found:
                 audio, media_type, status = found
                 break
@@ -194,4 +216,5 @@ async def text_to_speech(payload: SpeechInput):
                 logger.warning("TTS runtime cache write unavailable")
     if status != "miss":
         logger.info("TTS cache %s", status)
-    return Response(audio, media_type=media_type, headers={"X-TTS-Cache": status, "X-TTS-Voice": voice})
+    return Response(audio, media_type=media_type, headers={
+        "X-TTS-Cache": status, "X-TTS-Voice": voice, "X-TTS-Keep": "yes" if voice in auto_voices else "no"})

@@ -7,6 +7,8 @@ import tempfile
 import unicodedata
 from pathlib import Path
 
+from app.nlu.numbers import number_words_hi
+
 from . import sarvam
 
 
@@ -26,6 +28,33 @@ def normalize_text(text):
     text = re.sub(r"(?<![A-Za-z0-9_])(PHC|ANM|BP)(?![A-Za-z0-9_])",
                   lambda match: _ABBREVIATIONS[match[0].upper()], text, flags=re.IGNORECASE)
     return " ".join(text.split())
+
+
+def _number_hi(value: int) -> str:
+    for size, name in ((100_000, "लाख"), (1000, "हज़ार")):
+        if value >= size:
+            high, low = divmod(value, size)
+            return f"{_number_hi(high)} {name} {_number_hi(low) if low else ''}".strip()
+    return number_words_hi(value)
+
+
+def _digits_hi(digits: str) -> str:
+    return " ".join(number_words_hi(int(digit)) for digit in digits)
+
+
+def spoken_numbers(text: str) -> str:
+    """Digits as Hindi words: 150/95, 102.4, 1,350. Decimals, leading zeros and phone numbers go digit by digit."""
+    text = re.sub(r"(?<=\d),(?=\d)", "", text)
+    text = re.sub(r"(?<=\d)\s*/\s*(?=\d)", " बटे ", text)
+
+    def words(match):
+        whole, fraction = match[1], match[2]
+        one_by_one = len(whole) > 6 or (len(whole) > 1 and int(whole[0]) == 0)
+        spoken = _digits_hi(whole) if one_by_one else _number_hi(int(whole))
+        return f" {spoken} दशमलव {_digits_hi(fraction)} " if fraction else f" {spoken} "
+
+    text = " ".join(re.sub(r"(\d+)(?:\.(\d+))?", words, text).split())
+    return re.sub(r" (?=[,.?!।])", "", text)
 
 
 def cache_key(text, lang, voice=None):

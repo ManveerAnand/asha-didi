@@ -2,6 +2,7 @@
 // - "auto" (default): local-first (deterministic rules, baked/cached audio), APIs only when needed.
 // - "online": always exercise online APIs (LLM + Sarvam STT/TTS) to test online quality.
 // - "local": zero API calls (/api/stt, /api/tts, /api/converse), identical to airplane mode with network up.
+//   One exception: if the server lists the local IndicF5 voice and it is up, speech comes from it via /api/tts.
 // - "gemini": voice testing without Sarvam credits: Gemini transcribes and speaks, baked clips if it fails.
 
 export type EngineMode = "auto" | "online" | "local" | "gemini";
