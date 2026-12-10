@@ -1,0 +1,188 @@
+"""First run: camera -> mock face scan -> ASHA or Supervisor app -> tour, plus denied and missing camera.
+
+Run from asha-didi/: `cd web && npm run build && cd .. && uv run --no-project --with playwright --with-requirements backend/requirements.txt python web/qa/first_run_qa.py web/qa/first-run`
+Starts its own uvicorn (keys unset, throwaway DB) serving web/dist on :8819.
+"""
+import asyncio
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+from playwright.async_api import async_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[2]
+PORT = 8819
+BASE = f"http://localhost:{PORT}"
+OUT = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "web" / "qa" / "first-run")
+PHONE = {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 2, "is_mobile": True, "has_touch": True}
+# Remembers every camera stream so the test can prove the tracks were stopped.
+TRACK_STREAMS = """
+window.__streams = [];
+const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+navigator.mediaDevices.getUserMedia = async (c) => { const s = await real(c); window.__streams.push(s); return s; };
+"""
+NO_CAMERA = "navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('none', 'NotFoundError'));"
+# Headless Chromium cannot produce a real permission denial, so the rejection is stubbed until the user "allows" it.
+DENIED = """
+const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+navigator.mediaDevices.getUserMedia = (c) => window.__allow ? real(c) : Promise.reject(new DOMException('no', 'NotAllowedError'));
+"""
+# Headless Chromium has no FaceDetector either; these cover the browsers that do.
+SEES_FACE = "window.FaceDetector = class { async detect() { return [{}]; } };"
+SEES_NOBODY = "window.FaceDetector = class { async detect() { return []; } };"
+STOPPED = "window.__streams.length > 0 && window.__streams.every(s => s.getTracks().every(t => t.readyState === 'ended'))"
+ROLE = "localStorage.getItem('asha-didi:role')"
+
+
+def start_server(temp):
+    env = {**os.environ, "STATIC_DIR": str(ROOT / "web" / "dist"), "DB_DIR": temp, "ANM_PIN": "",
+           "SARVAM_API_KEY": "", "SARVAM_API_KEY_2": "", "SARVAM_API_KEY_3": "", "GEMINI_API_KEY": "", "GEMINI_API_KEY_2": ""}
+    server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(PORT)],
+                              cwd=ROOT / "backend", env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(60):
+        try:
+            urllib.request.urlopen(f"{BASE}/api/health", timeout=1)
+            return server
+        except OSError:
+            time.sleep(0.5)
+    server.kill()
+    raise SystemExit("server did not start")
+
+
+async def new_page(browser, errors, *scripts, options=PHONE):
+    context = await browser.new_context(**options)
+    for script in scripts:
+        await context.add_init_script(script)
+    page = await context.new_page()
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    return page
+
+
+async def shot(page, name):
+    await page.screenshot(path=str(OUT / f"{name}.png"))
+    print("screenshot", name)
+
+
+async def long_press_orb(page):
+    await page.locator(".face-orb").hover()
+    await page.mouse.down()
+    await page.wait_for_timeout(1000)
+    await page.mouse.up()
+
+
+async def supervisor_home(page):
+    await expect(page.get_by_role("heading", name="महीने के दावे")).to_be_visible(timeout=10_000)
+    await expect(page.locator(".anm-card, .anm-table tbody tr").first).to_be_visible(timeout=10_000)
+    await expect(page.locator(".supervisor-nav")).to_be_visible()
+    await expect(page.locator(".voice-dock")).to_have_count(0)
+
+
+async def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    errors = []
+    with tempfile.TemporaryDirectory() as temp:
+        server = start_server(temp)
+        try:
+            async with async_playwright() as p:
+                fake = ["--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"]
+                browser = await p.chromium.launch(args=[*fake, "--use-fake-ui-for-media-stream"])
+
+                # ASHA path: scan -> language -> tour -> app without an ANM entry.
+                page = await new_page(browser, errors, TRACK_STREAMS)
+                posts = []
+                page.on("request", lambda req: posts.append(req.url) if req.method != "GET" else None)
+                await page.goto(f"{BASE}/?demo=first-run-asha")
+                await expect(page.get_by_role("heading", name="कैमरे की तरफ़ देखिए")).to_be_visible()
+                await shot(page, "scan-390")
+                await expect(page.get_by_role("heading", name="नमस्ते, सुनीता")).to_be_visible(timeout=10_000)
+                await shot(page, "found-asha-390")
+                assert await page.evaluate(STOPPED), "camera still running after the scan"
+                assert posts == [], f"the scan sent something: {posts}"
+                await page.get_by_role("button", name="हिन्दी").click()
+                await expect(page.locator("dialog.tour")).to_be_visible(timeout=10_000)
+                await shot(page, "asha-tour-390")
+                assert await page.evaluate(ROLE) == "asha"
+                await page.locator(".tour-controls .button--outline").click()
+                await expect(page.locator('a[href="#/anm"]')).to_have_count(0)
+                await page.reload()
+                await expect(page.locator(".voice-dock")).to_be_visible(timeout=10_000)
+
+                # Switch user: scan again, presenter has long-pressed for the Supervisor.
+                await page.get_by_role("button", name="सेटिंग्स और भाषा").click()
+                await page.get_by_role("button", name="उपयोगकर्ता बदलें").click()
+                await long_press_orb(page)
+                await expect(page.get_by_role("heading", name="नमस्ते, मीना")).to_be_visible(timeout=10_000)
+                await supervisor_home(page)
+                assert await page.evaluate(ROLE) == "supervisor"
+                await page.reload()
+                await supervisor_home(page)
+                await shot(page, "supervisor-390")
+                await page.get_by_role("button", name="सेटिंग्स और भाषा").click()
+                await expect(page.get_by_role("button", name="उपयोगकर्ता बदलें")).to_be_visible()
+                await expect(page.locator("[data-engine-mode]")).to_have_count(0)
+                await shot(page, "supervisor-settings-390")
+
+                # Supervisor path from the very first run.
+                page = await new_page(browser, errors, TRACK_STREAMS, SEES_FACE, options={"viewport": {"width": 1280, "height": 800}})
+                await page.goto(f"{BASE}/?demo=first-run-anm")
+                await long_press_orb(page)
+                await expect(page.get_by_role("heading", name="नमस्ते, मीना")).to_be_visible(timeout=10_000)
+                await page.get_by_role("button", name="हिन्दी").click()
+                await supervisor_home(page)
+                assert await page.evaluate(STOPPED)
+                await shot(page, "supervisor-1280")
+
+                # Deep link opens the Supervisor app without a scan; leaving it returns to the scan.
+                page = await new_page(browser, errors, "localStorage.setItem('asha-didi:lang','hi')")
+                await page.goto(f"{BASE}/?demo=first-run-link#/anm")
+                await supervisor_home(page)
+                await page.locator(".brand").click()
+                await expect(page.locator(".face")).to_be_visible()
+
+                # No camera: role picker.
+                page = await new_page(browser, errors, NO_CAMERA)
+                await page.goto(f"{BASE}/?demo=first-run-nocam")
+                await expect(page.get_by_role("heading", name="आप कौन हैं?")).to_be_visible()
+                await shot(page, "picker-390")
+                await page.locator('[data-role="supervisor"]').click()
+                await page.get_by_role("button", name="हिन्दी").click()
+                await supervisor_home(page)
+                # A detector that never finds a face ends at the role picker, camera off.
+                page = await new_page(browser, errors, TRACK_STREAMS, SEES_NOBODY)
+                await page.goto(f"{BASE}/?demo=first-run-noface")
+                await expect(page.get_by_role("heading", name="आप कौन हैं?")).to_be_visible(timeout=15_000)
+                assert await page.evaluate(STOPPED)
+
+                # Permission denied: explain, retry, and a way out.
+                page = await new_page(browser, errors, DENIED)
+                await page.goto(f"{BASE}/?demo=first-run-denied")
+                await expect(page.get_by_role("heading", name="कैमरा बंद है")).to_be_visible()
+                await shot(page, "denied-390")
+                await page.get_by_role("button", name="दोबारा कोशिश करें").click()
+                await expect(page.get_by_role("heading", name="कैमरा बंद है")).to_be_visible()
+                await page.get_by_role("button", name="बिना कैमरा आगे बढ़ें").click()
+                await page.locator('[data-role="asha"]').click()
+                await page.get_by_role("button", name="हिन्दी").click()
+                await expect(page.locator("dialog.tour")).to_be_visible(timeout=10_000)
+
+                # Retry after allowing the camera scans normally.
+                page = await new_page(browser, errors, DENIED)
+                await page.goto(f"{BASE}/?demo=first-run-retry")
+                await expect(page.get_by_role("heading", name="कैमरा बंद है")).to_be_visible()
+                await page.evaluate("window.__allow = true")
+                await page.get_by_role("button", name="दोबारा कोशिश करें").click()
+                await expect(page.get_by_role("heading", name="नमस्ते, सुनीता")).to_be_visible(timeout=10_000)
+                await browser.close()
+
+            assert not errors, f"page errors: {errors}"
+            print("OK first run: ASHA, Supervisor, switch user, deep link, no camera, no face, denied camera")
+        finally:
+            server.terminate()
+            server.wait()
+
+
+asyncio.run(main())

@@ -55,6 +55,7 @@ def main():
 
                 # 1. Cold-start retry + Split SW precache (with 1 intentionally broken audio clip!)
                 ctx = browser.new_context(viewport={"width": 390, "height": 844})
+                ctx.add_init_script("localStorage.setItem('asha-didi:role', 'asha')")  # past the face scan
                 page = ctx.new_page()
                 today_attempts = {"count": 0}
 
@@ -204,6 +205,7 @@ def main():
 
                 # 5. cacheNameClips caps live /api/tts fetches to 20 when given 50 households.
                 ctx2 = browser.new_context(viewport={"width": 390, "height": 844})
+                ctx2.add_init_script("localStorage.setItem('asha-didi:role', 'asha')")  # past the face scan
                 page2 = ctx2.new_page()
                 tts_calls = {"count": 0}
                 big_roster = [

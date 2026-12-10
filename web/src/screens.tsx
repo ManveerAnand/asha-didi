@@ -5,8 +5,8 @@ import { ProgressRing, TodayTriage, todayProgress } from "./today";
 import { Icon, money, shortDate } from "./ui";
 import { VoiceOrb, type VoicePhase } from "./voice-orb";
 
-export function Header({ anm, desktop, onHome, onSettings, today, earned }: {
-  anm: boolean; desktop: boolean; onHome: MouseEventHandler<HTMLAnchorElement>;
+export function Header({ desktop, onHome, onSettings, today, earned }: {
+  desktop: boolean; onHome: MouseEventHandler<HTMLAnchorElement>;
   onSettings: () => void; today: Today | null; earned: number | null;
 }) {
   const lang = getActiveLang();
@@ -39,11 +39,6 @@ export function Header({ anm, desktop, onHome, onSettings, today, earned }: {
         </div>
         <div className="header-actions">
           {settingsBtn}
-          <nav className="desktop-role-switch" aria-label={t("navViewLabel")}>
-            <a href="#/" onClick={onHome} data-tour="asha" aria-current={anm ? undefined : "page"}>{t("navAsha")}</a>
-            <span aria-hidden="true">⇄</span>
-            <a href="#/anm" data-tour="anm" aria-current={anm ? "page" : undefined}>{t("navAnm")}</a>
-          </nav>
         </div>
       </div>
     </header>;
@@ -53,10 +48,6 @@ export function Header({ anm, desktop, onHome, onSettings, today, earned }: {
     {brand}
     <div className="header-actions">
       {settingsBtn}
-      <a className="role-switch" href={anm ? "#/" : "#/anm"} data-tour={anm ? "asha" : "anm"}
-        aria-label={anm ? t("navSwitchToAsha") : t("navSwitchToAnm")}>
-        {anm ? t("navAsha") : t("navAnm")}<Icon name="arrow" size={18} />
-      </a>
     </div>
   </header>;
 }

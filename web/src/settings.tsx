@@ -4,6 +4,7 @@ import {
   apiUrl, checkServerHealth, getApiBaseUrl, hasCustomApiBaseUrl, isNativeApp, normalizeBaseUrl, setCustomApiBaseUrl,
 } from "./api-base";
 import type { EngineMode } from "./engine";
+import { switchUser } from "./face";
 import { LANG_OPTIONS, t, type Lang, type StringKey } from "./i18n";
 import { Icon } from "./ui";
 import {
@@ -94,11 +95,11 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode
   onLang: (lang: Lang) => void;
   textScale: number;
   onTextScale: (scale: number) => void;
-  engineMode: EngineMode;
-  onEngineMode: (mode: EngineMode) => void;
+  engineMode?: EngineMode; // the voice engine and the tour belong to the ASHA app only
+  onEngineMode?: (mode: EngineMode) => void;
   onServerChanged?: () => void;
-  onTour: () => void;
-  tourAvailable: boolean;
+  onTour?: () => void;
+  tourAvailable?: boolean;
 }) {
   const [resetState, setResetState] = useState<"idle" | "confirm" | "busy" | "failed">("idle");
   const [deleteState, setDeleteState] = useState<"idle" | "confirm" | "busy" | "failed" | "done">("idle");
@@ -216,7 +217,7 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode
       </div>
     </section>
 
-    <section className="card settings-section" aria-labelledby="settings-engine-title">
+    {onEngineMode && <section className="card settings-section" aria-labelledby="settings-engine-title">
       <h3 id="settings-engine-title">{t("engineSectionTitle")}</h3>
       <div className="settings-lang-grid" role="group" aria-label={t("engineSectionTitle")}>
         {ENGINE_OPTIONS.map((opt) => (
@@ -232,9 +233,9 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode
       <p className="settings-privacy-body">
         {t(ENGINE_OPTIONS.find((opt) => opt.mode === engineMode)?.hintKey ?? "engineModeAutoHint")}
       </p>
-    </section>
+    </section>}
 
-    {native && <section className="card settings-section" aria-labelledby="settings-offline-pack-title">
+    {native && onEngineMode && <section className="card settings-section" aria-labelledby="settings-offline-pack-title">
       <h3 id="settings-offline-pack-title"><Icon name="mic" size={20} /> {t("nativeOfflinePackTitle")}</h3>
       <p className="settings-privacy-body">
         {speechInfo?.hindiInstalled ? t("nativeOfflinePackReady") : t("nativeOfflinePackMissing")}
@@ -268,9 +269,12 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode
     </section>}
 
     <section className="card settings-section">
-      <button type="button" className="button button--outline" disabled={!tourAvailable} onClick={onTour}>
-        {t("tourReplayButton")}
+      <button type="button" className="button button--outline" onClick={switchUser}>
+        {t("switchUserButton")}
       </button>
+      {onTour && <button type="button" className="button button--outline" disabled={!tourAvailable} onClick={onTour}>
+        {t("tourReplayButton")}
+      </button>}
       <div className="settings-reset">
         {resetState === "idle" ? (
           <button type="button" className="button button--outline" onClick={() => setResetState("confirm")}>

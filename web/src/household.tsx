@@ -6,8 +6,9 @@ import {
 } from "./i18n";
 import { claimLabel, Icon, money, Notice, RateSource, shortDate, SkeletonList, Status, visitTypeMeta } from "./ui";
 
-export function HouseholdScreen({ id, added, offline, busy, onStart }: {
-  id: number; added: boolean; offline: boolean; busy: boolean; onStart: (household: HouseholdCard) => void;
+export function HouseholdScreen({ id, added, offline, reloadKey = 0, busy, onStart }: {
+  id: number; added: boolean; offline: boolean; reloadKey?: number;
+  busy: boolean; onStart: (household: HouseholdCard) => void;
 }) {
   const [detail, setDetail] = useState<HouseholdDetail | null>(null);
   const [failure, setFailure] = useState("");
@@ -25,7 +26,7 @@ export function HouseholdScreen({ id, added, offline, busy, onStart }: {
         ? t("householdNotFound") : t("householdLoadFailed"));
     });
     return () => { active = false; };
-  }, [id, attempt, lang]);
+  }, [id, attempt, lang, reloadKey]);
 
   const household = detail?.household;
   const due = detail?.next_due;

@@ -4,9 +4,9 @@ import type { VoicePhase } from "./voice-orb";
 import { cancelSpeech, speak } from "./voice";
 import tourSpeech from "./voice/tour-audio.json";
 
-const stepTargets = ["today", "household", "orb", "readback", "earnings", "anm"] as const;
+const stepTargets = ["today", "household", "orb", "readback", "earnings"] as const;
 const stepTitleKeys: ReadonlyArray<StringKey> = [
-  "tourStep1", "tourStep2", "tourStep3", "tourStep4", "tourStep5", "tourStep6",
+  "tourStep1", "tourStep2", "tourStep3", "tourStep4", "tourStep5",
 ];
 const greetingKeys: Record<"greet-morning" | "greet-day" | "greet-evening", StringKey> = {
   "greet-morning": "greetMorning",
@@ -73,8 +73,7 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
   const viewedHome = index === 1 && page === "household";
   const showedClaim = index === 4 && page === "result";
   const atHisaab = index === 4 && page === "hisaab";
-  const atAnm = index === 5 && page === "anm";
-  const targetName = viewedHome ? "household-back" : showedClaim ? "claim" : atHisaab ? "hisaab" : atAnm ? "asha"
+  const targetName = viewedHome ? "household-back" : showedClaim ? "claim" : atHisaab ? "hisaab"
     : index === 1 ? "today-list" : index === 2 && tryBox ? "try-saying"
       : desktop && baseTarget === "orb" ? "orb-panel" : desktop && baseTarget === "earnings" ? "header-totals" : baseTarget;
   const title = index < 0
@@ -82,11 +81,10 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
     : viewedHome ? t("tourViewedHome")
       : showedClaim ? t("tourSavedClaim")
         : atHisaab ? t("tourAtHisaab")
-          : atAnm ? t("tourAtAnm")
-            : index >= stepTargets.length ? t("tourFinish")
-              : index === 2 ? t("tourStep3", { name: practiceName || "" })
-                : index === 4 && !saved ? t("tourStep5NoSave")
-                  : t(stepTitleKeys[index]);
+          : index >= stepTargets.length ? t("tourFinish")
+            : index === 2 ? t("tourStep3", { name: practiceName || "" })
+              : index === 4 && !saved ? t("tourStep5NoSave")
+                : t(stepTitleKeys[index]);
 
   const dialog = useRef<HTMLDialogElement>(null);
   const card = useRef<HTMLDivElement>(null);
@@ -139,7 +137,7 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
 
   useLayoutEffect(() => {
     heading.current?.focus({ preventScroll: true });
-  }, [index, viewedHome, showedClaim, atHisaab, atAnm]);
+  }, [index, viewedHome, showedClaim, atHisaab]);
 
   useLayoutEffect(() => {
     const panel = card.current!;
@@ -147,10 +145,10 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
     const modal = dialog.current!;
     const app = modal.closest<HTMLElement>(".app")!;
     const target = targetName === "readback" ? app.querySelector<HTMLElement>(".conversation-cards") : targetFor(targetName);
-    const allowed = viewedHome || atAnm ? [target]
+    const allowed = viewedHome ? [target]
       : index === 1 ? Array.from(app.querySelectorAll<HTMLElement>(".today-list .triage-link, .triage-done > summary"))
         : index === 2 && practiceName ? [targetFor(tryBox ? "tour-sample" : "orb")]
-          : index === 3 ? [targetFor("confirm")] : index === 5 ? [target]
+          : index === 3 ? [targetFor("confirm")]
             : index === 4 && !showedClaim && !atHisaab ? [targetFor("earnings")] : [];
     controls.current = allowed.filter((element): element is HTMLElement => element !== null);
     const unlock = allowOnly(app, [modal, ...controls.current]);
@@ -254,11 +252,11 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
       window.removeEventListener("scroll", position);
       scrollPane?.removeEventListener("scroll", position);
     };
-  }, [targetName, todayReady, desktop, viewedHome, atAnm, index, practiceName, tryBox]);
+  }, [targetName, todayReady, desktop, viewedHome, index, practiceName, tryBox]);
 
   function readAt(next: number) {
     const id = next === 0 ? "today" : next === 1 ? "household" : next === 4 ? (saved ? "earnings" : "earnings-intro")
-      : next === 5 ? "anm" : next === 6 ? "finish" : null;
+      : next === 5 ? "finish" : null;
     if (id) void readStep(id);
   }
 
@@ -286,7 +284,7 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
         if (!busy) onClose(index === stepTargets.length);
         return;
       }
-      if (!busy && index >= 0 && !atAnm && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
+      if (!busy && index >= 0 && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
         event.preventDefault();
         move(event.key === "ArrowRight" ? nextStep : previousStep);
       }
@@ -316,7 +314,7 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
         <button className="tour-mute" type="button" aria-label={t("tourMuteAria")} aria-pressed={muted} onClick={() => {
           setMuted(!muted);
           if (!muted) cancelSpeech();
-          else if (!starting && !viewedHome && !showedClaim && !atHisaab && !atAnm) readAt(index);
+          else if (!starting && !viewedHome && !showedClaim && !atHisaab) readAt(index);
         }}>{muted ? t("tourMuted") : t("tourUnmuted")}</button>
       </div>
       <h2 id="tour-title" aria-live="polite" ref={heading} tabIndex={-1}>{title}</h2>
@@ -333,9 +331,6 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
         {index < 0 ? <>
           <button className="button button--outline" type="button" onClick={() => onClose(false)}>{t("tourLater")}</button>
           <button className="button button--gold" type="button" disabled={starting} onClick={() => void start()}>{t("tourStart")}</button>
-        </> : atAnm ? <>
-          <button className="button button--outline" type="button" onClick={() => onClose(false)}>{t("tourClose")}</button>
-          <button className="button button--gold" type="button" onClick={() => targetFor("asha")?.click()}>{t("tourReturn")}</button>
         </> : viewedHome || showedClaim || atHisaab ? <>
           <button className="button button--outline" type="button" disabled={busy} onClick={() => onClose(false)}>{t("tourClose")}</button>
           <button className="button button--gold" type="button" disabled={busy || (!viewedHome && phase === "speaking")}

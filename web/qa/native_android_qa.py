@@ -339,6 +339,61 @@ async def run_checks():
                 assert not page_errors, f"Unexpected page errors: {page_errors}"
                 print("OK TEST 4 & 5 (Native Settings: tunnel slug + /api/health validation + local-only View earnings)")
 
+                await context.close()
+
+                # --- TEST 6: True Local mode on native Android -> keeps engine-mode='local', talks to free register APIs with 0 AI/voice calls ---
+                context6 = await browser.new_context(**PHONE, bypass_csp=True)
+                await context6.add_init_script(NATIVE_CAPACITOR_MOCK)
+                await context6.add_init_script(
+                    """
+                    if (!localStorage.getItem('asha-didi:test6-init')) {
+                      localStorage.setItem('asha-didi:test6-init', '1');
+                      localStorage.setItem('asha-didi:tour-seen', '1');
+                      localStorage.setItem('asha-didi:lang', 'hi');
+                      localStorage.setItem('asha-didi:engine-mode', 'local');
+                      localStorage.setItem('asha-didi:api-base-url', 'http://127.0.0.1:9');
+                    }
+                    """
+                )
+                page6 = await context6.new_page()
+                page6_errors = []
+                page6.on("pageerror", lambda err: page6_errors.append(str(err)))
+                forbidden6 = []
+                page6.on("request", lambda req: (
+                    forbidden6.append(f"{req.method} {req.url}")
+                    if any(ep in req.url for ep in ("/api/stt", "/api/tts", "/api/converse"))
+                    else None
+                ))
+
+                await page6.goto(f"{BASE}/?demo=native-qa-local-mode", wait_until="domcontentloaded")
+                await expect(page6.locator(".brand")).to_be_visible(timeout=10000)
+                await expect(page6.get_by_text("सिर्फ़ फ़ोन मोड · कोई ऑनलाइन कॉल नहीं")).to_be_visible(timeout=5000)
+
+                await page6.get_by_role("button", name="सेटिंग्स और भाषा").click()
+                url_input6 = page6.get_by_role("textbox", name="सर्वर का पता")
+                await url_input6.fill(BASE)
+                await page6.get_by_role("button", name="पता सुरक्षित करें").click()
+                await expect(page6.get_by_text("सर्वर का पता बदल गया।")).to_be_visible(timeout=8000)
+                mode_after = await page6.evaluate("() => localStorage.getItem('asha-didi:engine-mode')")
+                assert mode_after == "local", f"Saving Server URL must preserve engine-mode='local', got {mode_after}"
+
+                await page6.get_by_role("button", name="बंद करें").click()
+                await expect(page6.get_by_text("सुनीता देवी").first).to_be_visible(timeout=10000)
+                await expect(page6.locator('[data-tour="earnings"]')).to_contain_text("₹", timeout=10000)
+
+                await page6.locator('a[href="#/ghar/1"]').first.click()
+                await expect(page6.get_by_role("heading", name="सुनीता देवी", level=1)).to_be_visible(timeout=10000)
+                await expect(page6.get_by_text("अगली जाँच")).to_be_visible(timeout=10000)
+
+                await page6.evaluate("location.hash = '#/anm'")
+                await expect(page6.get_by_role("heading", name="महीने के दावे")).to_be_visible(timeout=10000)
+                await expect(page6.locator(".anm-card").first).to_be_visible(timeout=10000)
+
+                assert forbidden6 == [], f"Local mode made forbidden AI/voice calls: {forbidden6}"
+                assert not page6_errors, f"Unexpected page errors in TEST 6: {page6_errors}"
+                print("OK TEST 6 (Local mode keeps engine-mode='local', loads Today/Hisaab/Household/Supervisor live, 0 AI/voice calls)")
+
+                await context6.close()
                 await browser.close()
         finally:
             server.terminate()

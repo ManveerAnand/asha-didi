@@ -304,6 +304,10 @@ const WARM_TIMEOUT_MS = 15_000;
 const COLD_START_TIMEOUT_MS = 28_000;
 const COLD_RETRY_DELAY_MS = 1_000;
 
+export function resetServerAwake(): void {
+  serverAwake = false;
+}
+
 async function fetchOnce(path: string, body: object | undefined, timeoutMs: number, method?: string): Promise<Response> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs);

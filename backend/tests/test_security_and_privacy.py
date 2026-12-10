@@ -43,6 +43,7 @@ def test_security_headers_csp_and_request_id(client):
     assert resp.headers["x-frame-options"] == "DENY"
     assert resp.headers["referrer-policy"] == "strict-origin-when-cross-origin"
     assert "microphone=(self)" in resp.headers["permissions-policy"]
+    assert "camera=(self)" in resp.headers["permissions-policy"]  # face scan
     csp = resp.headers["content-security-policy"]
     assert "default-src 'self'" in csp
     assert "worker-src 'self' blob:" in csp

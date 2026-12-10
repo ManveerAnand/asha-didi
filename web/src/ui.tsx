@@ -5,6 +5,19 @@ import {
   statusLabelText, symptomLabelText, t, visitTypeLabel,
 } from "./i18n";
 
+const textScaleKey = "asha-didi:text-scale";
+export const readTextScale = () => {
+  try {
+    const raw = Number(localStorage.getItem(textScaleKey));
+    if (raw === 0.9 || raw === 1 || raw === 1.15 || raw === 1.3) return raw;
+  } catch { /* ignore */ }
+  return 1;
+};
+export const applyTextScale = (scale: number) => {
+  try { localStorage.setItem(textScaleKey, String(scale)); } catch { /* ignore */ }
+  document.documentElement.style.setProperty("--user-text-scale", String(scale));
+};
+
 const iconPaths = {
   keyboard: "M3 6h18v12H3z M6.5 9.5h.01 M10 9.5h.01 M14 9.5h.01 M17.5 9.5h.01 M6.5 13h.01 M10 13h.01 M14 13h.01 M17.5 13h.01 M8 15.5h8",
   sample: "M4 5h16v14H4z M10 8.5l5 3.5-5 3.5z",

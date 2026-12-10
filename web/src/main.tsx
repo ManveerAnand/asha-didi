@@ -2,7 +2,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  api, ApiError, type Brain, type ConversationReply, type ConversationScreen,
+  api, ApiError, resetServerAwake, type Brain, type ConversationReply, type ConversationScreen,
   type HisaabData, type Household, type QueuedVisit, type RuleData, type Service, type SpokenText, type Symptom,
   type Today, type VisitType,
 } from "./api";
@@ -18,10 +18,10 @@ import { numberWordsHi } from "./nlu/numbers.ts";
 import { localVisitTime, offlineAlerts, readCache, visitId, visitQueue, writeCache } from "./offline";
 import { Header, Home, VoiceDock } from "./screens";
 import { urgencyOf } from "./today";
-import { Icon, Notice } from "./ui";
+import { applyTextScale, Icon, Notice, readTextScale } from "./ui";
+import { RoleGate } from "./face";
 
 const ConversationCards = lazy(() => import("./conversation").then((m) => ({ default: m.ConversationCards })));
-const Anm = lazy(() => import("./anm").then((m) => ({ default: m.Anm })));
 const GuidedTour = lazy(() => import("./tour").then((m) => ({ default: m.GuidedTour })));
 const DesktopHome = lazy(() => import("./desktop").then((m) => ({ default: m.DesktopHome })));
 const DesktopVoice = lazy(() => import("./desktop").then((m) => ({ default: m.DesktopVoice })));
@@ -33,22 +33,10 @@ const SettingsPanel = lazy(() => import("./settings").then((m) => ({ default: m.
 const OfflineChecklist = lazy(() => import("./offline-ui").then((m) => ({ default: m.OfflineChecklist })));
 const OfflineReview = lazy(() => import("./offline-ui").then((m) => ({ default: m.OfflineReview })));
 const tourKey = "asha-didi:tour-seen";
-const textScaleKey = "asha-didi:text-scale";
 const hasSeenTour = () => { try { return localStorage.getItem(tourKey) === "1"; } catch { return false; } };
 const rememberTour = () => { try { localStorage.setItem(tourKey, "1"); } catch { /* ignore */ } };
-const readTextScale = () => {
-  try {
-    const raw = Number(localStorage.getItem(textScaleKey));
-    if (raw === 0.9 || raw === 1 || raw === 1.15 || raw === 1.3) return raw;
-  } catch { /* ignore */ }
-  return 1;
-};
-const applyTextScale = (scale: number) => {
-  try { localStorage.setItem(textScaleKey, String(scale)); } catch { /* ignore */ }
-  document.documentElement.style.setProperty("--user-text-scale", String(scale));
-};
 import { AlertCard, Sheet, TranscriptForm } from "./visit";
-import { cacheNameClips, lastRecordedAudio, listenOffline, offlineRecognitionWorks, speakOffline, voiceStatus, type VoiceMode } from "./voice";
+import { cacheNameClips, lastRecordedAudio, listenOffline, offlineRecognitionWorks, resetVoiceServerCache, speakOffline, voiceStatus, type VoiceMode } from "./voice";
 import { checkNativeMicPermission, requestNativeMicPermission } from "./voice/native-speech";
 import offlineLines from "./voice/offline-lines.json";
 // `?duplex=1` streams voice over one WebSocket; without the flag these are the classic ./voice functions.
@@ -144,6 +132,7 @@ function App() {
     return scale;
   });
   const [engineMode, setEngineModeState] = useState<EngineMode>(getEngineMode);
+  const [serverVersion, setServerVersion] = useState(0);
   const engineModeRef = useRef<EngineMode>(engineMode);
   engineModeRef.current = engineMode;
 
@@ -168,11 +157,9 @@ function App() {
       setBrain("rules");
       return;
     }
-    if (prev === "local" && navigator.onLine) {
-      refreshHome();
-      void cacheChecklist();
-      void syncQueue();
-      void voiceStatus().then(({ stt }) => setMode(stt)).catch(() => {});
+    if (prev === "local") {
+      resetVoiceServerCache();
+      if (navigator.onLine) refreshAllFromServer();
     }
   }
 
@@ -242,6 +229,7 @@ function App() {
   const todayScroll = useRef<number | null>(null);
   const actionLocked = useRef(false);
   const syncRunning = useRef(false);
+  const speakingOfflineRef = useRef(false);
   const desktopInput = useRef<HTMLInputElement>(null);
   const center = useRef<HTMLDivElement>(null);
   const tourStage = useRef(-1);
@@ -290,6 +278,7 @@ function App() {
 
   function stopVoice() {
     voiceEpoch.current += 1;
+    speakingOfflineRef.current = false;
     listening.current?.controller.abort();
     listening.current = undefined;
     cancelSpeech();
@@ -457,7 +446,6 @@ function App() {
   }
 
   async function loadToday() {
-    if (isLocalOnlyMode()) return;
     try {
       const data = await api.today();
       setToday(data);
@@ -477,7 +465,6 @@ function App() {
   }
 
   async function loadHisaab() {
-    if (isLocalOnlyMode()) return;
     try {
       applyHisaab(await api.hisaab());
     } catch {
@@ -490,17 +477,28 @@ function App() {
     void loadHisaab();
   }
 
-  function handleServerChanged() {
+  function refreshAllFromServer() {
     setHomeFailed(false);
     setHisaabFailed(false);
-    if (!navigator.onLine || isLocalOnlyMode()) return;
-    fetch(apiUrl("/api/health")).then((r) => r.json())
-      .then((h) => setBrain(h.keys?.gemini ? "gemini" : h.keys?.sarvam ? "sarvam" : "rules"))
-      .catch(() => {});
+    setServerVersion((v) => v + 1);
+    if (!navigator.onLine) return;
+    if (isLocalOnlyMode()) {
+      setBrain("rules");
+    } else {
+      fetch(apiUrl("/api/health")).then((r) => r.json())
+        .then((h) => setBrain(h.keys?.gemini ? "gemini" : h.keys?.sarvam ? "sarvam" : "rules"))
+        .catch(() => {});
+    }
     refreshHome();
     void cacheChecklist();
     void syncQueue();
     void voiceStatus().then(({ stt }) => setMode(stt)).catch(() => {});
+  }
+
+  function handleServerChanged() {
+    resetServerAwake();
+    resetVoiceServerCache();
+    refreshAllFromServer();
   }
 
   function openHisaabScreen() {
@@ -512,7 +510,6 @@ function App() {
   }
 
   async function cacheChecklist() {
-    if (isLocalOnlyMode()) return;
     await Promise.allSettled([
       api.households().then((data) => {
         const stamp = new Date().toISOString();
@@ -534,9 +531,10 @@ function App() {
     try {
       const queued = await visitQueue.list();
       setQueueCount(queued.length);
-      if (!navigator.onLine || isLocalOnlyMode()) return;
+      if (!navigator.onLine) return;
       setQueueConflict(false);
       for (const visit of queued) {
+        if (isLocalOnlyMode() && visit.audio) continue;
         try {
           const result = await api.sync(visit);
           await visitQueue.remove(visit.client_id);
@@ -561,7 +559,7 @@ function App() {
         };
         setSyncNote(note.text);
         window.setTimeout(() => setSyncNote(""), 8000);
-        if (!listening.current && !actionLocked.current) void sayOffline(note, false);
+        if (!listening.current && !actionLocked.current && !speakingOfflineRef.current) void sayOffline(note, false);
       }
     }
   }
@@ -577,7 +575,12 @@ function App() {
     setSpokenCaption(visible);
     setLastReply(visible);
     setPhase("speaking");
-    await speakOffline(reply.speech);
+    speakingOfflineRef.current = true;
+    try {
+      await speakOffline(reply.speech);
+    } finally {
+      if (epoch === voiceEpoch.current) speakingOfflineRef.current = false;
+    }
     if (epoch !== voiceEpoch.current) return;
     setSpokenCaption("");
     setPhase("idle");
@@ -637,12 +640,18 @@ function App() {
         setSheet(null);
         setScreen("hisaab");
         window.scrollTo(0, 0);
+        void loadHisaab();
+        const currentHisaab = hisaab ?? readCache<HisaabData>("hisaab");
+        if (currentHisaab?.speech) void sayOffline({ text: currentHisaab.text, speech: currentHisaab.speech }, false);
         return;
       }
       if (/\b(aaj kahan|today'?s?\s+homes?)\b|आज\s+कहाँ/iu.test(transcript)) {
         setSheet(null);
         setScreen("home");
         window.scrollTo(0, 0);
+        void loadToday();
+        const currentToday = today ?? readCache<Today>("today");
+        if (currentToday?.speech) void sayOffline({ text: currentToday.text, speech: currentToday.speech }, false);
         return;
       }
     }
@@ -675,10 +684,6 @@ function App() {
   useEffect(() => {
     const reconnect = () => {
       setOnline(true);
-      if (isLocalOnlyMode()) {
-        void visitQueue.list().then((queued) => setQueueCount(queued.length));
-        return;
-      }
       refreshHome();
       void cacheChecklist();
       void syncQueue();
@@ -721,9 +726,9 @@ function App() {
     window.addEventListener("hashchange", navigate);
     window.addEventListener("online", reconnect);
     window.addEventListener("offline", disconnect);
-    if (navigator.onLine && !isLocalOnlyMode()) reconnect();
+    if (navigator.onLine) reconnect();
     else {
-      if (!isLocalOnlyMode()) refreshHome();
+      refreshHome();
       void syncQueue();
     }
     return () => {
@@ -1038,7 +1043,7 @@ function App() {
       setOfflineDanger(alerts);
       if (alerts.length) navigator.vibrate?.([160, 80, 160]);
       else navigator.vibrate?.(40);
-      const willSyncNow = navigator.onLine && !isLocalOnlyMode();
+      const willSyncNow = navigator.onLine && !(isLocalOnlyMode() && Boolean(visit.audio));
       const lines = willSyncNow ? alerts : [...alerts, offlineLines.saved];
       if (lines.length) void sayOffline({ text: lines.map((line) => line.text).join(" "), speech: lines.map((line) => line.speech).join(" ") }, false);
       if (willSyncNow) {
@@ -1164,7 +1169,7 @@ function App() {
       onTurn={submit} onType={() => openType()} onEditField={(field) => openType("", field)} onDone={goHome} /></Suspense>}
     {page === "household" && householdId !== null && <Suspense fallback={null}><HouseholdScreen key={householdId} id={householdId}
       added={householdAdded === householdId}
-      offline={!online} busy={busy} onStart={(household) =>
+      offline={!online} reloadKey={serverVersion} busy={busy} onStart={(household) =>
         submit(`${household.name} (${household.summary_text})`, household.id, true)} /></Suspense>}
     {page === "hisaab" && <Suspense fallback={null}><Hisaab
       data={hisaab} households={households} failed={hisaabFailed} onRetry={() => void loadHisaab()} onSpeak={() => submit("Mera hisaab")}
@@ -1200,7 +1205,7 @@ function App() {
   };
 
   return <div className={`app${page === "anm" ? " app--anm" : desktop ? " app--workspace" : " app--has-dock"}${!desktop && page === "home" ? " app--today" : ""}`}>
-    <Header anm={page === "anm"} desktop={desktop} today={today} earned={earned}
+    <Header desktop={desktop} today={today} earned={earned}
       onSettings={() => openSheet("settings")}
       onHome={(event) => {
         if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
@@ -1232,7 +1237,6 @@ function App() {
         inputRef={desktopInput} onMic={tapMic} onTurn={submit} onSample={(text) => submit(text, undefined, false, true)}
         practiceName={guideTryBox ? practiceDisplayName : undefined} onPractice={runTourSample} /></Suspense>
     </div>}
-    {page === "anm" && <Suspense fallback={null}><Anm households={households} desktop={desktop} /></Suspense>}
     {!desktop && <>
       {resumeVisit}
       {offlineStatus}
@@ -1296,4 +1300,4 @@ if (import.meta.env.PROD && !isNativeApp() && "serviceWorker" in navigator) {
   void navigator.storage?.persist?.().catch(() => false);
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(<RoleGate asha={<App />} />);

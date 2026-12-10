@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, workspaceId, type ClaimWithVisit, type Household, type Line } from "./api";
 import { apiUrl } from "./api-base";
-import { isLocalOnlyMode } from "./engine";
 import { displaySpoken, formatMonthYear, getActiveLang, lookupHouseholdName, t, type StringKey } from "./i18n";
 import { readCache, writeCache } from "./offline";
 import { Icon, money, RateSource, shortDate, SkeletonList, Status, symptomLabel, visitTypeMeta } from "./ui";
@@ -79,7 +78,9 @@ async function anmRequest<T>(path: string, pin: string, body?: object): Promise<
   return res.json();
 }
 
-export function Anm({ households, desktop = false }: { households: Household[]; desktop?: boolean }) {
+export function Anm({ households, desktop = false, reloadKey = 0 }: {
+  households: Household[]; desktop?: boolean; reloadKey?: number;
+}) {
   const lang = getActiveLang();
   const [lines, setLines] = useState<ClaimWithVisit[] | null>(() => readCache<ClaimWithVisit[]>("anm-claims") ?? null);
   const [pin, setPin] = useState(readPin);
@@ -99,16 +100,6 @@ export function Anm({ households, desktop = false }: { households: Household[]; 
   const quickNotes = [t("anmQuickNote1"), t("anmQuickNote2"), t("anmQuickNote3")];
 
   async function load(attemptPin = pin) {
-    if (isLocalOnlyMode()) {
-      const cached = readCache<ClaimWithVisit[]>("anm-claims");
-      if (cached) {
-        setLines(cached);
-        setProblem("");
-      } else {
-        setProblem(t("anmLoadFailed"));
-      }
-      return;
-    }
     setProblem("");
     setPinError(false);
     setBusy(true);
@@ -123,14 +114,20 @@ export function Anm({ households, desktop = false }: { households: Household[]; 
         setPinRequired(true);
         if (attemptPin) setPinError(true);
       } else {
-        setProblem(t("anmLoadFailed"));
+        const cached = readCache<ClaimWithVisit[]>("anm-claims");
+        if (cached) {
+          setLines(cached);
+          setProblem("");
+        } else {
+          setProblem(t("anmLoadFailed"));
+        }
       }
     } finally {
       setBusy(false);
     }
   }
 
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); }, [reloadKey]);
 
   function update(line: Line) {
     setLines((current) => current?.map((existing) => existing.id === line.id ? { ...existing, ...line } : existing) ?? null);
@@ -250,9 +247,6 @@ export function Anm({ households, desktop = false }: { households: Household[]; 
     <div className="anm-heading">
       <div className="anm-heading-top">
         <p>{t("anmName")} · {t("villageName")}</p>
-        <a className="button button--outline" href={api.claimForm()} target="_blank" rel="noreferrer">
-          <Icon name="paper" size={20} /> {t("anmFormButton")}
-        </a>
       </div>
       <h1>{t("anmTitle")}</h1>
     </div>
