@@ -60,8 +60,8 @@ function TriageCard({ item, date, entering, index, done, featured, statusKey }: 
         {urgent ? <>
           <p className="triage-observation">{reason.split(" — ")[0]}</p>
           <p>{t("dangerActionFallback")}</p>
-        </> : <p>{overdueDays > 0 ? t("overdueDays", { label: info.label, days: overdueDays }) : reason}</p>}
-        {!urgent && (item.rupees_at_stake ?? 0) > 0 && !reason.includes("₹") && <div className="triage-tags">
+        </> : <p>{overdueDays > 0 ? t("overdueDays", { label: info.label, days: overdueDays }) : info.label}</p>}
+        {!urgent && (item.rupees_at_stake ?? 0) > 0 && <div className="triage-tags">
           <span className="triage-tag num">{money(item.rupees_at_stake ?? 0)}</span>
         </div>}
       </div>

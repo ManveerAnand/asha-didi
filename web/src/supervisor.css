@@ -1,0 +1,44 @@
+/* Supervisor board: one card shape (icon, name, one line, amount chip) for the queue, urgent homes and phone visits */
+.anm-stats { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: var(--space-3); }
+.anm-stat { display: grid; align-content: space-between; gap: var(--space-1); min-width: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-radius: 16px; background: var(--surface-card); box-shadow: var(--shadow-slip); }
+.anm-stat span { font-size: var(--text-sm); font-weight: 500; color: var(--ink-secondary); }
+.anm-stat strong { font-size: var(--text-xl); font-weight: 700; }
+.anm-stat--awaiting_anm strong { font-size: var(--text-2xl); color: var(--warn); }
+
+.anm-board, .anm-queue, .anm-live { display: grid; align-content: start; gap: var(--space-3); min-width: 0; }
+.anm-board { gap: var(--space-6); }
+.anm-live h2, .anm-group h2 { font-size: var(--text-lg); }
+.anm-urgent-title { color: var(--danger-ink); }
+
+.anm-row {
+  display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3);
+  padding: var(--space-3); border: 1px solid #eadfcb; border-radius: 16px; background: #fffdf8; box-shadow: 0 6px 14px -10px rgba(92, 64, 20, 0.35); overflow-wrap: anywhere;
+}
+.anm-ic { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #fff0d6; color: #c2700a; }
+.anm-row h3 { font-size: var(--text-md); }
+.anm-row-text p { font-size: var(--text-sm); color: var(--ink-secondary); }
+.anm-chip { padding: 3px 12px; border-radius: var(--radius-pill); background: #fde7b8; color: #8a4b07; font-weight: 700; white-space: nowrap; }
+.anm-row-wide, .anm-row > .claim-actions, .anm-row > .query-form { grid-column: 1 / -1; }
+.anm-row .claim-note { color: var(--ink-primary); }
+/* !important beats the live-sync highlight, which would leave white text on pale green */
+.anm-row--danger { background: #b3372f !important; border-color: #b3372f; color: var(--ink-inverse); }
+.anm-row--danger .anm-row-text p, .anm-row--danger > .anm-feedback--problem { color: var(--ink-inverse); }
+.anm-row--danger .anm-ic { background: var(--surface-card); color: var(--danger-ink); }
+.anm-live .anm-row { animation: anm-arrive 0.55s var(--ease-out) backwards; }
+@keyframes anm-arrive { from { opacity: 0; transform: translateY(-12px); } }
+
+.anm-group .anm-bulk { width: auto; justify-self: start; }
+
+@media (min-width: 1024px) {
+  .anm-board { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
+  .anm-live { position: sticky; top: var(--space-4); }
+  .anm-queue .anm-row { grid-template-columns: 46px minmax(0, 1fr) auto auto; }
+  .anm-queue .anm-row > .claim-actions { grid-column: 4; grid-row: 1; }
+  .anm-queue .anm-row > .claim-actions .anm-actions { grid-template-columns: auto auto; }
+}
+
+/* phone: the amount waiting on her gets its own row */
+@media (max-width: 599px) {
+  .anm-stats { grid-template-columns: 1fr 1fr; }
+  .anm-stat--awaiting_anm { grid-column: 1 / -1; order: -1; }
+}

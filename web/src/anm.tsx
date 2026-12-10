@@ -1,9 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { api, workspaceId, type ClaimWithVisit, type Household, type Line } from "./api";
+import { workspaceId, type ClaimWithVisit, type Household, type Line, type TodayItem } from "./api";
 import { apiUrl } from "./api-base";
-import { displaySpoken, formatMonthYear, getActiveLang, lookupHouseholdName, t, type StringKey } from "./i18n";
+import { displayName, displaySpoken, displayTodayReason, formatMonthYear, getActiveLang, lookupHouseholdName, t, type StringKey } from "./i18n";
 import { readCache, writeCache } from "./offline";
+import { urgencyOf } from "./today";
 import { Icon, money, RateSource, shortDate, SkeletonList, Status, symptomLabel, visitTypeMeta } from "./ui";
+import "./supervisor.css";
 
 const filterDefs: ReadonlyArray<readonly ["all" | "danger" | "pending" | "approved", StringKey]> = [
   ["all", "anmFilterAll"],
@@ -11,13 +13,12 @@ const filterDefs: ReadonlyArray<readonly ["all" | "danger" | "pending" | "approv
   ["pending", "anmFilterPending"],
   ["approved", "anmFilterApproved"],
 ];
-type Filter = (typeof filterDefs)[number][0] | "routine";
+type Filter = (typeof filterDefs)[number][0];
 const emptyKeys: Record<Filter, StringKey> = {
   all: "anmEmptyAll",
   danger: "anmEmptyDanger",
   pending: "anmEmptyPending",
   approved: "anmEmptyApproved",
-  routine: "anmEmptyRoutine",
 };
 const totalDefs: ReadonlyArray<readonly [StringKey, "approved" | "awaiting_anm" | "condition_pending"]> = [
   ["anmTotalApproved", "approved"],
@@ -25,37 +26,29 @@ const totalDefs: ReadonlyArray<readonly [StringKey, "approved" | "awaiting_anm" 
   ["anmTotalCondition", "condition_pending"],
 ];
 
-function ClaimCard({ line, name, summary, updated, children }: {
-  line: ClaimWithVisit; name: string; summary?: string; updated: boolean; children?: ReactNode;
+function CardHead({ icon, name, line, amount }: { icon: Parameters<typeof Icon>[0]["name"]; name: string; line: string; amount?: number }) {
+  return <>
+    <span className="anm-ic"><Icon name={icon} size={24} /></span>
+    <div className="anm-row-text"><h3>{name}</h3><p>{line}</p></div>
+    {amount !== undefined && <strong className="anm-chip num">{money(amount)}</strong>}
+  </>;
+}
+
+function ClaimCard({ line, name, updated, children }: {
+  line: ClaimWithVisit; name: string; updated: boolean; children?: ReactNode;
 }) {
   const lang = getActiveLang();
   const visit = visitTypeMeta(line.visit.visit_type);
-  return <article data-live={`claim-${line.id} visit-${line.visit.id}`} className={`card anm-card${line.alerts.length ? " anm-card--danger" : ""}${updated ? " anm-card--updated" : ""}`}>
-    <div className="anm-card-head">
-      <span className="tile-icon"><Icon name={visit.icon} size={24} /></span>
-      <div className="anm-card-name">
-        <h3>{name}</h3>
-        {line.alerts.length > 0 && <p className="clinical-flag"><Icon name="warning" size={17} /> {t("dangerTitle")}</p>}
-        {summary && summary !== line.name && lang !== "hi" && <p>{summary}</p>}
-      </div>
-    </div>
-    <div className="anm-visit">
-      <span>{visit.label}</span><span>{shortDate(line.visit.visit_date)}</span>
-    </div>
-    {line.visit.symptoms.length > 0 && <div className="tags" aria-label={t("draftSectionSymptoms")}>
-      {line.visit.symptoms.map((symptom) => <span key={symptom} className="tag tag--symptom">{symptomLabel(symptom)}</span>)}
-    </div>}
-    {line.alerts.length > 0 && <div className="clinical-referral">
-      {line.visit.referral_made
-        ? <p>{t("anmReferralRecorded")}</p>
-        : line.alerts.map((alert) => <p key={alert.rule_id}>{displaySpoken(alert, lang)}</p>)}
-    </div>}
-    <div className="anm-card-tally">
-      <div className="tags"><Status status={line.status} /></div>
-      <div className="anm-card-money"><strong className="num">{money(line.amount)}</strong></div>
-    </div>
-    {line.note && <p className="claim-note"><strong>{t("anmQueryLabel")}</strong><br />{line.note}</p>}
-    {updated && <p role="status">{t("anmQuerySent")}</p>}
+  const danger = line.alerts.length > 0;
+  return <article data-live={`claim-${line.id} visit-${line.visit.id}`} className={`anm-card anm-row${danger ? " anm-row--danger" : ""}${updated ? " anm-card--updated" : ""}`}>
+    <CardHead icon={danger ? "warning" : visit.icon} name={name} amount={line.amount}
+      line={[visit.label, shortDate(line.visit.visit_date), ...line.visit.symptoms.map(symptomLabel)].join(", ")} />
+    {danger && <p className="anm-row-wide">{line.visit.referral_made
+      ? t("anmReferralRecorded")
+      : line.alerts.map((alert) => displaySpoken(alert, lang)).join(" ")}</p>}
+    {line.status !== "awaiting_anm" && <div className="anm-row-wide"><Status status={line.status} /></div>}
+    {line.note && <p className="claim-note anm-row-wide"><strong>{t("anmQueryLabel")}</strong><br />{line.note}</p>}
+    {updated && <p className="anm-row-wide" role="status">{t("anmQuerySent")}</p>}
     {children}
   </article>;
 }
@@ -78,8 +71,8 @@ async function anmRequest<T>(path: string, pin: string, body?: object): Promise<
   return res.json();
 }
 
-export function Anm({ households, desktop = false, reloadKey = 0 }: {
-  households: Household[]; desktop?: boolean; reloadKey?: number;
+export function Anm({ households, today = [], reloadKey = 0 }: {
+  households: Household[]; today?: TodayItem[]; reloadKey?: number;
 }) {
   const lang = getActiveLang();
   const [lines, setLines] = useState<ClaimWithVisit[] | null>(() => readCache<ClaimWithVisit[]>("anm-claims") ?? null);
@@ -154,14 +147,19 @@ export function Anm({ households, desktop = false, reloadKey = 0 }: {
 
   const newestFirst = [...(lines ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
   const routine = newestFirst.filter((line) => line.status === "awaiting_anm" && !line.alerts.length);
-  const summaries = new Map(households.map((household) => [household.id, household.summary_text]));
   const visible = newestFirst.filter((line) => {
     if (filter === "danger") return !!line.alerts.length;
     if (filter === "pending") return line.status === "awaiting_anm";
     if (filter === "approved") return line.status === "approved";
-    if (filter === "routine") return line.status === "awaiting_anm" && !line.alerts.length;
     return true;
   });
+  // Urgent homes with no flagged claim still belong at the top.
+  const flagged = new Set(newestFirst.filter((line) => line.alerts.length).map((line) => line.household_id));
+  const urgentHomes = filter === "all" || filter === "danger"
+    ? today.filter((item) => urgencyOf(item) === "danger" && !flagged.has(item.household_id)) : [];
+  // shortcut: a visit reaches this feed through its claim line; add a visits endpoint if unpaid visits must show too.
+  const arrived = [...new Set([...newestFirst].sort((a, b) => b.visit.visit_date.localeCompare(a.visit.visit_date) || b.visit.id - a.visit.id).map((line) => line.visit.id))]
+    .slice(0, 6).map((id) => newestFirst.filter((line) => line.visit.id === id));
   const unflagged = visible.filter((line) => !line.alerts.length);
   const groups = [
     { key: "danger", title: t("anmGroupDanger"), items: visible.filter((line) => line.alerts.length), danger: true },
@@ -211,7 +209,7 @@ export function Anm({ households, desktop = false, reloadKey = 0 }: {
     {message && <p className="anm-feedback" role="status">{message}</p>}
   </>;
 
-  function renderActions(line: ClaimWithVisit, display: string, compact = false) {
+  function renderActions(line: ClaimWithVisit, display: string) {
     if (line.status !== "awaiting_anm") return null;
     if (editing === line.id) {
       return <form className="query-form" onSubmit={(event) => {
@@ -230,8 +228,7 @@ export function Anm({ households, desktop = false, reloadKey = 0 }: {
         </div>
       </form>;
     }
-    return <div className={`claim-actions${compact ? " claim-actions--compact" : ""}`}>
-      {!compact && <p>{t("anmActionHeading")}</p>}
+    return <div className="claim-actions">
       <div className="anm-actions">
         <button type="button" className="button button--ok" disabled={busy} onClick={() => void change(line.id, "approve")}>
           {t("anmApproveButton")}
@@ -245,9 +242,7 @@ export function Anm({ households, desktop = false, reloadKey = 0 }: {
 
   return <main className="stack anm">
     <div className="anm-heading">
-      <div className="anm-heading-top">
-        <p>{t("anmName")}, {t("villageName")}</p>
-      </div>
+      <p>{t("villageName")}</p>
       <h1>{t("anmTitle")}</h1>
     </div>
     {pinRequired && <form className="card stack anm-pin-card" onSubmit={(event) => {
@@ -271,95 +266,63 @@ export function Anm({ households, desktop = false, reloadKey = 0 }: {
       <SkeletonList rows={3} />
     </>)}
     {lines && <>
-      <div className="anm-sticky card">
-        <div className="anm-totals">
-          {totalDefs.map(([labelKey, status]) => <div key={status}>
-            <span>{t(labelKey)}</span>
-            <strong className="num">{money(lines.filter((line) => line.status === status).reduce((sum, line) => sum + line.amount, 0))}</strong>
-          </div>)}
-        </div>
-        <RateSource />
+      <div className="anm-stats">
+        {totalDefs.map(([labelKey, status]) => <div key={status} className={`anm-stat anm-stat--${status}`}>
+          <span>{t(labelKey)}</span>
+          <strong className="num">{money(lines.filter((line) => line.status === status).reduce((sum, line) => sum + line.amount, 0))}</strong>
+        </div>)}
       </div>
+      <RateSource />
+      <div className="anm-board">
+      <div className="anm-queue">
       <div className="anm-filters" role="group" aria-label={t("anmFiltersAria")}>
         {filterDefs.map(([value, labelKey]) => <button type="button" key={value} className="button button--outline" aria-pressed={filter === value}
           onClick={() => { setFilter(value); setEditing(null); setBulkConfirm(false); }}>{t(labelKey)}</button>)}
       </div>
-      {filter !== "danger" && filter !== "approved" && routine.length > 0 && <button type="button" className="button button--outline" onClick={() => {
-        setEditing(null); setBulkConfirm(false); setFilter(filter === "routine" ? "all" : "routine");
-      }} aria-pressed={filter === "routine"}>{t("anmFilterRoutine", { count: routine.length })}</button>}
-      {!visible.length && <div className="notice" role="status">
+      {!visible.length && !urgentHomes.length && <div className="notice" role="status">
         <span>{t(emptyKeys[filter])}</span>
         {filter !== "all" && <button type="button" className="button button--outline" onClick={() => setFilter("all")}>{t("anmShowAll")}</button>}
       </div>}
       {!routine.length && bulkVisible && message && <p className="anm-feedback" role="status">{message}</p>}
       {groups.map(({ key, title, items, danger, collapsed, batch }) => {
-        if (!items.length) return null;
-        const content = !desktop ? (
-          <div className="anm-cards">
-            {items.map((line) => {
-              const display = lookupHouseholdName(line.household_id, line.name, households, lang);
-              return <ClaimCard key={line.id} line={line} name={display} updated={line.id === updatedId} summary={line.summary_text ?? summaries.get(line.household_id)}>
-                {errorId === line.id && <p className="anm-feedback--problem" role="status" tabIndex={-1} ref={(node) => node?.focus({ preventScroll: true })}>{t("anmSaveFailed")}</p>}
-                {renderActions(line, display)}
-              </ClaimCard>;
-            })}
-          </div>
-        ) : (
-          <div className="anm-table-wrap card">
-            <table className="anm-table">
-              <thead>
-                <tr>
-                  <th scope="col">{t("anmColHome")}</th>
-                  <th scope="col">{t("anmColVisit")}</th>
-                  <th scope="col">{t("anmColStatus")}</th>
-                  <th scope="col" className="num">{t("anmColAmount")}</th>
-                  <th scope="col">{t("anmColAction")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((line) => {
-                  const display = lookupHouseholdName(line.household_id, line.name, households, lang);
-                  const visit = visitTypeMeta(line.visit.visit_type);
-                  return <tr key={line.id} data-live={`claim-${line.id} visit-${line.visit.id}`} className={line.alerts.length ? "anm-row--danger" : undefined}>
-                    <td>
-                      <strong>{display}</strong>
-                      {line.alerts.length > 0 && <div className="clinical-flag"><Icon name="warning" size={15} /> {t("dangerTitle")}</div>}
-                      {line.alerts.length > 0 && <div className="clinical-referral">
-                        {line.visit.referral_made
-                          ? t("anmReferralRecorded")
-                          : line.alerts.map((a) => displaySpoken(a, lang)).join(" ")}
-                      </div>}
-                      {line.note && <div className="claim-note"><strong>{t("anmQueryLabel")}:</strong> {line.note}</div>}
-                    </td>
-                    <td>
-                      <div>{visit.label}</div>
-                      <small>{shortDate(line.visit.visit_date)}</small>
-                      {line.visit.symptoms.length > 0 && <div className="tags">
-                        {line.visit.symptoms.map((s) => <span key={s} className="tag tag--symptom">{symptomLabel(s)}</span>)}
-                      </div>}
-                    </td>
-                    <td><Status status={line.status} /></td>
-                    <td className="num"><strong>{money(line.amount)}</strong></td>
-                    <td>
-                      {errorId === line.id && <p className="anm-feedback--problem" role="status">{t("anmSaveFailed")}</p>}
-                      {renderActions(line, display, true)}
-                    </td>
-                  </tr>;
-                })}
-              </tbody>
-            </table>
-          </div>
-        );
+        const homes = danger ? urgentHomes : [];
+        if (!items.length && !homes.length) return null;
+        const content = <div className="anm-cards">
+          {items.map((line) => {
+            const display = lookupHouseholdName(line.household_id, line.name, households, lang);
+            return <ClaimCard key={line.id} line={line} name={display} updated={line.id === updatedId}>
+              {errorId === line.id && <p className="anm-feedback--problem anm-row-wide" role="status" tabIndex={-1} ref={(node) => node?.focus({ preventScroll: true })}>{t("anmSaveFailed")}</p>}
+              {renderActions(line, display)}
+            </ClaimCard>;
+          })}
+          {homes.map((item) => <article key={`home-${item.household_id}-${item.kind}`} className="anm-row anm-row--danger">
+            <CardHead icon="warning" name={displayName(item, lang)} line={displayTodayReason(item, lang)} />
+          </article>)}
+        </div>;
         if (collapsed) return <details className="anm-approved card" key={`${key}-${filter}`} open={filter === "approved" || undefined}>
           <summary>{title} ({items.length})</summary>
           {content}
         </details>;
-        return <section className={`anm-group${danger ? " anm-group--danger" : ""}`} key={key}>
-          <h2>{title}</h2>
+        return <section className="anm-group" key={key}>
+          <h2 className={danger ? "anm-urgent-title" : undefined}>{title}</h2>
           {batch && batchControls}
           {content}
         </section>;
       })}
+      </div>
+      {arrived.length > 0 && <aside className="anm-live" aria-labelledby="anm-live-title">
+        <h2 id="anm-live-title">{t("anmLiveTitle")}</h2>
+        {arrived.map((claims) => {
+          const [first] = claims;
+          const visit = visitTypeMeta(first.visit.visit_type);
+          const danger = first.alerts.length > 0;
+          return <article key={first.visit.id} data-live={`visit-${first.visit.id}`} className={`anm-row${danger ? " anm-row--danger" : ""}`}>
+            <CardHead icon={danger ? "warning" : visit.icon} name={lookupHouseholdName(first.household_id, first.name, households, lang)}
+              line={`${visit.label}, ${shortDate(first.visit.visit_date)}`} amount={claims.reduce((sum, line) => sum + line.amount, 0)} />
+          </article>;
+        })}
+      </aside>}
+      </div>
     </>}
   </main>;
 }

@@ -1215,3 +1215,13 @@ textarea { resize: vertical; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* U6: Home's lower half in the live-card language (icon, name, one line, amount chip) */
+.today-items { gap: var(--space-3); border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+.triage-card.card, .triage-card + .triage-card { border: 1px solid #eadfcb; border-radius: 16px; background: #fffdf8; box-shadow: 0 6px 14px -10px rgba(92, 64, 20, 0.35); }
+.triage-link { min-height: 70px; border-radius: inherit; }
+.triage-card .tile-icon { width: 46px; height: 46px; background: #fff0d6; color: #c2700a; }
+.triage-card p { font-size: var(--text-sm); }
+.triage-card .triage-tag { padding: 3px 10px; background: #fde7b8; color: #8a4b07; font-size: var(--text-sm); font-weight: 700; }
+.stat--ok { background: var(--surface-card); border-color: var(--border-subtle); }
+html { scroll-padding-bottom: var(--dock-height, 0px); }

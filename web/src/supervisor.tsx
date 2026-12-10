@@ -1,6 +1,6 @@
 // The Supervisor (ANM) app: the claims dashboard with its own header and navigation, and no voice dock.
 import { useEffect, useState } from "react";
-import { api, resetServerAwake, type Household } from "./api";
+import { api, resetServerAwake, type Household, type TodayItem } from "./api";
 import { Anm } from "./anm";
 import { signedInName } from "./face-match";
 import { getActiveLang, saveLang, t, type Lang } from "./i18n";
@@ -10,12 +10,10 @@ import { SettingsPanel } from "./settings";
 import { applyTextScale, Icon, readTextScale } from "./ui";
 import { Sheet } from "./visit";
 
-const desktopQuery = "(min-width: 1024px)";
-
 export function Supervisor() {
   const [lang, setLang] = useState<Lang>(getActiveLang);
   const [textScale, setTextScale] = useState(readTextScale);
-  const [desktop, setDesktop] = useState(() => window.matchMedia(desktopQuery).matches);
+  const [today, setToday] = useState<TodayItem[]>(() => readCache<{ items: TodayItem[] }>("today")?.items ?? []);
   const [households, setHouseholds] = useState(() => readCache<Household[]>("households") ?? []);
   const [version, setVersion] = useState(0);
   const [settings, setSettings] = useState(false);
@@ -28,19 +26,14 @@ export function Supervisor() {
   }
 
   useEffect(() => {
-    const query = window.matchMedia(desktopQuery);
-    const resize = () => setDesktop(query.matches);
     const reconnect = () => setVersion((v) => v + 1);
-    query.addEventListener("change", resize);
     window.addEventListener("online", reconnect);
-    return () => {
-      query.removeEventListener("change", resize);
-      window.removeEventListener("online", reconnect);
-    };
+    return () => window.removeEventListener("online", reconnect);
   }, []);
 
   useEffect(() => {
     api.households().then((data) => { setHouseholds(data); writeCache("households", data); }).catch(() => {});
+    api.today().then((data) => setToday(data.items)).catch(() => {});
   }, [version]);
 
   return <div className="app app--anm">
@@ -58,7 +51,7 @@ export function Supervisor() {
         <Icon name="settings" size={22} />
       </button>
     </header>
-    <Anm households={households} desktop={desktop} reloadKey={version} />
+    <Anm households={households} today={today} reloadKey={version} />
     {settings && <Sheet title={t("settingsTitle")} onClose={() => setSettings(false)}>
       <SettingsPanel lang={lang} onLang={chooseLang} textScale={textScale}
         onTextScale={(next) => { applyTextScale(next); setTextScale(next); }}
