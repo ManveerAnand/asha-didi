@@ -1,11 +1,12 @@
 """IndicF5 sidecar on the same machine (tts-lab/indicf5_server.py). Local: no cloud call, no key, no quota."""
+import os
 import time
 
 import httpx
 
 from . import cache
 
-URL = "http://127.0.0.1:3701"
+URL = os.environ.get("INDICF5_URL", "http://127.0.0.1:3701")  # QA points it at a dead port
 # Cache identity; change the second value when the sidecar's reference clip changes.
 VOICE = ("indicf5", "didi-voice-sample")
 HEALTH_SECONDS = 1.0

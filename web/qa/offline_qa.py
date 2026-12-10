@@ -52,7 +52,7 @@ window.SpeechRecognition = window.webkitSpeechRecognition = FakeRecognition;
 
 def start_server(temp):
     env = {**os.environ, "STATIC_DIR": str(ROOT / "web" / "dist"), "DB_DIR": temp,
-           "SARVAM_API_KEY": "", "GEMINI_API_KEY": "", "GEMINI_API_KEY_2": ""}
+           "INDICF5_URL": "http://127.0.0.1:9", "SARVAM_API_KEY": "", "GEMINI_API_KEY": "", "GEMINI_API_KEY_2": ""}
     server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(PORT)],
                               cwd=ROOT / "backend", env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(60):
@@ -124,9 +124,9 @@ async def main():
 
                 # No offline recogniser: the recording is kept and the tap checklist opens.
                 await page.locator(".mic-button").click()
-                await expect(page.get_by_text("आवाज़ फ़ोन में रख रही हूँ")).to_be_visible(timeout=10_000)
+                await expect(page.get_by_text("आवाज़ फ़ोन में रख रही हूँ").first).to_be_visible(timeout=10_000)
                 await page.wait_for_timeout(2500)
-                await page.locator(".mic-button").click()
+                await page.locator(".stage-orb").click()  # orb mode covers the mic; tapping the orb stops
                 await expect(page.get_by_role("button", name="सिर्फ़ घर चुना, बाकी आवाज़ से नेट आने पर")).to_be_visible(timeout=10_000)
                 await page.select_option("#household", label="ममता देवी")
                 await page.locator(".symptom-pick", has_text="बीपी ज़्यादा").click()

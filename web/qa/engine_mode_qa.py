@@ -62,6 +62,7 @@ def start_server(temp: str):
         **os.environ,
         "STATIC_DIR": str(ROOT / "web" / "dist"),
         "DB_DIR": temp,
+        "INDICF5_URL": "http://127.0.0.1:9",  # a sidecar running on this laptop must not answer
         "SARVAM_API_KEY": "",
         "SARVAM_API_KEY_2": "",
         "SARVAM_API_KEY_3": "",

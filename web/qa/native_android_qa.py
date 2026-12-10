@@ -1,6 +1,7 @@
 """Playwright E2E proof for the Capacitor Android native speech & settings bridge:
 1. Hindi mic permission rationale appears on first native mic tap; declining/denying degrades cleanly to the tap checklist form without crashing.
 2. Airplane mode (offline) on native Android uses OfflineSpeech plugin (hi-IN, preferOffline=true), streams partial text, feeds final Hindi transcript into the existing TypeScript NLU to populate the visit card, plays Bulbul clips (0 speechSynthesis), and makes 0 /api/stt or /api/converse calls.
+Gemini mode records with getUserMedia (not the plugin), sends /api/stt engine=gemini and plays the streamed reply.
 3. Online auto mode on native Android uses OfflineSpeech plugin before Sarvam / MediaRecorder.
 4. Native Settings shows Offline Hindi voice pack button (invokes openOfflinePackSettings) and configurable Server URL (saves/resets custom tunnel URL).
 
@@ -8,6 +9,7 @@ Run:
     uv run --no-project --with playwright --with-requirements backend/requirements.txt python web/qa/native_android_qa.py
 """
 import asyncio
+import json
 import os
 import subprocess
 import sys
@@ -170,6 +172,7 @@ def start_server(temp: str):
         **os.environ,
         "STATIC_DIR": str(ROOT / "web" / "dist"),
         "DB_DIR": temp,
+        "INDICF5_URL": "http://127.0.0.1:9",  # a sidecar running on this laptop must not answer
         "SARVAM_API_KEY": "",
         "SARVAM_API_KEY_2": "",
         "GEMINI_API_KEY": "",
@@ -307,6 +310,7 @@ async def run_checks():
                     lambda route: route.abort("failed"),
                 )
 
+                await page.locator(".stage-close").click()  # orb mode is still open from the last turn
                 await page.get_by_role("button", name="सेटिंग्स और भाषा").click()
                 await expect(page.get_by_role("heading", name="ऑफ़लाइन हिंदी आवाज़ पैक")).to_be_visible(timeout=5000)
                 await page.get_by_role("button", name="हिंदी पैक डाउनलोड खोलें").click()
@@ -396,6 +400,56 @@ async def run_checks():
                 print("OK TEST 6 (Local mode keeps engine-mode='local', loads Today/Hisaab/Household/Supervisor live, 0 AI/voice calls)")
 
                 await context6.close()
+
+                # --- TEST 7: Gemini mode on native Android records in the WebView, never starts the plugin ---
+                manifest = (ROOT / "web/android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+                for permission in ("RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"):  # the WebView needs both for getUserMedia
+                    assert f'"android.permission.{permission}"' in manifest, f"AndroidManifest lacks {permission}"
+
+                speech = Path(temp) / "speech.wav"
+                subprocess.run(["ffmpeg", "-v", "error", "-i",
+                                str(next((ROOT / "backend" / "app" / "data" / "speech").glob("*.mp3"))),
+                                "-af", "apad=pad_dur=4", "-ac", "1", "-ar", "16000", str(speech)], check=True)
+                talker = await p.chromium.launch(args=[
+                    "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
+                    f"--use-file-for-fake-audio-capture={speech}", "--autoplay-policy=no-user-gesture-required",
+                ])
+                context7 = await talker.new_context(
+                    **PHONE, bypass_csp=True, permissions=["microphone"], service_workers="block")
+                await context7.add_init_script(NATIVE_CAPACITOR_MOCK)
+                await context7.add_init_script(
+                    "window.__nativeState.permission = 'granted'; localStorage.setItem('asha-didi:tour-seen','1');"
+                    "localStorage.setItem('asha-didi:lang','hi'); localStorage.setItem('asha-didi:engine-mode','gemini');"
+                )
+                stt_bodies, tts_bodies, voices = [], [], []
+
+                async def gemini_stt(route):
+                    stt_bodies.append(route.request.post_data_buffer or b"")
+                    await route.fulfill(status=200, content_type="application/json", body=json.dumps(
+                        {"transcript": "ललिता देवी, चार महीने की गर्भवती, बीपी 130/85, आयरन की गोली दी"}))
+
+                async def gemini_tts(route):
+                    tts_bodies.append(route.request.post_data_json)
+                    await route.fulfill(status=200, content_type="audio/pcm;rate=24000", body=bytes(24000))
+
+                await context7.route("**/api/stt", gemini_stt)
+                await context7.route("**/api/tts", gemini_tts)
+                page7 = await context7.new_page()
+                page7.on("console", lambda msg: voices.append(msg.text) if msg.text.startswith("[voice]") else None)
+                await page7.goto(f"{BASE}/?demo=native-qa-gemini", wait_until="networkidle")
+                await page7.wait_for_timeout(1000)
+                await page7.locator('[data-tour="orb"]').click()
+                draft7 = page7.get_by_role("region", name="घर की जाँच")
+                await expect(draft7.get_by_role("heading", name="ललिता देवी")).to_be_visible(timeout=30_000)
+                await page7.wait_for_timeout(1500)
+
+                assert stt_bodies and all(b'name="engine"\r\n\r\ngemini' in b for b in stt_bodies), "STT not tagged gemini"
+                assert tts_bodies and all(b.get("engine") == "gemini" and b.get("stream") for b in tts_bodies), tts_bodies
+                assert await page7.evaluate("() => window.__nativeState.starts.length") == 0, "plugin ran in Gemini mode"
+                assert "[voice] gemini (stream)" in voices, f"streamed reply not played: {voices}"
+                print("OK TEST 7 (Gemini mode: getUserMedia -> /api/stt engine=gemini -> streamed Gemini voice, no plugin)")
+
+                await talker.close()
                 await browser.close()
         finally:
             server.terminate()
