@@ -80,6 +80,13 @@ function checkI18n() {
   const hinglish = extractBlock("hinglish");
   const en = extractBlock("en");
 
+  // Copy rule: no dashes or dot chains in anything she reads.
+  for (const [name, dict] of [["hi", hi], ["hinglish", hinglish], ["en", en]]) {
+    for (const [k, v] of Object.entries(dict)) {
+      if (/[—–·]| - /.test(v)) errors.push(`src/i18n.ts: ${name}.${k} has a dash or dot chain: "${v}"`);
+    }
+  }
+
   const hiKeys = new Set(Object.keys(hi));
   for (const [name, dict] of [["hinglish", hinglish], ["en", en]]) {
     for (const k of hiKeys) {

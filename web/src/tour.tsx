@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
 import { t, type StringKey } from "./i18n";
-import type { VoicePhase } from "./voice-orb";
+import type { VoicePhase } from "./mic";
 import { cancelSpeech, speak } from "./voice";
 import tourSpeech from "./voice/tour-audio.json";
 

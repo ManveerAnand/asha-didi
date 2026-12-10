@@ -30,7 +30,7 @@ function ClaimCard({ line, name, summary, updated, children }: {
 }) {
   const lang = getActiveLang();
   const visit = visitTypeMeta(line.visit.visit_type);
-  return <article className={`card anm-card${line.alerts.length ? " anm-card--danger" : ""}${updated ? " anm-card--updated" : ""}`}>
+  return <article data-live={`claim-${line.id} visit-${line.visit.id}`} className={`card anm-card${line.alerts.length ? " anm-card--danger" : ""}${updated ? " anm-card--updated" : ""}`}>
     <div className="anm-card-head">
       <span className="tile-icon"><Icon name={visit.icon} size={24} /></span>
       <div className="anm-card-name">
@@ -246,7 +246,7 @@ export function Anm({ households, desktop = false, reloadKey = 0 }: {
   return <main className="stack anm">
     <div className="anm-heading">
       <div className="anm-heading-top">
-        <p>{t("anmName")} · {t("villageName")}</p>
+        <p>{t("anmName")}, {t("villageName")}</p>
       </div>
       <h1>{t("anmTitle")}</h1>
     </div>
@@ -320,7 +320,7 @@ export function Anm({ households, desktop = false, reloadKey = 0 }: {
                 {items.map((line) => {
                   const display = lookupHouseholdName(line.household_id, line.name, households, lang);
                   const visit = visitTypeMeta(line.visit.visit_type);
-                  return <tr key={line.id} className={line.alerts.length ? "anm-row--danger" : undefined}>
+                  return <tr key={line.id} data-live={`claim-${line.id} visit-${line.visit.id}`} className={line.alerts.length ? "anm-row--danger" : undefined}>
                     <td>
                       <strong>{display}</strong>
                       {line.alerts.length > 0 && <div className="clinical-flag"><Icon name="warning" size={15} /> {t("dangerTitle")}</div>}

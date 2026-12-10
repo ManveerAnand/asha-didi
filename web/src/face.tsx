@@ -16,7 +16,6 @@ const ROLES: readonly Role[] = ["asha", "supervisor"];
 const ROLE_KEY = "asha-didi:role";
 const NEXT_KEY = "asha-didi:face-next";
 const SWITCH_EVENT = "asha-didi:switch-user";
-const INTRO_KEY = "asha-didi:intro-seen";
 const GREETED_KEY = "asha-didi:greeted"; // per session: later launches greet with a quick scan
 const MIN_SCAN_MS = 2_000;
 const FOUND_MS = 2_600;
@@ -80,8 +79,9 @@ const greeted = () => { try { return sessionStorage.getItem(GREETED_KEY) === "1"
 function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback?: Role }) {
   const video = useRef<HTMLVideoElement>(null);
   const orbBox = useRef<HTMLDivElement>(null);
-  // The first open tells who she is before it asks for the camera; later scans go straight to it.
-  const [started, setStarted] = useState(() => !!fallback || read(INTRO_KEY) === "1");
+  // She says hello and shows what she does before asking for the camera; a tap skips. Only the quick scan of a
+  // device that already knows its person goes straight to the camera.
+  const [started, setStarted] = useState(!!fallback);
   const opening = useIntro(!started);
   const [, setLangTick] = useState(0);
   const [name, setName] = useState("");
@@ -96,14 +96,19 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
 
   useEffect(() => {
     if (!started) return;
-    write(INTRO_KEY, "1");
     let live = true;
     let stream: MediaStream | undefined;
     const stopCamera = () => stream?.getTracks().forEach((track) => track.stop());
     void loadFaceModels().catch(() => {}); // warm up while the permission prompt is open; the scan reports failures
     void (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+        } catch {
+          // Blocked, busy or missing: say so and offer one retry, then the role picker.
+          if (live) setStep(attempt ? "pick" : "denied");
+          return;
+        }
         const element = video.current;
         if (!live || !element) return stopCamera();
         element.srcObject = stream;
@@ -121,10 +126,9 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
           setFound(match);
           setStep("found");
         } else setStep(match === "new" ? "new" : "pick");
-      } catch (error) {
+      } catch {
         stopCamera();
-        const name = error instanceof Error ? error.name : "";
-        if (live) setStep(name === "NotAllowedError" || name === "SecurityError" ? "denied" : "pick");
+        if (live) setStep("pick");
       }
     })();
     return () => { live = false; stopCamera(); };
@@ -138,7 +142,7 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
 
   function finish(role: Role) {
     const orb = orbBox.current?.firstElementChild;
-    if (orb) flyOrb(orb.getBoundingClientRect(), role === "asha" ? ".mic-button .voice-orb" : ".supervisor-header .brand img");
+    if (orb) flyOrb(orb.getBoundingClientRect(), role === "asha" ? ".mic-button .mic-face" : ".supervisor-header .brand img");
     onRole(role);
   }
 
@@ -167,10 +171,10 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
   const choosing = step === "pick" || step === "new";
   const scanning = started && (step === "camera" || step === "scanning");
   const orb: { state: OrbState; size: number } = !started ? opening.orb
-    : found ? { state: "roleSelect", size: 220 }
-      : step === "denied" ? { state: "thinking", size: 160 }
-        : step === "new" ? { state: hearing ? "listening" : "welcome", size: 160 }
-          : { state: step === "pick" ? "roleSelect" : "morphToMic", size: 160 };
+    : found ? { state: "roleSelect", size: 300 }
+      : step === "denied" ? { state: "thinking", size: 220 }
+        : step === "new" ? { state: hearing ? "listening" : "welcome", size: 200 }
+          : step === "pick" ? { state: "roleSelect", size: 340 } : { state: "morphToMic", size: 200 };
   // In the "new" state, picking a role also enrols the face just scanned.
   const choose = async (role: Role) => {
     if (step !== "new") return finish(role);
@@ -187,8 +191,9 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
     if (!started && !(event.target as Element).closest("button, [data-slot]")) opening.skip();
   }}>
     {!fallback && <LangSwitch onChange={() => setLangTick((n) => n + 1)} />}
-    <div ref={orbBox} className={`face-orb${scanning ? " face-orb--ring" : ""}`} data-slot="orb-intro" aria-hidden="true" {...profileLongPress}>
-      <LivingOrb state={orb.state} size={orb.size} level={opening.level} />
+    <div ref={orbBox} className={`face-orb${scanning ? " face-orb--ring" : ""}${orb.state === "roleSelect" ? " face-orb--lobes" : ""}`} data-slot="orb-intro" aria-hidden="true" {...profileLongPress}>
+      <LivingOrb state={orb.state} size={judge && !started ? Math.round(orb.size * 1.25) : orb.size} level={opening.level}
+        paused={step === "scanning"} /* hidden then: the GPU and CPU belong to face matching */ />
     </div>
     {!started ? <IntroWords beat={opening.beat} onCamera={() => setStarted(true)} /> : <>
       <h1 aria-live="polite">{title}</h1>
@@ -204,7 +209,7 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
         <div className="face-lobes">{ROLES.map((role) => <span key={role}
           className={`face-lobe face-lobe--${role}${role === found.role ? " face-lobe--match" : ""}`}>{roleLabel(role)}</span>)}</div>
         <div className="slip face-slip">
-          <strong className="slip-name">{found.name} — {roleLabel(found.role)}</strong>
+          <strong className="slip-name">{found.name}, {roleLabel(found.role)}</strong>
           <p><Icon name="check" size={18} /> {t("faceRecognised")}</p>
         </div>
       </>}
@@ -224,10 +229,12 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
         </div>
         <p>{t("faceSaveNote")}</p>
       </>}
-      {choosing && ROLES.filter((role) => !(judge && step === "new") || role === "supervisor").map((role) => <button key={role} type="button"
-        className={`button button--outline face-choice face-choice--${role}`} data-role={role} onClick={() => void choose(role)}>
-        {step === "new" ? roleLabel(role) : `${roleName(role)} · ${roleLabel(role)}`}
-      </button>)}
+      {choosing && <div className="face-choices">
+        {ROLES.filter((role) => !(judge && step === "new") || role === "supervisor").map((role) => <button key={role} type="button"
+          className={`button face-choice face-choice--${role}`} data-role={role} onClick={() => void choose(role)}>
+          {step === "new" ? <strong>{roleLabel(role)}</strong> : <><strong>{roleName(role)}</strong><span>{roleLabel(role)}</span></>}
+        </button>)}
+      </div>}
       {step === "new" && <button type="button" className="text-button" onClick={() => setStep("pick")}>{t("faceNoSave")}</button>}
     </>}
   </main>;

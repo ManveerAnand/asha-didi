@@ -122,7 +122,7 @@ async def run_checks():
                 await page.goto(f"{BASE}/?demo=engine-qa&engine=local&debug=1")
                 await page.wait_for_selector(".brand")
                 await expect(page.locator("#asha-voice-debug")).to_contain_text("engine=local")
-                await expect(page.get_by_text("सिर्फ़ फ़ोन मोड · कोई ऑनलाइन कॉल नहीं")).to_be_visible()
+                await expect(page.get_by_text("सिर्फ़ फ़ोन मोड। कोई ऑनलाइन कॉल नहीं")).to_be_visible()
 
                 # Local mode talks to free register endpoints (Today, Hisaab, Household, Supervisor) with 0 AI/voice calls.
                 await expect(page.get_by_text("सुनीता देवी").first).to_be_visible(timeout=10_000)

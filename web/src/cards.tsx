@@ -2,7 +2,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { ConversationAction, Household, Readings, VisitType } from "./api";
 import { displayName, displaySpoken, getActiveLang, lookupHouseholdName, t, type StringKey } from "./i18n";
-import { Icon, money, serviceLabel, symptomLabel, visitTypeMeta } from "./ui";
+import { Icon, money, serviceLabel, symptomLabel, useCountUp, visitTypeMeta } from "./ui";
 import { urgencyOf } from "./today";
 
 type Risk = "ok" | "watch" | "danger";
@@ -52,6 +52,10 @@ function Slip({ index, kind, children }: { index: number; kind?: "danger" | "mon
   return <div className={`slip${kind ? ` slip--${kind}` : ""}`} style={{ "--i": index } as CSSProperties}>{children}</div>;
 }
 
+function CountedMoney({ amount }: { amount: number }) {
+  return <strong className="slip-money num">{money(useCountUp(amount))}</strong>;
+}
+
 /** The reply as a stack of slips: danger first, then who, readings, what was found and done, and money. */
 export function replyCards(actions: ConversationAction[], households: Household[]): ReactNode[] {
   const lang = getActiveLang();
@@ -60,7 +64,7 @@ export function replyCards(actions: ConversationAction[], households: Household[
     body: <><h3>{t(title)}</h3><ul className="checklist">{items.map((item) => <li key={item}><Icon name="check" size={20} />{item}</li>)}</ul></>,
   });
   const money_ = (label: StringKey, amount: number) => slips.push({
-    kind: "money", body: <><h3>{t(label)}</h3><strong className="slip-money num">{money(amount)}</strong></>,
+    kind: "money", body: <><h3>{t(label)}</h3><CountedMoney amount={amount} /></>,
   });
   const who = (name: string, detail: string) => slips.push({ body: <><strong className="slip-name">{name}</strong>{detail && <p>{detail}</p>}</> });
 
@@ -70,7 +74,7 @@ export function replyCards(actions: ConversationAction[], households: Household[
       const age = fields.visit_type === "ANC" && fields.pregnancy_month !== null ? `${fields.pregnancy_month} ${t("draftMonthUnit")}`
         : fields.child_age_days !== null ? `${fields.child_age_days} ${t("draftDayUnit")}` : "";
       const name = lookupHouseholdName(fields.beneficiary_id, fields.beneficiary_name, households, lang);
-      if (name) who(name, [fields.visit_type && visitTypeMeta(fields.visit_type).label, age].filter(Boolean).join(" · "));
+      if (name) who(name, [fields.visit_type && visitTypeMeta(fields.visit_type).label, age].filter(Boolean).join(", "));
       if (readingTiles(fields.readings, fields.visit_type).length) {
         slips.push({ body: <ReadingChips readings={fields.readings} visitType={fields.visit_type} /> });
       }

@@ -4,7 +4,7 @@ import { formatShortDateCompact, getActiveLang, t } from "./i18n";
 import { ProgressRing, TodayTriage, todayProgress } from "./today";
 import { Icon, money, shortDate, useCountUp } from "./ui";
 import type { useHold } from "./stage";
-import { VoiceOrb, type VoicePhase } from "./voice-orb";
+import { MicFace, type VoicePhase } from "./mic";
 
 export function Header({ desktop, onHome, onSettings, today, earned }: {
   desktop: boolean; onHome: MouseEventHandler<HTMLAnchorElement>;
@@ -28,7 +28,7 @@ export function Header({ desktop, onHome, onSettings, today, earned }: {
       <div className="desktop-header-content">
         {brand}
         <p className="desktop-greeting">
-          <strong>{t("greetLine", { salutation })}</strong> · {formatShortDateCompact(date, lang)} · {t("villageName")}
+          <strong>{t("greetLine", { salutation })}</strong>, {formatShortDateCompact(date, lang)}, {t("villageName")}
         </p>
         <div className="desktop-totals" data-tour="header-totals">
           <a className="desktop-earnings" data-tour="earnings" href="#/hisaab"
@@ -53,8 +53,8 @@ export function Header({ desktop, onHome, onSettings, today, earned }: {
   </header>;
 }
 
-export function Home({ today, updatedAt, earned, highlighted, offline, failed, onRetry, onSpeak, onHisaab, busy, confirmedHousehold, actions, voice, sidebar, featuredId }: {
-  today: Today | null; earned: number | null; highlighted: boolean;
+export function Home({ today, updatedAt, earned, stuck, highlighted, offline, failed, onRetry, onSpeak, onHisaab, busy, confirmedHousehold, actions, voice, sidebar, featuredId }: {
+  today: Today | null; earned: number | null; stuck?: number; highlighted: boolean;
   offline: boolean; failed: boolean; onRetry: () => void; onSpeak: () => void; onHisaab: () => void; busy: boolean;
   confirmedHousehold: number | null; updatedAt: string | null; actions?: ReactNode; voice?: ReactNode; sidebar?: boolean; featuredId?: number;
 }) {
@@ -68,19 +68,22 @@ export function Home({ today, updatedAt, earned, highlighted, offline, failed, o
         <div className="greeting-top">
           <div>
             <h1>{t("greetLine", { salutation })}</h1>
-            <p className="greeting-date">{today ? `${shortDate(today.date)} · ` : ""}{t("appSubtitle")}</p>
+            <p className="greeting-date">{today ? `${shortDate(today.date)}, ` : ""}{t("appSubtitle")}</p>
           </div>
         </div>
-        <a className="earned-chip" data-tour="earnings" href="#/hisaab" onClick={(event) => {
+        <a className="earned-chip passbook" data-tour="earnings" href="#/hisaab" onClick={(event) => {
           if (offline || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
           if (!busy) onHisaab();
         }}>
-          <div className="earned-icon"><Icon name="purse" size={24} /></div>
           <div className="earned-main">
             <span>{t("homeEarnedLabel")}</span>
             <strong className="num">{earned === null ? t("homeViewHisaab") : money(counted)}</strong>
           </div>
+          {!!stuck && <div className="earned-stuck">
+            <span>{t("desktopStatStuck")}</span>
+            <strong className="num">{money(stuck)}</strong>
+          </div>}
           <Icon name="arrow" size={22} />
         </a>
       </section>
@@ -181,7 +184,7 @@ export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, of
       <button type="button" className={`mic-button mic-button--${visualPhase}${offline ? " mic-button--offline" : ""}`}
         data-tour="orb" {...hold} disabled={processing}
         aria-pressed={listening} aria-label={ariaLabel}>
-        <VoiceOrb phase={visualPhase} offline={offline} />
+        <MicFace phase={visualPhase} offline={offline} />
         <span className="mic-state-label">{micStateText}</span>
       </button>
       <button type="button" className="icon-button voice-side" data-tour="samples" onClick={onSamples} disabled={processing || offline} aria-label={t("voiceExamplesAria")}>

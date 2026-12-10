@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  api, ApiError, resetServerAwake, type Brain, type ConversationAction, type ConversationReply, type ConversationScreen,
+  api, ApiError, resetServerAwake, type Brain, type ConversationAction, type ConversationReply, type ConversationScreen, type DraftFields,
   type HisaabData, type Household, type QueuedVisit, type RuleData, type Service, type SpokenText, type Symptom,
   type Today, type VisitType,
 } from "./api";
@@ -18,7 +18,7 @@ import { numberWordsHi } from "./nlu/numbers.ts";
 import { localVisitTime, offlineAlerts, readCache, visitId, visitQueue, writeCache } from "./offline";
 import { Header, Home, VoiceDock } from "./screens";
 import { urgencyOf } from "./today";
-import { applyTextScale, Icon, Notice, readTextScale } from "./ui";
+import { applyTextScale, Icon, Notice, readTextScale, shortDate } from "./ui";
 import { RoleGate } from "./face";
 
 const ConversationCards = lazy(() => import("./conversation").then((m) => ({ default: m.ConversationCards })));
@@ -41,9 +41,10 @@ import offlineLines from "./voice/offline-lines.json";
 // `?duplex=1` streams voice over one WebSocket; without the flag these are the classic ./voice functions.
 import { bargedIn, cancelHold, cancelSpeech, converse, endHold, listenOnce, speak, startHold, stopListening } from "./voice/duplex";
 import { replyCards } from "./cards";
+import { LiveCard, liveFacts, type LivePhase } from "./live";
 import { hearMic, orbLevel } from "./speech-meter";
 import { readReplyMode, saveReplyMode, Stage, useHold, type ReplyMode, type StageView } from "./stage";
-import type { VoicePhase } from "./voice-orb";
+import type { VoicePhase } from "./mic";
 import "./tokens.css";
 import "./styles.css";
 
@@ -123,7 +124,7 @@ function keepDraft(panels: ConversationPanel[]) {
 function App() {
   const initialSavedLang = readSavedLang();
   const [lang, setLangState] = useState<Lang>(() => {
-    const chosen = initialSavedLang ?? "en";
+    const chosen = initialSavedLang ?? "hinglish";
     setActiveLang(chosen);
     return chosen;
   });
@@ -224,7 +225,8 @@ function App() {
   const [failure, setFailure] = useState<{ text: string; retry: () => void } | null>(null);
   const listening = useRef<{ controller: AbortController; stopped: boolean }>();
   // The conversation orb is up from the moment she presses the mic until Didi has answered.
-  const [stage, setStage] = useState<{ actions: ConversationAction[]; replied: boolean; text: string; speech: string } | null>(null);
+  // `landed`: the saved visit has flown into today's list, so the money and danger slips can show.
+  const [stage, setStage] = useState<{ actions: ConversationAction[]; replied: boolean; text: string; speech: string; landed?: boolean } | null>(null);
   const [replyMode, setReplyModeState] = useState<ReplyMode>(readReplyMode);
   const replyModeRef = useRef(replyMode);
   replyModeRef.current = replyMode;
@@ -369,7 +371,7 @@ function App() {
       orb?.scrollIntoView({ block: "nearest", behavior: "instant" });
       orb?.focus({ preventScroll: true });
       if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        orb?.querySelector(".voice-orb")?.animate(
+        orb?.querySelector(".mic-face")?.animate(
           [{ transform: "scale(1)" }, { transform: "scale(1.12)" }, { transform: "scale(1)" }],
           { duration: 640, easing: "ease-in-out" },
         );
@@ -611,6 +613,9 @@ function App() {
     setSheet("offline");
   }
 
+  // The voice module announces phone-side recognition in Hindi through the transcript slot; only Hindi screens show it.
+  const heardText = (text: string) => langRef.current !== "hi" && text === "आवाज़ पहचान अभी फ़ोन से हो रही है" ? "" : text;
+
   /** Mic callbacks shared by the online and offline paths. */
   function micState(state: "opening" | "listening", hold: boolean) {
     setPhase(state);
@@ -630,7 +635,7 @@ function App() {
         signal: controller.signal,
         onState: (state) => { if (!controller.signal.aborted && !active.stopped) micState(state, hold); },
         onLevel: hearMic,
-        onPartial: (text) => { if (!controller.signal.aborted) setPartial(text); },
+        onPartial: (text) => { if (!controller.signal.aborted) setPartial(heardText(text)); },
         onRecording: () => setPartial(t("voiceOfflineRecording", undefined, langRef.current)),
       });
       if (epoch !== voiceEpoch.current) return;
@@ -788,7 +793,7 @@ function App() {
               if (!controller.signal.aborted && !activeListen.stopped) micState(state, hold);
             },
             onLevel: hearMic,
-            onPartial: (text) => { if (!controller.signal.aborted) setPartial(text); },
+            onPartial: (text) => { if (!controller.signal.aborted) setPartial(heardText(text)); },
           });
           if (epoch === voiceEpoch.current && transcript.trim()) {
             if (tourStage.current === 2) {
@@ -856,7 +861,8 @@ function App() {
     setSpokenCaption("");
     setPhase("idle");
     setHighlighted(false);
-    setStage(null);
+    // Cards, or a question back to her, keep orb mode up; a plain answer has been heard, so the orb goes home.
+    setStage((open) => open && (expectReply || replyCards(open.actions, households).length > 0) ? open : null);
     if (practiceCue) await tourCue.current?.();
     if (epoch !== voiceEpoch.current) return;
     if ((bargedIn() || expectReply) && navigator.onLine && !isLocalOnlyMode()) void capture(true);
@@ -1019,9 +1025,9 @@ function App() {
       setPrompt(expect && !response.silent ? nextPrompt(response, langRef.current) : "");
       const readToday = applyReply(response);
       const quiet = response.silent || !response.reply.speech.trim();
-      setStage((open) => open && (quiet ? null : {
+      setStage((open) => quiet ? (expect ? open : null) : open && {
         actions: response.actions, replied: true, text: displaySpoken(response.reply, langRef.current), speech: response.reply.speech,
-      }));
+      });
       if (quiet) {
         // Stay completely quiet (fillers, side-talk, half-sentence, or "ruko"/"chup").
         if (expect && navigator.onLine && !isLocalOnlyMode() && replyModeRef.current === "voice") void capture(true);
@@ -1037,9 +1043,8 @@ function App() {
     holdReleased.current = false;
     orbLevel.current = 0;
     setLastHeard("");
-    // Holding raises the orb; silent mode needs it for the slips too. A voice-mode tap keeps the dock, whose mic stops it.
-    // The tour points at the real screen and the desktop has its own panel.
-    if (!desktop && !tourOpen && (hold || replyModeRef.current === "visual")) setStage({ actions: [], replied: false, text: "", speech: "" });
+    // Holding the mic is the only way into orb mode; a tap listens on the normal screen. The tour points at the real screen.
+    if (hold && !tourOpen) setStage({ actions: [], replied: false, text: "", speech: "" });
     if (!online || isLocalOnlyMode()) void captureOffline(hold);
     else void capture(false, hold);
   }
@@ -1171,10 +1176,10 @@ function App() {
     if (!desktop || page === "anm" || sheet || (tourOpen && tourStep !== 2 && tourStep !== 3)) return;
     const keyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
-      if (event.key === "Escape" && (listening.current || phase !== "idle")) {
+      if (event.key === "Escape" && (listening.current || phase !== "idle" || stage)) {
         if (tourOpen) return;
         event.preventDefault();
-        stopVoice();
+        closeStage();
       }
       if (event.code !== "Space" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const target = event.target;
@@ -1234,7 +1239,7 @@ function App() {
     window.scrollTo(0, 0);
   }}>
     <span>{t("draftResumeLabel", { name: resumeDraftName })}</span>
-    <span className="draft-resume-action">· {t("draftResumeAction")} <Icon name="arrow" size={17} /></span>
+    <span className="draft-resume-action">{t("draftResumeAction")} <Icon name="arrow" size={17} /></span>
   </button>;
 
   const localOnly = engineMode === "local";
@@ -1271,7 +1276,7 @@ function App() {
   </>;
 
   const featured = desktop ? today?.items.find((item) => urgencyOf(item) === "danger") ?? today?.items.find((item) => !item.done_today) : undefined;
-  const home = <Home today={today} updatedAt={todayUpdatedAt} earned={earned} highlighted={highlighted} offline={!online}
+  const home = <Home today={today} updatedAt={todayUpdatedAt} earned={earned} stuck={hisaab?.pending_followup_total} highlighted={highlighted} offline={!online}
     actions={desktop ? undefined : quickActions} voice={voice} sidebar={desktop} featuredId={featured?.household_id}
     failed={homeFailed} onRetry={() => void loadToday()} onSpeak={() => submit("Aaj kahan jaana hai?")}
     onHisaab={() => (!online || isLocalOnlyMode() ? openHisaabScreen() : submit("Mera hisaab"))} busy={busy} confirmedHousehold={confirmedHousehold} />;
@@ -1300,6 +1305,30 @@ function App() {
   const stageView: StageView = phase === "listening" || phase === "opening" ? "listening"
     : phase === "speaking" ? "speaking"
       : busy || phase === "transcribing" || !stage?.replied ? "thinking" : "cards";
+  // Live cards: the on-device extractor reads her words as they arrive; the server's draft replaces it once it replies.
+  const confirmedTurn = stage?.actions.find((action) => action.type === "confirmed");
+  const draftTurn = stage?.actions.find((action) => action.type === "show_draft");
+  const hearing = (phase === "listening" ? partial : stage && !stage.replied ? lastHeard : "").trim();
+  const heardFields = useMemo(() => {
+    if (!hearing || tourOpen) return null;
+    const { fields } = draftFrom(hearing, households);
+    return fields.beneficiary_id !== null || fields.symptoms.length || fields.services_given.length || Object.keys(fields.readings ?? {}).length
+      ? fields as DraftFields : null;
+  }, [hearing, households, tourOpen]);
+  const liveSource = confirmedTurn?.result.visit ?? draftTurn?.draft.fields ?? heardFields;
+  const liveName = !liveSource ? "" : "household_id" in liveSource
+    ? lookupHouseholdName(liveSource.household_id, "", households, lang)
+    : lookupHouseholdName(liveSource.beneficiary_id, liveSource.beneficiary_name, households, lang);
+  const facts = liveSource ? liveFacts(liveSource, liveName) : [];
+  const livePhase: LivePhase = confirmedTurn ? "sealed"
+    : draftTurn && !draftTurn.draft.missing.length && !draftTurn.draft.candidates.length ? "card" : "orbit";
+  const showLive = !!stage && !stage.landed && facts.length > 0;
+
+  function landed() {
+    if (confirmedTurn?.result.alerts.length) setStage((open) => open && { ...open, landed: true });
+    else setStage(null); // only the overlay goes: Didi may still be speaking the confirmation
+  }
+
   const stageDraft = pendingDraft(panels);
   const stageFooter = stageDraft && !stageDraft.missing.length && !stageDraft.candidates.length
     && stage?.actions.some((action) => action.type === "show_draft") ? <>
@@ -1337,7 +1366,7 @@ function App() {
       </div>
       <Suspense fallback={null}><DesktopVoice phase={phase} busy={busy} online={online}
         caption={voiceMessage || (phase === "listening" ? partial : spokenCaption || prompt)} failure={!sheet ? failure : null}
-        inputRef={desktopInput} onMic={() => tapMic()} onTurn={submit} onSample={(text) => submit(text, undefined, false, true)}
+        inputRef={desktopInput} hold={micHold} onTurn={submit} onSample={(text) => submit(text, undefined, false, true)}
         practiceName={guideTryBox ? practiceDisplayName : undefined} onPractice={runTourSample} /></Suspense>
     </div>}
     {!desktop && <>
@@ -1389,7 +1418,9 @@ function App() {
         onTour={openTour} tourAvailable={tourAvailable} /></Suspense>}
     </Sheet>}
     {stage && <Stage view={stageView} heard={partial || lastHeard} caption={stageView === "cards" ? prompt || stage.text : spokenCaption || stage.text}
-      speech={stage.speech} cards={replyCards(stage.actions, households)} footer={stageFooter} mode={replyMode}
+      speech={stage.speech} cards={replyCards(stage.actions, households)} footer={showLive && livePhase === "sealed" ? undefined : stageFooter}
+      live={showLive && <LiveCard facts={facts} phase={livePhase} date={today ? shortDate(today.date) : ""} visits={today?.items ?? []} onLanded={landed} />}
+      ask={showLive && livePhase === "card" ? t("liveAsk") : undefined} mode={replyMode}
       onMode={chooseReplyMode} onClose={closeStage} hold={micHold} />}
     {showMicRationale && <Suspense fallback={null}><MicRationaleDialog onAllow={() => void allowNativeMic()} onUseForm={declineNativeMic} /></Suspense>}
     {tourOpen && <Suspense fallback={null}><GuidedTour index={tourStep} onMove={guideTo} onClose={closeTour} todayReady={Boolean(today)}

@@ -4,6 +4,7 @@ import { api, resetServerAwake, type Household } from "./api";
 import { Anm } from "./anm";
 import { signedInName } from "./face-match";
 import { getActiveLang, saveLang, t, type Lang } from "./i18n";
+import { useLiveChanges } from "./live-sync";
 import { readCache, writeCache } from "./offline";
 import { SettingsPanel } from "./settings";
 import { applyTextScale, Icon, readTextScale } from "./ui";
@@ -18,6 +19,8 @@ export function Supervisor() {
   const [households, setHouseholds] = useState(() => readCache<Household[]>("households") ?? []);
   const [version, setVersion] = useState(0);
   const [settings, setSettings] = useState(false);
+  // A save on the phone reloads the claims here within seconds.
+  useLiveChanges(() => setVersion((v) => v + 1));
 
   function chooseLang(next: Lang) {
     saveLang(next);

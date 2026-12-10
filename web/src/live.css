@@ -1,0 +1,83 @@
+/* Live cards (live.tsx). The same elements are chips in orbit and rows of one card; only their place changes. */
+.live { position: relative; flex: 1; min-height: 0; color: var(--ink-primary); }
+.live-cluster { height: 100%; overflow-y: auto; overflow-x: clip; transform-origin: 50% 40%; }
+.live-area { --row: 60px; position: relative; height: 100%; min-height: calc(var(--rows) * var(--row) + 54px); }
+.live-paper {
+  position: absolute; inset: 0 0 auto; height: calc(var(--rows) * var(--row) + 54px); overflow: hidden;
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-card);
+  box-shadow: 0 2px 4px rgba(31, 42, 55, 0.1), 0 18px 34px -14px rgba(31, 42, 55, 0.35);
+  opacity: 0; transform: scale(0.92); transition: opacity 0.6s, transform 0.65s var(--ease-calm);
+}
+.live-paper h2 { padding: var(--space-3) var(--space-4) 0; font-size: var(--text-sm); color: var(--ink-secondary); }
+.live-paper::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 130px; background: linear-gradient(100deg, transparent, rgba(251, 191, 77, 0.4), transparent); transform: translateX(-140px); }
+.live--card .live-paper, .live--sealed .live-paper { opacity: 1; transform: none; }
+.live--card .live-paper::after { transform: translateX(420px); transition: transform 1.2s 0.5s ease-in-out; }
+
+.fact {
+  position: absolute; left: var(--x); top: var(--y); width: max-content; max-width: 62%; translate: -50% -50%;
+  transition: left 0.7s var(--ease-calm), top 0.7s var(--ease-calm), width 0.6s var(--ease-calm), max-width 0.6s var(--ease-calm);
+  animation: fact-born 0.7s var(--ease-calm) calc(var(--i) * 150ms) backwards;
+}
+.fact-face {
+  display: flex; align-items: center; gap: var(--space-2); padding: 8px 14px; border: 1px solid var(--border-subtle); border-radius: 18px;
+  background: var(--surface-card); font-size: var(--text-md); font-weight: 600; line-height: 1.25;
+  box-shadow: 0 2px 4px rgba(31, 42, 55, 0.1), 0 10px 20px -8px rgba(31, 42, 55, 0.3);
+}
+.fact-face svg { color: #e0700a; }
+.fact-words { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.fact-words small { font-size: var(--text-xs); font-weight: 500; color: var(--ink-secondary); }
+.fact--name .fact-words { font-size: 1.5rem; line-height: 1.15; }
+.fact--warn .fact-face { background: #fde7b8; border-color: #f2c76b; color: #7a4204; }
+.fact--ok .fact-face { background: var(--ok-soft); border-color: var(--ok-border); }
+.fact--watch .fact-face { background: var(--warn-soft); border-color: var(--warn-border); }
+.fact--danger .fact-face { background: var(--danger); border-color: var(--danger); color: var(--ink-inverse); }
+.fact--danger .fact-face svg { color: var(--ink-inverse); }
+.fact--done .fact-face > svg { width: 24px; height: 24px; padding: 4px; border-radius: 50%; background: var(--teal); color: #fff; stroke-width: 3.4; }
+.live--orbit .fact-face { animation: fact-drift 4.8s ease-in-out calc(var(--i) * -0.9s) infinite alternate; }
+
+.roll { display: inline-flex; font-size: 1.6rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.roll-digit { display: block; width: 0.58em; height: 1.2em; overflow: hidden; text-align: center; }
+.roll-digit > span { display: block; transition: transform 0.7s var(--ease-calm); }
+.roll-digit i { display: block; height: 1.2em; font-style: normal; }
+
+/* snapped: one row each */
+.live:not(.live--orbit) .fact { left: 50%; top: calc(var(--i) * var(--row) + 40px + var(--row) / 2); width: calc(100% - 24px); max-width: none; transition-delay: calc(var(--i) * 140ms); }
+.live:not(.live--orbit) .fact-face { min-height: calc(var(--row) - 8px); border-radius: var(--radius-md); box-shadow: none; }
+.live:not(.live--orbit) .fact-words { flex: 1; }
+.live:not(.live--orbit) .fact--name .fact-face { border-width: 0 0 1px; border-style: dashed; border-radius: 0; background: transparent; }
+
+.live-stamp {
+  position: absolute; right: 18px; top: calc(var(--rows) * var(--row) - 40px); display: grid; place-content: center; justify-items: center;
+  width: 108px; height: 108px; border: 3px solid var(--teal); border-radius: 50%; outline: 1px dashed var(--teal); outline-offset: -9px;
+  background: rgba(240, 253, 250, 0.92); color: var(--teal); font-weight: 600; line-height: 1.15; text-align: center; opacity: 0; rotate: -8deg;
+}
+.live-stamp svg { stroke-width: 3; }
+.live--sealed .live-stamp { animation: stamp 0.55s var(--ease-calm) 0.2s forwards; }
+.live--sealed .live-cluster { overflow: visible; animation: fly 0.7s cubic-bezier(0.5, 0, 0.3, 1) 1.9s forwards; }
+
+.live-sheet {
+  position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--space-2); overflow: hidden; padding: var(--space-4) var(--space-3);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0; background: var(--surface-subtle); box-shadow: 0 -10px 34px -10px rgba(31, 42, 55, 0.3);
+  animation: sheet-up 0.7s var(--ease-calm) 1.6s backwards; z-index: -1;
+}
+.live-visit { display: flex; align-items: center; gap: var(--space-3); min-height: 62px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-card); }
+.live-visit div { display: grid; min-width: 0; }
+.live-visit small { color: var(--ink-secondary); font-size: var(--text-xs); font-weight: 500; }
+.live-visit svg { color: #b7791f; }
+.live-visit--danger { background: var(--danger); border-color: var(--danger); color: var(--ink-inverse); }
+.live-visit--danger small, .live-visit--danger svg { color: var(--ink-inverse); }
+.live-visit--new { border: 2px solid var(--teal); animation: row-in 0.65s var(--ease-calm) 2.6s backwards; }
+.live-visit--new svg { color: var(--teal); }
+
+/* born from the orb: above the cards on a phone, to their left on a PC */
+@keyframes fact-born { from { left: 50%; top: -90px; scale: 0.35; opacity: 0; } }
+@media (min-width: 1024px) { @keyframes fact-born { from { left: -30%; top: 45%; scale: 0.35; opacity: 0; } } }
+@keyframes fact-drift { from { transform: translate(-3px, -5px); } to { transform: translate(4px, 6px); } }
+@keyframes stamp { from { opacity: 0; scale: 1.3; } to { opacity: 1; scale: 1; } }
+@keyframes fly { to { transform: translateY(-14%) scale(0.18); opacity: 0; } }
+@keyframes sheet-up { from { opacity: 0; transform: translateY(100%); } }
+@keyframes row-in { from { opacity: 0; transform: translateY(18px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .live--sealed .live-cluster { display: none; }
+}

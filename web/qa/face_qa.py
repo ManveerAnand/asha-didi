@@ -27,7 +27,6 @@ PHOTOS = {p.stem: "data:image/jpeg;base64," + base64.b64encode(p.read_bytes()).d
 # localStorage 'test-face' picks who is in front of the camera; anything unknown is an empty room.
 CAMERA = """
 localStorage.setItem('asha-didi:lang', 'hi');
-localStorage.setItem('asha-didi:intro-seen', '1');  // first_run_qa.py walks the intro
 const PHOTOS = %s;
 window.__streams = [];
 navigator.mediaDevices.getUserMedia = async (constraints) => {
@@ -64,7 +63,7 @@ LOCAL_FACES = """() => new Promise((resolve) => {
 })"""
 SERVER_FACES = "async () => (await fetch('/api/faces', { headers: { 'X-Demo-Workspace': 'face' } })).json()"
 SCANNING = "कैमरे की तरफ़ देखिए"
-NEW = "आप नई हैं — अपना नाम बताइए?"
+NEW = "आप नई हैं। अपना नाम बताइए?"
 PICK = "आप कौन हैं?"
 
 
@@ -87,6 +86,14 @@ def heading(page, name):
     return page.get_by_role("heading", name=name, exact=True)
 
 
+async def open_camera(page):
+    """The intro plays before every first scan: a tap skips to the camera ask."""
+    await page.locator(".face h1, .face-orb").first.wait_for()
+    size = page.viewport_size
+    await page.mouse.click(size["width"] // 2, size["height"] - 40)
+    await page.locator(".face .button--gold").click()
+
+
 async def shot(page, name):
     await page.screenshot(path=str(OUT / f"{name}.png"))
     print("screenshot", name)
@@ -107,6 +114,7 @@ async def rescan(page, face):
     await page.evaluate("face => localStorage.setItem('test-face', face)", face)
     await page.get_by_role("button", name="सेटिंग्स और भाषा").click()
     await page.get_by_role("button", name="उपयोगकर्ता बदलें").click()
+    await open_camera(page)
 
 
 async def scan_seconds(page, expected):
@@ -128,6 +136,7 @@ async def main():
                 # First scan on a fresh device: nobody is known, so the face is new and the role choice enrols it.
                 page = await open_page(browser, errors, "collins1")
                 page.on("request", lambda req: posts.append(req.post_data) if req.method == "POST" else None)
+                await open_camera(page)
                 await expect(heading(page, NEW)).to_be_visible(timeout=30_000)
                 assert await page.evaluate(STOPPED), "camera still running after the scan"
                 assert await page.evaluate(LOCAL_FACES) == [], "saved before the user chose"
@@ -181,6 +190,7 @@ async def main():
                 await page.evaluate("localStorage.setItem('asha-didi:role', 'scan'); localStorage.setItem('test-face', 'collins1')")
                 await page.context.set_offline(True)
                 await page.reload()
+                await open_camera(page)
                 await expect(heading(page, "नमस्ते सुशीला जी!")).to_be_visible(timeout=30_000)
                 await page.context.set_offline(False)
                 await expect(page.locator(".supervisor-nav")).to_be_visible(timeout=10_000)
@@ -192,6 +202,7 @@ async def main():
                                                  headers={"Content-Type": "application/json", "X-Demo-Workspace": "judge"})
                 urllib.request.urlopen(request, timeout=10)
                 judge = await open_page(browser, errors, "jemison1", demo="judge")
+                await open_camera(judge)
                 await expect(heading(judge, "नमस्ते रवि जी!")).to_be_visible(timeout=30_000)
                 await expect(judge.locator(".supervisor-user")).to_have_text("रवि जी", timeout=10_000)
                 await shot(judge, "judge-390")
@@ -200,11 +211,13 @@ async def main():
                 # Scan time with a throttled CPU. A second device has no local faces, so it also covers the server list.
                 for rate in (4, 6):
                     slow = await open_page(browser, errors, "none", service_workers="block")
+                    await open_camera(slow)
                     await heading(slow, SCANNING).wait_for()
                     cdp = await slow.context.new_cdp_session(slow)
                     await cdp.send("Emulation.setCPUThrottlingRate", {"rate": rate})
                     await slow.evaluate("localStorage.setItem('test-face', 'collins2')")
                     await slow.reload()
+                    await open_camera(slow)
                     # Measured, not asserted: on a slow device the first scan can hit the 6 s timeout while models load.
                     await expect(heading(slow, SCANNING)).to_be_visible(timeout=30_000)
                     started = time.monotonic()
@@ -228,6 +241,7 @@ async def main():
                 assert await page.evaluate(LOCAL_FACES) == []
                 assert await page.evaluate(SERVER_FACES) == []
                 await page.get_by_role("button", name="उपयोगकर्ता बदलें").click()
+                await open_camera(page)
                 await expect(heading(page, NEW)).to_be_visible(timeout=15_000)
 
                 # Voice sign-up: the name greets them, and the next launch recognises them with a quick scan.

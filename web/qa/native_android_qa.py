@@ -367,7 +367,7 @@ async def run_checks():
 
                 await page6.goto(f"{BASE}/?demo=native-qa-local-mode", wait_until="domcontentloaded")
                 await expect(page6.locator(".brand")).to_be_visible(timeout=10000)
-                await expect(page6.get_by_text("सिर्फ़ फ़ोन मोड · कोई ऑनलाइन कॉल नहीं")).to_be_visible(timeout=5000)
+                await expect(page6.get_by_text("सिर्फ़ फ़ोन मोड। कोई ऑनलाइन कॉल नहीं")).to_be_visible(timeout=5000)
 
                 await page6.get_by_role("button", name="सेटिंग्स और भाषा").click()
                 url_input6 = page6.get_by_role("textbox", name="सर्वर का पता")

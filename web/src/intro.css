@@ -1,21 +1,27 @@
 /* The first open (intro.tsx) and the face screen's orb choreography */
+body:has(.face) { background: var(--ink-stage); }
+.face { color: var(--on-stage); }
+.face .text-button, .face .button--outline { color: var(--on-stage); }
+.face .button--outline { border-color: rgba(245, 244, 241, 0.4); background: transparent; }
+.face .slip { color: var(--ink-primary); }
+.face .slip--danger { color: var(--ink-inverse); }
 .face { justify-content: flex-start; padding-top: max(56px, env(safe-area-inset-top)); overflow-x: clip; }
 .intro-line { font-size: calc(24px * var(--user-text-scale)); line-height: 1.4; max-width: 340px; }
 .intro-line span { transition: color var(--dur-med), opacity var(--dur-med), text-shadow var(--dur-med); }
-.intro-line .intro-word--now { color: var(--warn); text-shadow: 0 0 14px var(--action); }
+.intro-line .intro-word--now { color: #fff; text-shadow: 0 0 18px var(--action); }
 .intro-line .intro-word--next { opacity: 0; }
 
 .intro-slips { display: grid; gap: var(--space-2); width: 100%; text-align: left; }
-.intro-slip { animation: intro-out 0.5s var(--ease-out) both; transition: transform 0.55s var(--ease-out), opacity 0.55s; }
+.intro-slip { animation: intro-out 0.65s var(--ease-calm) both; transition: transform 0.65s var(--ease-calm), opacity 0.65s; }
 .intro-slip.slip--danger { animation-name: intro-flip; }
 /* pulled back into the orb */
 .intro-slips--pull .intro-slip { transform: translateY(-220px) scale(0.1); opacity: 0; }
 @keyframes intro-out { from { transform: translateY(-120px) scale(0.2); opacity: 0; } }
 @keyframes intro-flip { from { transform: perspective(600px) rotateX(-90deg); opacity: 0; } }
 
-.lang-switch { position: absolute; top: max(var(--space-2), env(safe-area-inset-top)); right: var(--space-3); display: flex; gap: 2px; padding: 3px; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill); background: var(--surface-card); }
-.lang-switch button { min-width: 44px; min-height: 40px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: none; font-size: var(--text-sm); font-weight: 700; color: var(--ink-secondary); }
-.lang-switch button[aria-pressed="true"] { background: var(--ink-primary); color: var(--ink-inverse); }
+.lang-switch { position: absolute; top: max(var(--space-2), env(safe-area-inset-top)); right: var(--space-3); display: flex; gap: 2px; padding: 3px; border: 1px solid rgba(245, 244, 241, 0.22); border-radius: var(--radius-pill); background: rgba(245, 244, 241, 0.08); }
+.lang-switch button { min-width: 44px; min-height: 40px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: none; font-size: var(--text-sm); font-weight: 600; color: rgba(245, 244, 241, 0.72); }
+.lang-switch button[aria-pressed="true"] { background: var(--on-stage); color: var(--ink-stage); }
 
 /* The orb is the face screen's centre; while scanning it opens into the gold ring around the camera */
 .face .face-orb { display: grid; place-items: center; width: auto; height: auto; border-radius: 0; background: none; transition: opacity var(--dur-med), transform var(--dur-med) var(--ease-out); }
@@ -30,15 +36,25 @@
 @keyframes ring-trace { from { stroke-dashoffset: 100; } }
 @keyframes dots { from { opacity: 0.12; } to { opacity: 0.7; } }
 .face-lobes { display: flex; gap: var(--space-4); margin-top: calc(-1 * var(--space-4)); }
-.face-lobe { min-width: 120px; padding: var(--space-1) var(--space-3); border: 2px solid; border-radius: var(--radius-pill); font-weight: 700; opacity: 0.3; transition: opacity var(--dur-med), box-shadow var(--dur-med); }
-.face-lobe--asha { color: var(--warn); }
-.face-lobe--supervisor { color: var(--teal); }
+.face-lobe { min-width: 120px; padding: var(--space-1) var(--space-3); border: 2px solid; border-radius: var(--radius-pill); font-weight: 600; opacity: 0.3; transition: opacity var(--dur-med), box-shadow var(--dur-med); }
+.face-lobe--asha { color: #fba04a; }
+.face-lobe--supervisor { color: #2dd4bf; }
 .face-lobe--match { box-shadow: 0 0 18px currentColor; opacity: 1; }
 .face-slip, .face-name { width: 100%; animation: intro-out 0.5s var(--ease-out) backwards; }
 .face .face-name { display: flex; gap: var(--space-2); }
 .face-name input { flex: 1; min-width: 0; }
-.face-choice--asha { border-color: var(--action-border); }
-.face-choice--supervisor { border-color: var(--teal); }
-.orb-flight { position: fixed; z-index: 60; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 35% 30%, #fffdf9 0%, #fde68a 24%, #fb923c 62%, #f59e0b 100%); box-shadow: 0 6px 24px rgba(245, 158, 11, 0.4); }
+.orb-flight {
+  position: fixed; z-index: 60; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 34% 28%, #fffdf9 0%, #fde9c4 20%, #fb9a3c 46%, transparent 72%),
+    radial-gradient(circle at 68% 76%, #14b8a6 0%, #5fd0c4 30%, #f59e0b 72%, #fde9c4 100%);
+  box-shadow: 0 0 36px rgba(251, 160, 80, 0.45);
+}
+/* The role picker is the orb's two lobes: saffron over ASHA, teal over the Supervisor */
+.face .face-orb--lobes { margin-block: -30px -64px; }
+.face-choices { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--space-3); width: 100%; animation: intro-out 0.5s var(--ease-out) backwards; }
+.face .face-choice { display: grid; align-content: center; gap: 2px; min-height: 92px; border: 2px solid; border-radius: var(--radius-lg); background: var(--surface-card); font-weight: 600; }
+.face-choice strong { font-size: var(--text-xl); line-height: 1.15; }
+.face .face-choice--asha { color: var(--warn); border-color: var(--action); box-shadow: 0 10px 26px -10px rgba(239, 99, 7, 0.55); }
+.face .face-choice--supervisor { color: var(--teal); border-color: #14b8a6; box-shadow: 0 10px 26px -10px rgba(15, 118, 110, 0.55); }
 /* first light sits in the middle of the page */
 .face:has(.orb--idle):not(:has(h1)) { justify-content: center; }

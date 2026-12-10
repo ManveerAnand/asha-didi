@@ -41,7 +41,7 @@ export function Hisaab({ data, households, failed, onRetry, onSpeak, busy }: {
       </button>
     </div>
     {failed && <Notice onRetry={onRetry}>{t("hisaabRefreshFailed")}</Notice>}
-    <section className="hisaab-hero" data-tour="hisaab">
+    <section className="hisaab-hero passbook" data-tour="hisaab">
       <p>{t("hisaabMonthLabel", { month })}</p>
       <h2 className="num">{money(earned)}</h2>
       <p className="hisaab-hero-summary num">

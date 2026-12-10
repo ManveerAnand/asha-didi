@@ -1,6 +1,7 @@
-// The conversation orb: her words, then Didi's reply, as big captions (voice) or a stack of slips (visual).
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+// Orb mode: the one place the orb lives. Hold the mic and it grows into the orb on ink; the reply is built as cards.
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { t } from "./i18n";
+import { flyOrb } from "./intro";
 import { LivingOrb, type OrbState } from "./orb";
 import { followSpeech, orbLevel } from "./speech-meter";
 import { Icon } from "./ui";
@@ -98,29 +99,77 @@ function Caption({ text, speech }: { text: string; speech: string }) {
 
 const orbStates: Record<StageView, OrbState> = { listening: "listening", thinking: "thinking", speaking: "speaking", cards: "idle" };
 
-export function Stage({ view, heard, caption, speech, cards, footer, mode, onMode, onClose, hold }: {
+const MIC = '[data-tour="orb"] .mic-face';
+const stillMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+// The canvas is about twice the visible sphere.
+const orbSize = () => window.matchMedia("(min-width: 1024px)").matches ? 560 : Math.min(420, window.innerWidth);
+
+/** The mic grows into the orb. */
+function growFromMic(stage: HTMLElement) {
+  const mic = document.querySelector(MIC)?.getBoundingClientRect();
+  const wrap = stage.querySelector(".stage-orb-wrap");
+  if (!mic?.width || !wrap || stillMotion()) return;
+  const at = wrap.getBoundingClientRect(); // a 0x0 box: its position is the orb's centre
+  wrap.animate([
+    { translate: `${mic.x + mic.width / 2 - at.x}px ${mic.y + mic.height / 2 - at.y}px`, scale: String(mic.width / (orbSize() / 2)) },
+    { translate: "0px 0px", scale: "1" },
+  ], { duration: 700, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+}
+
+/** And back: the orb drops into the mic while the ink lifts off the screen behind it. */
+function shrinkToMic(stage: HTMLElement) {
+  const orb = stage.querySelector(".stage-orb .orb");
+  if (!orb || stillMotion()) return;
+  flyOrb(orb.getBoundingClientRect(), MIC);
+  const veil = document.createElement("div");
+  veil.className = "stage-veil";
+  document.body.append(veil);
+  veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, easing: "ease-in-out", fill: "forwards" })
+    .finished.then(() => veil.remove(), () => veil.remove());
+}
+
+// A tap on any of these stays in orb mode; a tap anywhere else leaves it.
+const KEEP = "button, a, input, .slip, .card, .fact, .live-paper, .live-visit";
+
+export function Stage({ view, heard, caption, speech, cards, live, ask, footer, mode, onMode, onClose, hold }: {
   view: StageView; heard: string; caption: string; speech: string; cards: ReactNode[]; footer?: ReactNode;
+  /** The live cards take the middle of the stage while a visit is being written; `ask` is the readback question. */
+  live?: ReactNode; ask?: string;
   mode: ReplyMode; onMode: (mode: ReplyMode) => void; onClose: () => void; hold: ReturnType<typeof useHold>;
 }) {
+  const stage = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const element = stage.current!;
+    growFromMic(element);
+    return () => shrinkToMic(element);
+  }, []);
   const visual = mode === "visual";
-  const small = view === "cards";
-  return <section className={`stage stage--${view}`} aria-label={t("voiceListening")}>
+  const slips = !live && (view === "speaking" || view === "cards") ? cards : [];
+  // The orb is big until there is something to read, then it makes room: up on a phone, left on a PC.
+  const full = !!live || slips.length > 0;
+  const showFooter = !!footer && (view === "cards" || !!ask);
+  return <section ref={stage} className={`stage stage--${view}${full ? " stage--full" : ""}${live ? " stage--live" : ""}`} aria-label={t("voiceListening")}
+    onClick={(event) => { if (!(event.target as Element).closest(KEEP)) onClose(); }}>
+    <button type="button" className="stage-mode" onClick={() => onMode(visual ? "voice" : "visual")} aria-pressed={visual}
+      aria-label={t("replySilentToggle")}><Icon name={visual ? "mute" : "speaker"} /></button>
     <button type="button" className="stage-close icon-button" onClick={onClose} aria-label={t("sheetCloseAria")}><Icon name="close" /></button>
-    <div className="stage-words" role="status" aria-live="polite">
-      {view === "speaking" ? <Caption text={caption} speech={speech} />
-        : view === "cards" ? caption && <p className="stage-note">{caption}</p>
-          : <p className="stage-caption">{heard}</p>}
-    </div>
-    <div className="stage-cards">{(view === "speaking" || view === "cards") && cards}</div>
-    {view === "cards" && footer && <div className="stage-footer">{footer}</div>}
-    <div className="stage-dock">
-      {view === "listening" && <Wave />}
+    <div className="stage-orb-wrap">
+      {view === "listening" && !full && <Wave />}
       <button type="button" className="stage-orb" {...hold} aria-label={t(view === "listening" ? "voiceListeningAria" : "voiceIdleAria")}>
-        <LivingOrb state={orbStates[view]} size={small ? 150 : 270} level={orbLevel} />
+        <LivingOrb state={orbStates[view]} size={orbSize()} level={orbLevel} />
       </button>
-      <button type="button" className="stage-mode" onClick={() => onMode(visual ? "voice" : "visual")} aria-pressed={visual}
-        aria-label={t("replySilentToggle")}><Icon name={visual ? "mute" : "speaker"} /></button>
     </div>
-    {view === "listening" && <p className="stage-hint">{t("stageHoldHint")}</p>}
+    <div className="stage-space" />
+    <div className="stage-body">
+      <div className="stage-words" role="status" aria-live="polite">
+        {ask ? <p className="stage-ask">{ask}</p>
+          : view === "speaking" ? <Caption text={caption} speech={speech} />
+            : view === "cards" ? caption && <p className="stage-note">{caption}</p>
+              : <p className="stage-caption">{heard || t(view === "listening" ? "voiceListening" : "voiceThinking")}</p>}
+      </div>
+      {view === "listening" && !full && <p className="stage-hint">{t("stageHoldHint")}</p>}
+      {live || (slips.length > 0 && <div className="stage-cards">{slips}</div>)}
+      {showFooter && <div className="stage-footer">{footer}</div>}
+    </div>
   </section>;
 }

@@ -192,7 +192,7 @@ async def run_checks():
                 await page2.locator(".mic-button").click()
 
                 # Checklist must open with the audio recording attached.
-                await expect(page2.get_by_role("button", name="Sirf ghar chuna · baaki awaaz se net aane par")).to_be_visible(timeout=10_000)
+                await expect(page2.get_by_role("button", name="Sirf ghar chuna, baaki awaaz se net aane par")).to_be_visible(timeout=10_000)
                 await page2.select_option("#household", label="Mamta Devi")
                 await page2.locator(".symptom-pick", has_text="BP zyada").click()
                 await page2.get_by_role("button", name="Phone mein save karein").click()

@@ -1,13 +1,14 @@
-/* ASHA Didi Design Tokens — warm paper, sunlight-readable (research/design/DIRECTION.md) */
+/* ASHA Didi design tokens: neutral paper, bold orange, sunlight-readable. Orb mode and the first open are ink. */
 :root {
   color-scheme: light;
 
-  /* Surfaces: warm paper with a 3% grain */
-  --surface-page: #faf7f0;
-  --surface-card: #fffdf8;
-  --surface-subtle: #f3ede0;
+  /* Surfaces: a cool off-white so the content cards stand out; ink for the orb */
+  --surface-page: #f5f4f1;
+  --surface-card: #ffffff;
+  --surface-subtle: #ecebe7;
   --surface-backdrop: rgba(31, 42, 55, 0.66);
-  --paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.06'/%3E%3C/svg%3E");
+  --ink-stage: #12161c;
+  --on-stage: #f5f4f1;
 
   /* Ink */
   --ink-primary: #1f2a37;
@@ -15,21 +16,21 @@
   --ink-inverse: #ffffff;
 
   /* Borders */
-  --border-subtle: #ebe1cd;
-  --border-strong: #8c7b60;
+  --border-subtle: #e2e0da;
+  --border-strong: #85817a;
 
   /* Brand is ink on paper; saffron is the accent. The Supervisor side turns it teal (styles.css .app--anm). */
   --brand: #1f2a37;
   --brand-hover: #111923;
-  --brand-soft: #fdf1da;
-  --brand-border: #edc98a;
+  --brand-soft: #eeedea;
+  --brand-border: #d6d3cc;
 
   /* Saffron action (dark ink on top) */
-  --action: #f59e0b;
-  --action-2: #fb923c;
-  --action-hover: #ea8f04;
-  --action-soft: #fef0d3;
-  --action-border: #d98a0b;
+  --action: #f97316;
+  --action-2: #fb8c2e;
+  --action-hover: #ea680c;
+  --action-soft: #fff0e3;
+  --action-border: #dd610c;
 
   /* Teal: listening, and the Supervisor side (the darker one is the text-safe one) */
   --teal: #0f766e;
@@ -51,8 +52,8 @@
   --ok-soft: #e5f3e6;
   --ok-border: #93c7a2;
 
-  /* Typography — Devanagari-first with clean offline system fallbacks */
-  --font-sans: "Noto Sans Devanagari", "Kohinoor Devanagari", "Nirmala UI", system-ui, -apple-system, sans-serif;
+  /* Type scale: display 700, titles 600, body 400, meta 500. Figtree for Latin, Noto for Devanagari. */
+  --font-sans: "Figtree", "Noto Sans Devanagari", "Nirmala UI", system-ui, -apple-system, sans-serif;
   --user-text-scale: 1;
   --text-base: calc(17px * var(--user-text-scale));
   --text-xs: 0.82rem;
@@ -62,7 +63,7 @@
   --text-xl: 1.52rem;
   --text-2xl: 2rem;
   --lh-tight: 1.24;
-  --lh-body: 1.44;
+  --lh-body: 1.5;
 
   /* Spacing scale */
   --space-1: 4px;
@@ -82,12 +83,13 @@
   --shadow-bar: 0 -2px 12px rgba(20, 33, 43, 0.08);
   --shadow-popover: 0 8px 24px rgba(20, 33, 43, 0.16);
 
-  --shadow-slip: 0 1px 2px rgba(122, 84, 30, 0.08), 0 6px 18px rgba(122, 84, 30, 0.08);
+  --shadow-slip: 0 1px 2px rgba(31, 42, 55, 0.06), 0 6px 18px rgba(31, 42, 55, 0.08);
 
   /* Motion */
   --dur-fast: 160ms;
   --dur-med: 300ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-calm: cubic-bezier(0.33, 0.8, 0.3, 1);
 
   /* Layout & Touch targets */
   --app-width: 468px;

@@ -1,5 +1,6 @@
-// The living orb, ported from research/design/living-orb.tsx: shaders and state presets unchanged apart from the cheap variant.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+// The living orb, ported from research/design/living-orb.tsx: same shapes and states, its pearl, saffron and teal palette.
+// It lives only on the ink background (orb mode and the first open).
+import { useEffect, useRef, useState } from "react";
 
 export type OrbState = "idle" | "welcome" | "roleSelect" | "listening" | "thinking" | "speaking" | "morphToMic" | "active";
 /** Audio amplitude 0..1, written by whoever has the sound and read by the render loop without re-rendering React. */
@@ -23,8 +24,8 @@ interface UniformTargets {
 
 const STATE_PRESETS: Record<OrbState, UniformTargets> = {
   idle: {
-    energy: 0.22,
-    turbulence: 0.25,
+    energy: 0.34,
+    turbulence: 0.36,
     swirl: 0.08,
     rippleFreq: 8.0,
     rippleAmp: 0.0,
@@ -32,14 +33,14 @@ const STATE_PRESETS: Record<OrbState, UniformTargets> = {
     tealMix: 0.14,
     split: 0.0,
     lavenderMix: 0.0,
-    luminance: 1.02,
-    breathAmp: 0.03, // ±3% at 0.25 Hz
-    haloStrength: 0.45,
+    luminance: 1.0,
+    breathAmp: 0.045,
+    haloStrength: 0.6,
     dampingSpeed: 3.2,
   },
   welcome: {
-    energy: 0.46,
-    turbulence: 0.42,
+    energy: 0.52,
+    turbulence: 0.5,
     swirl: 0.18,
     rippleFreq: 7.5,
     rippleAmp: 0.16,
@@ -47,14 +48,14 @@ const STATE_PRESETS: Record<OrbState, UniformTargets> = {
     tealMix: 0.1,
     split: 0.0,
     lavenderMix: 0.04,
-    luminance: 1.24,
-    breathAmp: 0.025,
-    haloStrength: 0.72,
+    luminance: 1.07,
+    breathAmp: 0.04,
+    haloStrength: 0.8,
     dampingSpeed: 3.8,
   },
   roleSelect: {
-    energy: 0.42,
-    turbulence: 0.36,
+    energy: 0.5,
+    turbulence: 0.45,
     swirl: 0.15,
     rippleFreq: 9.0,
     rippleAmp: 0.04,
@@ -62,14 +63,14 @@ const STATE_PRESETS: Record<OrbState, UniformTargets> = {
     tealMix: 0.5,
     split: 1.0, // Triggers 2-sphere smin metaball bifurcation
     lavenderMix: 0.03,
-    luminance: 1.12,
-    breathAmp: 0.015,
-    haloStrength: 0.58,
+    luminance: 1.02,
+    breathAmp: 0.03,
+    haloStrength: 0.62,
     dampingSpeed: 4.0,
   },
   listening: {
-    energy: 0.62,
-    turbulence: 0.58,
+    energy: 0.66,
+    turbulence: 0.62,
     swirl: 0.22,
     rippleFreq: 16.0,
     rippleAmp: 0.58,
@@ -77,14 +78,14 @@ const STATE_PRESETS: Record<OrbState, UniformTargets> = {
     tealMix: 0.68,
     split: 0.0,
     lavenderMix: 0.06,
-    luminance: 1.14,
-    breathAmp: 0.01,
-    haloStrength: 0.62,
+    luminance: 1.03,
+    breathAmp: 0.025,
+    haloStrength: 0.72,
     dampingSpeed: 5.5,
   },
   thinking: {
-    energy: 0.68,
-    turbulence: 0.65,
+    energy: 0.7,
+    turbulence: 0.66,
     swirl: 1.45, // Smooth rotational vortex
     rippleFreq: 11.0,
     rippleAmp: 0.12,
@@ -92,14 +93,14 @@ const STATE_PRESETS: Record<OrbState, UniformTargets> = {
     tealMix: 0.46,
     split: 0.0,
     lavenderMix: 0.62, // Subtle lavender-gold-teal shimmer
-    luminance: 1.16,
-    breathAmp: 0.015,
-    haloStrength: 0.65,
+    luminance: 1.03,
+    breathAmp: 0.03,
+    haloStrength: 0.72,
     dampingSpeed: 3.6,
   },
   speaking: {
-    energy: 0.78,
-    turbulence: 0.62,
+    energy: 0.8,
+    turbulence: 0.66,
     swirl: 0.25,
     rippleFreq: 14.5,
     rippleAmp: 0.72,
@@ -107,39 +108,39 @@ const STATE_PRESETS: Record<OrbState, UniformTargets> = {
     tealMix: 0.16,
     split: 0.0,
     lavenderMix: 0.02,
-    luminance: 1.22,
-    breathAmp: 0.01,
-    haloStrength: 0.74,
+    luminance: 1.08,
+    breathAmp: 0.025,
+    haloStrength: 0.82,
     dampingSpeed: 6.2,
   },
   morphToMic: {
-    energy: 0.36,
-    turbulence: 0.28,
+    energy: 0.55,
+    turbulence: 0.48,
     swirl: 0.12,
     rippleFreq: 10.0,
     rippleAmp: 0.08,
     rippleDir: -1.0,
-    tealMix: 0.06, // warmer than the prototype: the docked mic reads as saffron
+    tealMix: 0.32,
     split: 0.0,
     lavenderMix: 0.0,
-    luminance: 0.98,
-    breathAmp: 0.018,
-    haloStrength: 0.48,
+    luminance: 1.02,
+    breathAmp: 0.05,
+    haloStrength: 0.75,
     dampingSpeed: 5.2,
   },
   active: {
-    energy: 0.48,
-    turbulence: 0.42,
+    energy: 0.55,
+    turbulence: 0.48,
     swirl: 0.28,
     rippleFreq: 10.0,
     rippleAmp: 0.14,
     rippleDir: 1.0,
-    tealMix: 0.48, // Balanced saffron & teal flow
+    tealMix: 0.2,
     split: 0.0,
     lavenderMix: 0.05,
-    luminance: 1.12,
-    breathAmp: 0.02,
-    haloStrength: 0.56,
+    luminance: 1.04,
+    breathAmp: 0.03,
+    haloStrength: 0.65,
     dampingSpeed: 4.0,
   },
 };
@@ -341,44 +342,37 @@ const FRAGMENT_SHADER_SOURCE = `
     return n;
   }
 
-  // --- Light-Mode Tuned Color Palette ---
+  // --- Palette (living-orb.tsx): a pearl body carrying saffron and teal currents. ---
   vec3 sampleInternalPalette(float f1, float f2, vec3 pos, float tealWeight) {
-    vec3 saffronDeep  = vec3(0.961, 0.620, 0.043); // #F59E0B
-    vec3 warmAmber    = vec3(0.984, 0.573, 0.235); // #FB923C
-    vec3 softGold     = vec3(0.992, 0.902, 0.541); // #FDE68A
-    vec3 softPeach    = vec3(0.992, 0.643, 0.686); // #FDA4AF
-    vec3 calmTeal     = vec3(0.078, 0.722, 0.651); // #14B8A6
-    vec3 skyAqua      = vec3(0.220, 0.741, 0.973); // #38BDF8
-    vec3 pearlWhite   = vec3(1.000, 0.992, 0.976); // #FFFDF9
-    vec3 softLavender = vec3(0.769, 0.710, 0.992); // #C4B5FD
+    vec3 saffronDeep  = vec3(0.961, 0.540, 0.043);
+    vec3 warmAmber    = vec3(0.984, 0.502, 0.200);
+    vec3 softGold     = vec3(0.992, 0.860, 0.520);
+    vec3 softPeach    = vec3(0.992, 0.643, 0.686);
+    vec3 calmTeal     = vec3(0.040, 0.660, 0.610);
+    vec3 skyAqua      = vec3(0.220, 0.741, 0.973);
+    vec3 pearlWhite   = vec3(1.000, 0.992, 0.976);
+    vec3 softLavender = vec3(0.769, 0.710, 0.992);
 
-    // Warm golden-coral base current
     vec3 warmCol = mix(saffronDeep, warmAmber, smoothstep(-0.4, 0.35, f1));
     warmCol = mix(warmCol, softPeach, smoothstep(0.05, 0.65, f2) * 0.55);
     warmCol = mix(warmCol, softGold, smoothstep(0.25, 0.85, f1 * 0.6 + f2 * 0.4) * 0.75);
 
-    // Calming teal-aqua current
-    vec3 coolCol = mix(calmTeal, skyAqua, smoothstep(-0.35, 0.5, f2));
+    vec3 coolCol = mix(calmTeal, skyAqua, smoothstep(-0.1, 0.6, f2));
     coolCol = mix(coolCol, pearlWhite, smoothstep(0.35, 0.9, f1) * 0.45);
 
-    // RoleSelect spatial bifurcation: left lobe warm saffron, right lobe calming teal
-    float splitBias = smoothstep(-0.48, 0.48, pos.x);
-    float effectiveTeal = mix(tealWeight, splitBias, uSplit);
-
-    // Smooth pearlescent bridge right at x ~ 0 during bifurcation
+    // RoleSelect: left lobe saffron, right lobe teal. Elsewhere a teal current always crosses the saffron.
+    float splitBias = smoothstep(-0.18, 0.18, pos.x);
+    float current = smoothstep(-0.05, 0.4, -f1 - f2 * 0.35 - pos.y * 0.2);
+    float effectiveTeal = mix(clamp(tealWeight * 0.75 + current, 0.0, 1.0), splitBias, uSplit);
     float bridge = exp(-pos.x * pos.x * 16.0) * uSplit;
+    vec3 col = mix(warmCol, coolCol, effectiveTeal);
 
-    vec3 col = mix(warmCol, coolCol, clamp(effectiveTeal, 0.0, 1.0));
-
-    // Subtle lavender shimmer for thinking state
     float lavRibbon = smoothstep(0.1, 0.75, f2 - f1 * 0.35) * uLavenderMix;
     col = mix(col, softLavender, lavRibbon * 0.55);
 
-    // Pearlescent luminous ribbons
-    float pearlRibbon = smoothstep(0.42, 0.88, f1 * 0.55 + f2 * 0.45);
-    col = mix(col, pearlWhite, pearlRibbon * 0.48 + bridge * 0.32);
-
-    return col;
+    // Pearl runs through the body between the currents.
+    float pearlBody = smoothstep(0.1, 0.62, f1 * 0.35 + f2 * 0.65);
+    return mix(col, pearlWhite, clamp(pearlBody * 0.78 + bridge * 0.32, 0.0, 1.0));
   }
 
   void main() {
@@ -390,35 +384,24 @@ const FRAGMENT_SHADER_SOURCE = `
     vec3 ro = vec3(0.0, 0.0, 3.15);
     vec3 rd = normalize(vec3(uv, -1.95));
 
-    // --- 1. Soft Warm Ambient Contact Shadow beneath the Orb ---
-    // Elliptical shadow positioned below the orb, widening with uSplit
-    vec2 shadowCenter = vec2(0.0, -0.78);
-    vec2 shadowScale = vec2(1.0 / (0.68 + uSplit * 0.42), 1.0 / 0.17);
-    vec2 sp = (uv - shadowCenter) * shadowScale;
-    float shadowDist = length(sp);
-    float shadowFalloff = exp(-shadowDist * shadowDist * 1.95);
-    // Warm taupe-amber shadow tint (zero muddy gray)
-    vec3 shadowColor = vec3(0.76, 0.67, 0.59);
-    float shadowAlpha = shadowFalloff * 0.15 * (0.85 + 0.15 * uBreathScale);
-
-    // --- 2. Whisper-Soft Outer Pearlescent Halo ---
+    // --- 2. Outer halo, breathing with the orb ---
     // Matches the 2-lobe silhouette when split
     float haloSep = uSplit * 0.36;
     float dHalo1 = length(uv - vec2(-haloSep, 0.0));
     float dHalo2 = length(uv - vec2(haloSep, 0.0));
     float dHalo = smin(dHalo1, dHalo2, 0.25);
-    float haloGlow = exp(-max(dHalo - 0.46, 0.0) * 3.4) * uHaloStrength * 0.28;
-    vec3 haloWarm = vec3(0.995, 0.86, 0.64);
-    vec3 haloCool = vec3(0.68, 0.93, 0.92);
+    float haloWave = 0.8 + 0.2 * sin(uTime * 1.9) + 0.18 * snoise(vec3(uv * 1.7, uTime * 0.35)) + uAudioLevel * 0.5;
+    float haloGlow = clamp(exp(-max(dHalo - 0.46, 0.0) * 3.6) * uHaloStrength * 0.5 * haloWave, 0.0, 1.0);
+    // Reaches exactly zero inside the canvas, so the canvas never shows as a square.
+    haloGlow *= 1.0 - smoothstep(0.6, 0.98, length(uv));
+    vec3 haloWarm = vec3(1.0, 0.68, 0.36);
+    vec3 haloCool = vec3(0.3, 0.82, 0.8);
     float haloSide = mix(uTealMix, smoothstep(-0.35, 0.35, uv.x), uSplit);
-    vec3 haloColor = mix(haloWarm, haloCool, haloSide * 0.65);
+    vec3 haloColor = mix(haloWarm, haloCool, haloSide);
 
-    // Combine background atmosphere (shadow + soft halo) with alpha compositing
-    vec3 bgCol = shadowColor * shadowAlpha + haloColor * haloGlow * (1.0 - shadowAlpha);
-    float bgAlpha = clamp(shadowAlpha + haloGlow * (1.0 - shadowAlpha), 0.0, 1.0);
-    if (bgAlpha > 0.001) {
-      bgCol /= bgAlpha;
-    }
+    // Premultiplied alpha throughout: where nothing is drawn the pixel is exactly (0,0,0,0).
+    vec3 bgCol = haloColor * haloGlow;
+    float bgAlpha = haloGlow;
 
     // --- 3. Raymarch the 3D Liquid-Pearl Orb ---
     float t = 0.0;
@@ -458,13 +441,13 @@ const FRAGMENT_SHADER_SOURCE = `
       snoise(p * 3.4 + vec3(0.0, nTime * 0.3, 4.7)),
       snoise(p * 3.4 + vec3(2.9, 0.0, nTime * 0.3))
     );
-    N = normalize(N + microN * (0.045 + 0.055 * uTurbulence));
+    N = normalize(N + microN * (0.022 + 0.028 * uTurbulence));
 
     // --- 4. Internal Volumetric Currents along Refracted View Ray ---
     vec3 R = refract(rd, N, 0.72);
     vec3 volAccum = vec3(0.0);
     float weightSum = 0.0;
-    float flowSpeed = uTime * (0.35 + 0.55 * uEnergy);
+    float flowSpeed = uTime * (0.6 + 0.7 * uEnergy);
 
     for (int i = 0; i < LAYERS; i++) {
       float fi = float(i);
@@ -487,69 +470,56 @@ const FRAGMENT_SHADER_SOURCE = `
                   * uRippleAmp * (0.2 + 0.8 * uAudioLevel) * 0.28;
       }
 
-      vec3 noiseCoord = sp3 * (1.55 + 0.35 * uTurbulence) + vec3(0.0, -flowSpeed * 0.25, flowSpeed * 0.18);
+      vec3 noiseCoord = sp3 * (1.15 + 0.3 * uTurbulence) + vec3(0.0, -flowSpeed * 0.25, flowSpeed * 0.18);
       float f1 = warpedFbm(noiseCoord, flowSpeed) + rippleMod;
-      float f2 = snoise(noiseCoord * 1.85 + vec3(f1 * 1.1, -flowSpeed * 0.2, 2.4));
+      float f2 = snoise(noiseCoord * 1.45 + vec3(f1 * 1.1, -flowSpeed * 0.2, 2.4));
 
-      vec3 layerCol = sampleInternalPalette(f1, f2, sp3, uTealMix);
+      // colour by where the surface point is: the refracted sample drifts across the lobes
+      vec3 layerCol = sampleInternalPalette(f1, f2, vec3(p.x, p.y, sp3.z), uTealMix);
       // Deeper layers feel slightly warmer & more luminous (subsurface glow)
-      float layerWeight = 1.0 - fi * 0.18;
+      float layerWeight = 1.0 - fi * 0.28;
       volAccum += layerCol * layerWeight;
       weightSum += layerWeight;
     }
 
     vec3 innerColor = volAccum / weightSum;
 
-    // --- 5. Physical Light-Mode Shading: Fresnel, SSS, Specular & Bounce ---
+    // --- 5. Shading (living-orb.tsx): key light, warm bounce, iridescent pearl rim, glass sheen ---
     float NdotV = max(dot(N, V), 0.0);
-    float fresnel = pow(1.0 - NdotV, 2.8);
+    float rim = pow(1.0 - NdotV, 2.8);
 
-    // Soft top-left key light
     vec3 Lkey = normalize(vec3(-0.62, 0.72, 0.85));
     vec3 Hkey = normalize(Lkey + V);
     float keyDiff = max(dot(N, Lkey), 0.0);
     float specSharp = pow(max(dot(N, Hkey), 0.0), 36.0);
     float specSilky = pow(max(dot(N, Hkey), 0.0), 8.0);
-
-    // Soft bottom-right warm bounce light for 3D volume
-    vec3 Lbounce = normalize(vec3(0.55, -0.75, 0.45));
-    float bounceDiff = max(dot(N, Lbounce), 0.0);
-
-    // Core inner translucency & subsurface scattering
+    float bounceDiff = max(dot(N, normalize(vec3(0.55, -0.75, 0.45))), 0.0);
     float coreGlow = pow(NdotV, 1.35);
-    vec3 pearlHighlight = vec3(1.000, 0.992, 0.976); // #FFFDF9
 
-    vec3 orbColor = innerColor * (0.86 + 0.24 * keyDiff + 0.14 * coreGlow);
-    // Warm subsurface bounce
-    orbColor += vec3(0.99, 0.84, 0.72) * bounceDiff * 0.16;
+    vec3 orbColor = innerColor * (0.82 + 0.22 * keyDiff + 0.1 * coreGlow);
+    orbColor += vec3(0.99, 0.84, 0.72) * bounceDiff * 0.12;
+    // The core is a little deeper than the shoulders.
+    orbColor *= mix(vec3(1.0), vec3(0.94, 0.84, 0.8), pow(NdotV, 3.0) * 0.6);
 
-    // Iridescent pearlescent Fresnel rim (peach/aqua tint shifting into #FFFDF9)
-    vec3 iridTint = mix(
-      vec3(1.00, 0.88, 0.84),
-      vec3(0.84, 0.98, 0.97),
-      0.5 + 0.5 * sin(N.x * 3.0 + N.y * 2.5 + uTime * 0.8)
-    );
-    vec3 rimColor = mix(iridTint, pearlHighlight, 0.55);
-    orbColor = mix(orbColor, rimColor, fresnel * 0.72);
+    // Liquid currents crossing the surface: visible movement in every state.
+    float t2 = uTime * (0.5 + 0.6 * uEnergy);
+    vec3 cp = p * 1.7 + vec3(-t2 * 0.45, t2 * 0.3, t2 * 0.2);
+    float swirlNoise = snoise(cp + 0.9 * vec3(snoise(cp * 0.8 + t2 * 0.2)));
+    float bright = smoothstep(0.35, 0.1, abs(swirlNoise - 0.35));
+    float dark = smoothstep(0.35, 0.05, abs(swirlNoise + 0.4));
+    orbColor += orbColor * vec3(0.14, 0.16, 0.12) * bright;
+    orbColor *= 1.0 - dark * vec3(0.06, 0.14, 0.18);
 
-    // Glass specular sheen & silky clearcoat
-    orbColor += pearlHighlight * specSharp * 0.62;
-    orbColor += pearlHighlight * specSilky * 0.18;
+    orbColor *= uLuminance * (1.0 + uAudioLevel * 0.12);
 
-    // Apply state luminance & subtle audio-reactive radiance
-    orbColor *= uLuminance * (1.0 + uAudioLevel * 0.10);
-
-    // Gentle highlight compression (keeps whites creamy and luminous, never harsh)
+    vec3 pearl = vec3(1.000, 0.992, 0.976);
+    vec3 iridTint = mix(vec3(1.00, 0.88, 0.84), vec3(0.80, 0.98, 0.97), 0.5 + 0.5 * sin(N.x * 3.0 + N.y * 2.5 + uTime * 0.8));
+    orbColor = mix(orbColor, mix(iridTint, pearl, 0.55), rim * 0.82);
+    orbColor += pearl * (specSharp * 0.55 + specSilky * 0.12);
     orbColor = clamp(orbColor, 0.0, 1.0);
 
-    // Translucent liquid-pearl alpha: rich body, softly translucent luminous rim
-    float orbAlpha = mix(0.94, 0.985, coreGlow) * orbMask;
-
-    // Alpha-composite the orb cleanly over the shadow & halo
-    float outAlpha = orbAlpha + bgAlpha * (1.0 - orbAlpha);
-    vec3 outColor = (orbColor * orbAlpha + bgCol * bgAlpha * (1.0 - orbAlpha)) / max(outAlpha, 0.0001);
-
-    gl_FragColor = vec4(outColor, outAlpha);
+    float orbAlpha = orbMask * mix(0.97, 1.0, NdotV);
+    gl_FragColor = vec4(orbColor * orbAlpha + bgCol * (1.0 - orbAlpha), orbAlpha + bgAlpha * (1.0 - orbAlpha));
   }
 `;
 
@@ -566,9 +536,9 @@ function compile(gl: WebGLRenderingContext, type: number, source: string) {
 
 /** Starts the render loop; returns its stop function, or null where WebGL cannot run the shader. */
 function startOrb(canvas: HTMLCanvasElement, cheap: boolean, stateRef: { current: OrbState }, levelRef: OrbLevel | undefined,
-  spring: { value: number; velocity: number }, onSlow: () => void) {
+  pausedRef: { current: boolean }, spring: { value: number; velocity: number }, onSlow: () => void) {
   // Software-rendered WebGL would burn the CPU the microphone needs: take the CSS orb instead.
-  const gl = canvas.getContext("webgl", { alpha: true, premultipliedAlpha: false, antialias: false, failIfMajorPerformanceCaveat: true });
+  const gl = canvas.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, failIfMajorPerformanceCaveat: true });
   if (!gl) return null;
   const defines = cheap ? "#define CHEAP\n#define MARCH_STEPS 32\n#define LAYERS 2\n" : "#define MARCH_STEPS 64\n#define LAYERS 4\n";
   const vs = compile(gl, gl.VERTEX_SHADER, VERTEX_SHADER_SOURCE);
@@ -602,8 +572,9 @@ function startOrb(canvas: HTMLCanvasElement, cheap: boolean, stateRef: { current
 
   const render = (now: number) => {
     frame = requestAnimationFrame(render);
-    // The docked mic runs at half rate: it is small and always on screen.
+    // The cheap variant runs at half rate.
     if (cheap && (skip = !skip)) return;
+    if (pausedRef.current) { last = now; return; }
     const gap = now - last;
     if (!cheap && gap < 250) {
       slow = gap > 30 ? slow + 1 : Math.max(0, slow - 1);
@@ -668,11 +639,13 @@ function startOrb(canvas: HTMLCanvasElement, cheap: boolean, stateRef: { current
   };
 }
 
-export function LivingOrb({ state, size, level, cheap = false, children }: {
-  state: OrbState; size: number; level?: OrbLevel; cheap?: boolean; children?: ReactNode;
+export function LivingOrb({ state, size, level, cheap = false, paused = false }: {
+  state: OrbState; size: number; level?: OrbLevel; cheap?: boolean; paused?: boolean;
 }) {
   const holder = useRef<HTMLSpanElement>(null);
   const stateRef = useRef(state);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
   const spring = useRef({ value: 0, velocity: 0 });
   const [flat, setFlat] = useState(reducedMotion);
   const [slow, setSlow] = useState(false);
@@ -690,12 +663,10 @@ export function LivingOrb({ state, size, level, cheap = false, children }: {
     // A fresh canvas per effect run: a lost context cannot be revived on the same one.
     const canvas = document.createElement("canvas");
     holder.current.prepend(canvas);
-    const stop = startOrb(canvas, cheap || slow, stateRef, level, spring.current, () => setSlow(true));
+    const stop = startOrb(canvas, cheap || slow, stateRef, level, pausedRef, spring.current, () => setSlow(true));
     if (!stop) setFlat(true);
     return () => { stop?.(); canvas.remove(); };
   }, [cheap, slow, flat, level]);
 
-  return <span ref={holder} className={`orb orb--${state}${flat ? " orb--flat" : ""}`} style={{ width: size, height: size }} aria-hidden="true">
-    {children && <span className="orb-icon">{children}</span>}
-  </span>;
+  return <span ref={holder} className={`orb orb--${state}${flat ? " orb--flat" : ""}`} style={{ width: size, height: size }} aria-hidden="true" />;
 }

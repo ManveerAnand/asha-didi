@@ -45,13 +45,13 @@
   box-shadow: 0 0 12px var(--action);
   animation: face-sweep 1.6s ease-in-out infinite alternate;
 }
-.face-role { color: var(--ink-secondary); font-weight: 700; }
+.face-role { color: var(--ink-secondary); font-weight: 600; }
 @keyframes face-sweep { to { top: 100%; } }
 @media (prefers-reduced-motion: reduce) {
   .face-line { animation: none; top: 50%; }
 }
 
-.supervisor-user { margin-inline-start: auto; font-weight: 700; }
+.supervisor-user { margin-inline-start: auto; font-weight: 600; }
 .supervisor-nav { display: flex; gap: var(--space-2); order: 3; width: 100%; }
 .supervisor-nav a {
   display: inline-flex;
@@ -63,7 +63,7 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--surface-card);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ink-primary);
 }
 .supervisor-nav a[aria-current] { color: var(--ink-inverse); background: var(--brand); border-color: var(--brand); }
