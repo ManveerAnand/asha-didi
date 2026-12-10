@@ -302,12 +302,14 @@ def rules_turn(turn, intent=None, *, skip_pending=False):
     # Session memory of the last household: "uska BP 140/90" resolves to the last discussed household.
     last_id = turn.state.get("last_household_id")
     if (result["fields"]["beneficiary_id"] is None and not result["candidates"]
-            and last_id is not None and lex.contains(tokens, PRONOUN_REF)):
+            and last_id is not None
+            and (turn.state.get("open_house") == last_id or lex.contains(tokens, PRONOUN_REF))):
         household = next((h for h in turn.households if h["id"] == last_id), None)
         fields = result["fields"]
         has_facts = bool(fields["symptoms"] or fields["services_given"] or fields.get("readings") or fields.get("other")
                          or fields["pregnancy_month"] is not None or fields["child_age_days"] is not None)
-        if household and (has_facts or intent == "log_visit"):
+        if household and (has_facts or intent == "log_visit"
+                          or (turn.state.get("open_house") == last_id and is_no_symptoms(turn.transcript))):
             fields = {**fields, "beneficiary_id": household["id"], "beneficiary_name": household["name"]}
             if not fields["visit_type"]:
                 fields["visit_type"] = _CATEGORY_VISIT.get(household["category"])

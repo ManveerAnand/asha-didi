@@ -1,25 +1,36 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type HouseholdCard, type HouseholdDetail } from "./api";
+import { ReadingChips } from "./cards";
 import {
   categoryLabel, displayName, displaySpoken, displayTodayReason,
   formatHouseholdIdentity, getActiveLang, t,
 } from "./i18n";
-import { claimLabel, Icon, money, Notice, RateSource, shortDate, SkeletonList, Status, visitTypeMeta } from "./ui";
+import {
+  claimLabel, Icon, money, Notice, RateSource, serviceLabel, shortDate, SkeletonList, Status, symptomLabel, visitTypeMeta,
+} from "./ui";
 
-export function HouseholdScreen({ id, added, offline, reloadKey = 0, busy, onStart }: {
+export function HouseholdScreen({ id, added, offline, reloadKey = 0, busy, onOpened, onStart }: {
   id: number; added: boolean; offline: boolean; reloadKey?: number;
-  busy: boolean; onStart: (household: HouseholdCard) => void;
+  busy: boolean; onOpened: (detail: HouseholdDetail) => void; onStart: (household: HouseholdCard) => void;
 }) {
   const [detail, setDetail] = useState<HouseholdDetail | null>(null);
   const [failure, setFailure] = useState("");
   const [attempt, setAttempt] = useState(0);
   const lang = getActiveLang();
+  // Once per visit to this screen, with the newest callback: reloads and language changes stay quiet.
+  const opened = useRef(false);
+  const announce = useRef(onOpened);
+  announce.current = onOpened;
 
   useEffect(() => {
     let active = true;
     setFailure("");
     void api.household(id).then((value) => {
-      if (active) setDetail(value);
+      if (!active) return;
+      setDetail(value);
+      if (opened.current) return;
+      opened.current = true;
+      announce.current(value);
     }).catch((error) => {
       if (!active) return;
       setFailure(error instanceof ApiError && error.status === 404
@@ -30,6 +41,7 @@ export function HouseholdScreen({ id, added, offline, reloadKey = 0, busy, onSta
 
   const household = detail?.household;
   const due = detail?.next_due;
+  const last = detail?.recent_visits[0];
   const identification = household ? formatHouseholdIdentity(household, lang) : "";
   const fullPhone = household?.phone_last4 && /^\+?\d{10,}$/.test(household.phone_last4) ? household.phone_last4 : null;
   const openClaimsTotal = detail?.open_claims.reduce((sum, line) => sum + line.amount, 0) ?? 0;
@@ -62,15 +74,16 @@ export function HouseholdScreen({ id, added, offline, reloadKey = 0, busy, onSta
         </li>)}</ul>
         <a className="button button--danger" href="tel:108"><Icon name="phone" size={20} /> {t("dangerCall108")}</a>
       </section>}
-      <div className="household-actions">
-        <button type="button" className="button button--gold household-start" disabled={busy || offline} onClick={() => onStart(household)}>
-          <Icon name="mic" size={24} /> {t("householdStartVisit")}
-        </button>
-        {fullPhone && <a className="button button--outline" href={`tel:${fullPhone}`}>
-          <Icon name="phone" size={20} /> {t("householdCallFamily")}
-        </a>}
-      </div>
-      <section className="card household-history">
+      <section className="card household-history household-recap">
+        {last && <>
+          <h2>{t("desktopLastVisit", { date: shortDate(last.visit_date) })}</h2>
+          <p><strong>{visitTypeMeta(last.visit_type).label}</strong></p>
+          <ReadingChips readings={last.readings} visitType={last.visit_type} />
+          {last.symptoms.length + last.services_given.length > 0 && <div className="tags">
+            {last.symptoms.map((code) => <span className="tag tag--symptom" key={code}>{symptomLabel(code)}</span>)}
+            {last.services_given.map((code) => <span className="tag" key={code}>{serviceLabel(code)}</span>)}
+          </div>}
+        </>}
         <h2>{t("householdNextDue")}</h2>
         {due ? <div className="household-due">
           <Icon name={visitTypeMeta(due.kind).icon} />
@@ -81,6 +94,14 @@ export function HouseholdScreen({ id, added, offline, reloadKey = 0, busy, onSta
           </div>
         </div> : <p>{t("householdNoNextDue")}</p>}
       </section>
+      <div className="household-actions">
+        <button type="button" className="button button--gold household-start" disabled={busy || offline} onClick={() => onStart(household)}>
+          <Icon name="mic" size={24} /> {t("householdStartVisit")}
+        </button>
+        {fullPhone && <a className="button button--outline" href={`tel:${fullPhone}`}>
+          <Icon name="phone" size={20} /> {t("householdCallFamily")}
+        </a>}
+      </div>
       <section className="card household-history">
         <h2>{t("householdHistory")}</h2>
         {detail.recent_visits.length ? <ol className="household-timeline">

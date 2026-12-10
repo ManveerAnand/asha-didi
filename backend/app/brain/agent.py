@@ -43,6 +43,7 @@ from .tools import (
 
 
 GENERIC = ASK
+OPEN_HOUSE = "ghar kholo|ghar kholiye|ghar khol do|ghar dikhao|ghar dikhaiye|घर खोलो|घर खोलिए|घर खोल दो|घर दिखाओ|घर दिखाइए"
 CLARIFICATIONS = (
     GENERIC,
     pair("Kiske ghar ki baat hai?", "किसके घर की बात है?"),
@@ -198,6 +199,7 @@ async def run_model(turn, name, key, budget, *, max_rounds, model=None, visit_st
     context = {
         "today": date.today().isoformat(), "screen": turn.screen, "transcript": turn.transcript,
         "draft": turn.draft, "pending_disambiguation": turn.state.get("pending"),
+        "open_household_id": turn.state.get("open_house"),
         "recent_turns": [] if turn.fresh_narration else turn.state.get("turns", []), "households": roster,
     }
     if httpx.AsyncClient is _REAL_ASYNC_CLIENT:
@@ -473,6 +475,16 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
             turn.say(pair("Sahi naam kya hai?", "सही नाम क्या है?"), expect_reply=True)
             return turn
 
+    # "Open X's house" asks where it stands: answer with the recap, never a draft she has not narrated.
+    if (not draft and not state.get("pending") and not state.get("new_household")
+            and contains(tokenize(transcript), OPEN_HOUSE) and (matches := find_matches(transcript, households))):
+        turn = make_turn("rules")
+        if len(matches) > 1:
+            await asyncio.to_thread(turn.clarify, matches, "open")
+        else:
+            await asyncio.to_thread(turn.get_household, matches[0]["id"])
+        return turn
+
     turn = make_turn("rules")
     if await asyncio.to_thread(pending_turn, turn, intent):
         return turn
@@ -503,7 +515,8 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
                 fast_intent = True
             elif (pf["beneficiary_id"] is None and not preview["candidates"]
                   and state.get("last_household_id") is not None and has_clinical
-                  and contains(tokenize(transcript), PRONOUN_REF)
+                  and (state.get("open_house") == state["last_household_id"]
+                       or contains(tokenize(transcript), PRONOUN_REF))
                   and _rules_fully_understood(transcript, pf)):
                 fast_intent = True
         elif not is_question and draft and draft.get("source") == "rules":

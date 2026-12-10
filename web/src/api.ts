@@ -356,6 +356,8 @@ async function request<T>(path: string, body?: object, options: { timeoutMs?: nu
 export const api = {
   households: () => request<Household[]>("/households"),
   household: (id: number) => request<HouseholdDetail>(`/households/${id}`),
+  /** The spoken line for an opened house, and a session in which her next words are about that house. */
+  recap: (id: number) => request<{ session_id: string; reply: SpokenText }>(`/households/${id}/recap`, {}),
   today: () => request<Today>("/today"),
   converse: (session_id: string | null, transcript: string, screen: ConversationScreen, household_id?: number, guided?: boolean) => {
     if (isLocalOnlyMode()) return Promise.reject(new ApiError(0, "local-only"));

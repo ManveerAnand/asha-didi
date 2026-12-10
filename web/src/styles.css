@@ -646,6 +646,7 @@ html:has(.stage) { overflow: hidden; } /* the page behind must not scroll or fla
 .household-alert li p { margin-top: 2px; }
 .household-actions { display: grid; gap: var(--space-2); }
 .household-start { font-size: var(--text-md); }
+.household-recap h2:not(:first-child) { margin-top: var(--space-4); }
 .household-history > p, .household-items { margin-top: var(--space-2); }
 .household-due { display: flex; align-items: flex-start; gap: var(--space-3); margin-top: var(--space-2); }
 .household-due time { display: inline-block; margin-inline-start: var(--space-2); color: var(--ink-secondary); font-size: var(--text-sm); }

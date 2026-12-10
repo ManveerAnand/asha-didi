@@ -16,7 +16,7 @@ from app.db import connect
 
 from .agent import converse_turn
 from .llm import TurnBudget
-from .tools import DRAFT_STATE_KEYS, grounded_referral, pair, persist_draft, specific_question
+from .tools import DRAFT_STATE_KEYS, grounded_referral, pair, persist_draft, recap_line, specific_question
 
 
 router = APIRouter(prefix="/api")
@@ -100,6 +100,7 @@ def apply_write(db, turn, continuation):
             return
         raise
     saved_household_id = draft["fields"].get("beneficiary_id")
+    turn.state.pop("open_house", None)
     for key in DRAFT_STATE_KEYS:
         turn.state.pop(key, None)
     if saved_household_id is not None:
@@ -140,6 +141,20 @@ def save_household(turn, session_id, transcript, revision, budget):
     with session_db(budget) as db:
         db.execute("UPDATE sessions SET state = ? WHERE session_id = ? AND revision = ?",
                    (json.dumps(turn.state, ensure_ascii=False), session_id, revision))
+
+
+@router.post("/households/{household_id}/recap")
+def recap(household_id: int):
+    """Opening a house: one spoken line, and a session that knows which house her next words are about."""
+    reply = recap_line(visits.household_detail(household_id))
+    session_id = uuid4().hex
+    state = {"last_household_id": household_id, "open_house": household_id, "last_reply": reply,
+             "turns": [{"user": "", "reply": reply}], "turn_index": 1}
+    with connect() as db:
+        db.execute(SESSION_SCHEMA)
+        db.execute("INSERT INTO sessions (session_id, state, revision, expires_at) VALUES (?, ?, 1, ?)",
+                   (session_id, json.dumps(state, ensure_ascii=False), time.time() + TTL_SECONDS))
+    return {"session_id": session_id, "reply": reply}
 
 
 @router.post("/converse")

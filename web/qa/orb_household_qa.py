@@ -1,9 +1,12 @@
-"""Orb mode stays open through a turn, headed Chrome at 390 with real touch long presses.
+"""Orb mode stays open through a turn, and an opened house gets a recap before anything is written.
+
+Headed Chrome at 390 with real touch long presses.
 
 Run from asha-didi/: `cd web && npm run build && cd .. && uv run --no-project --with playwright --with-requirements backend/requirements.txt python web/qa/orb_household_qa.py ../research/design/o`
 Starts its own uvicorn (keys unset, throwaway DB) serving web/dist on a free port.
 """
 import asyncio
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -54,6 +57,13 @@ async def finish(context, page, name):
     await video.delete()
 
 
+async def drop(context, page):
+    """Close a run whose video is not worth keeping."""
+    video = page.video
+    await context.close()
+    await video.delete()
+
+
 async def orb_checks(browser, errors):
     # A held press, a full turn, saved.
     context, page, touch = await open_app(browser, "orb-hold", errors)
@@ -94,7 +104,7 @@ async def orb_checks(browser, errors):
     await page.wait_for_timeout(2500)
     await expect(page.locator(".stage-footer .button--gold")).to_be_visible()
     await shot(page, "5-orb-tap")
-    await context.close()
+    await drop(context, page)
 
     # A release just after the hold threshold, and a pointer the system takes away, both leave the orb up.
     context, page, touch = await open_app(browser, "orb-edges", errors)
@@ -110,8 +120,69 @@ async def orb_checks(browser, errors):
     await touch.send("Input.dispatchTouchEvent", {"type": "touchCancel", "touchPoints": []})
     await page.wait_for_timeout(1500)
     await expect(page.locator(".stage")).to_be_visible()
-    await context.close()
+    await drop(context, page)
     print("OK orb mode: held turn, nothing heard, tap, short hold, cancelled touch")
+
+
+async def household_checks(browser, errors):
+    # The recap goes through /api/tts (Gemini mode asks the server for every line). Mic blocked: only the speaking is checked.
+    context, page, touch = await open_app(browser, "house-tts", errors)
+    await context.add_init_script(
+        "navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError'));")
+    calls = []
+    page.on("request", lambda r: calls.append((r.url.split("/api/")[1], r.post_data or "")) if "/api/" in r.url else None)
+    await page.goto(f"{BASE}/?demo=house-tts&engine=gemini#/ghar/6")
+    await expect(page.locator(".household-recap")).to_be_visible()
+    await page.wait_for_timeout(3000)
+    assert any(path == "tts" and "क्या हुआ" in json.loads(body)["text"] for path, body in calls), calls
+    assert not [path for path, _ in calls if path.startswith("converse")], "drafted before she spoke"
+    await drop(context, page)
+
+    # Opening a house and staying silent writes nothing; the button opens the mic, not the register's month.
+    context, page, touch = await open_app(browser, "house-quiet", errors)
+    calls = []
+    page.on("request", lambda r: calls.append(r.url) if "/api/converse" in r.url else None)
+    await page.locator('a[href="#/ghar/6"]').first.click()
+    await expect(page.locator(".household-recap")).to_be_visible()
+    await page.wait_for_timeout(700)
+    await shot(page, "6-house-recap")
+    await page.wait_for_timeout(9000)
+    assert not calls, "drafted before she spoke"
+    await expect(page.locator(".readback, .stage")).to_have_count(0)
+    await page.evaluate("t => window.__fakeSpeech.push(t)", "BP 130/85, iron ki goli di")
+    await page.locator(".household-start").click()
+    await expect(page.locator(".stage")).to_be_visible()
+    await expect(page.locator(".stage")).to_contain_text("130/85", timeout=10_000)
+    await expect(page.locator(".stage")).to_contain_text("ललिता")
+    await page.wait_for_timeout(1200)
+    await shot(page, "7-house-after-button")
+    await finish(context, page, "household-recap")
+
+    # She just talks after the recap: the words land on the opened house.
+    context, page, touch = await open_app(browser, "house-talk", errors)
+    await page.evaluate("t => window.__fakeSpeech.push(t)", "BP 130/85, iron ki goli di")
+    await page.locator('a[href="#/ghar/6"]').first.click()
+    await expect(page.locator(".readback h2")).to_have_text("ललिता देवी", timeout=20_000)
+    await shot(page, "8-house-spoken-draft")
+    await drop(context, page)
+
+    # A danger sign is said first and shown on the recap.
+    context, page, touch = await open_app(browser, "house-danger", errors)
+    await page.locator('button[aria-label="लिखकर बताइए"], .voice-side').first.click()
+    await page.locator("#visit-text").fill("Lalita Devi, khoon aa raha hai")
+    await page.locator(".transcript-form button[type='submit']").click()
+    await page.locator('[data-tour="confirm"]').click()
+    await expect(page.locator(".result-card")).to_be_visible(timeout=15_000)
+    async with page.expect_response("**/api/households/6/recap") as recap:
+        await page.evaluate("location.hash = '#/ghar/6'")
+    speech = (await (await recap.value).json())["reply"]["speech"]
+    assert speech.startswith("ध्यान दीजिए") and "खून" in speech, speech
+    await expect(page.locator(".household-alert")).to_be_visible()
+    await page.wait_for_timeout(1500)
+    await page.set_viewport_size({"width": 390, "height": 1400})  # tall: the dock must not cover the recap
+    await shot(page, "9-house-danger-recap")
+    await drop(context, page)
+    print("OK household: recap first, silent listen, button and speech draft for that house, danger first")
 
 
 async def main():
@@ -126,6 +197,7 @@ async def main():
                     "--autoplay-policy=no-user-gesture-required",
                 ])
                 await orb_checks(browser, errors)
+                await household_checks(browser, errors)
                 await browser.close()
         finally:
             server.terminate()

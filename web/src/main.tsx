@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   api, ApiError, resetServerAwake, type Brain, type ConversationAction, type ConversationReply, type ConversationScreen, type DraftFields,
-  type HisaabData, type Household, type QueuedVisit, type RuleData, type Service, type SpokenText, type Symptom,
+  type HisaabData, type Household, type HouseholdCard, type HouseholdDetail, type QueuedVisit, type RuleData, type Service, type SpokenText, type Symptom,
   type Today, type VisitType,
 } from "./api";
 import { apiUrl, isNativeApp } from "./api-base";
@@ -231,6 +231,7 @@ function App() {
   const replyModeRef = useRef(replyMode);
   replyModeRef.current = replyMode;
   const holdReleased = useRef(false);
+  const openedByVoice = useRef<number | null>(null); // that house's reply is already speaking its recap
   const voiceEpoch = useRef(0);
   const sessionId = useRef<string | null>(null);
   const activePage = useRef(page);
@@ -916,6 +917,7 @@ function App() {
           break;
         case "show_household":
         case "household_added":
+          if (householdIdFromHash() !== action.household.id) openedByVoice.current = action.household.id;
           nextPage = "household";
           if (action.type === "show_household") infoPage = "household";
           nextHousehold = action.household.id;
@@ -1043,10 +1045,48 @@ function App() {
         // Stay completely quiet (fillers, side-talk, half-sentence, or "ruko"/"chup").
         if (expect && navigator.onLine && !isLocalOnlyMode() && replyModeRef.current === "voice") void capture(true);
       } else {
-        void say(response.reply, expect || (selectedHousehold !== undefined && beneficiary === selectedHousehold), epoch, readToday, guide === 2,
-          confirmed?.result.alerts[0]);
+        // A house she opened by voice is listened to once Didi has said where it stands.
+        const openedHouse = !openedDraft && response.actions.some((action) => action.type === "show_household");
+        void say(response.reply, expect || openedHouse || (selectedHousehold !== undefined && beneficiary === selectedHousehold),
+          epoch, readToday, guide === 2, confirmed?.result.alerts[0]);
       }
     }, isSample ? t("sampleFailed", undefined, langRef.current) : undefined);
+  }
+
+  /** Her next words are about this house. A draft already open for it keeps its own session. */
+  function adoptHouse(id: number, session: string | null) {
+    if (pendingDraft(panels)?.fields.beneficiary_id === id) return;
+    sessionId.current = session;
+    setPanels([]);
+    setExpectReply(false);
+    setPrompt("");
+  }
+
+  // Opening a house: Didi says where things stand, then listens. Nothing is written until the ASHA speaks.
+  async function openHouse({ household, open_alerts }: HouseholdDetail) {
+    const byVoice = openedByVoice.current === household.id;
+    openedByVoice.current = null;
+    if (byVoice || tourOpen || listening.current || actionLocked.current) return;
+    const epoch = stopVoice();
+    const recap = await api.recap(household.id).catch(() => null);
+    if (!recap) return;
+    // A draft waiting on another house keeps the session: she hears about this one but is not listened to.
+    const other = pendingDraft(panels)?.fields.beneficiary_id;
+    const listen = (other == null || other === household.id) && navigator.onLine && !isLocalOnlyMode()
+      && (!isNativeApp() || await checkNativeMicPermission() === "granted");
+    if (epoch !== voiceEpoch.current || householdIdFromHash() !== household.id) return;
+    if (listen) adoptHouse(household.id, recap.session_id);
+    await say(recap.reply, listen, epoch, false, false, open_alerts[0]);
+    // say() listens by itself, except in silent mode.
+    if (listen && replyModeRef.current === "visual" && epoch === voiceEpoch.current) void capture(true);
+  }
+
+  async function startVisit({ id }: HouseholdCard) {
+    stopVoice();
+    const recap = await api.recap(id).catch(() => null);
+    if (householdIdFromHash() !== id) return;
+    adoptHouse(id, recap?.session_id ?? null);
+    tapMic();
   }
 
   function startMicCapture(hold = false) {
@@ -1269,8 +1309,8 @@ function App() {
       onTurn={submit} onType={() => openType()} onEditField={(field) => openType("", field)} onDone={goHome} /></Suspense>}
     {page === "household" && householdId !== null && <Suspense fallback={null}><HouseholdScreen key={householdId} id={householdId}
       added={householdAdded === householdId}
-      offline={!online} reloadKey={serverVersion} busy={busy} onStart={(household) =>
-        submit(`${household.name} (${household.summary_text})`, household.id, true)} /></Suspense>}
+      offline={!online} reloadKey={serverVersion} busy={busy} onOpened={(detail) => void openHouse(detail)}
+      onStart={(household) => void startVisit(household)} /></Suspense>}
     {page === "hisaab" && <Suspense fallback={null}><Hisaab
       data={hisaab} households={households} failed={hisaabFailed} onRetry={() => void loadHisaab()} onSpeak={() => submit("Mera hisaab")}
       busy={busy || !online}
@@ -1369,7 +1409,7 @@ function App() {
           {offlineAlertCard}
           {heard && <div className="desktop-context"><Icon name="mic" size={20} /><div><strong>{t("voiceHeardLabel")}</strong><p>{heard}</p></div></div>}
           {page === "home" && <Suspense fallback={null}><DesktopHome today={today} featured={featured} hisaab={hisaab} earned={earned} offline={!online} busy={busy}
-            onStart={(item) => submit(item.name, item.household_id, true)} /></Suspense>}
+            onStart={(item) => { stopVoice(); setScreen("household", item.household_id); }} /></Suspense>}
           {surface}
           {quickActions}
           {lastReply && <div className="desktop-context desktop-context--reply"><Icon name="speaker" size={21} /><div><strong>{t("voiceReplyLabel")}</strong><p>{lastReply}</p></div></div>}

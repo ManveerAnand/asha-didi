@@ -14,7 +14,7 @@ from app.nlu.numbers import DAY_UNITS, MONTH_UNITS, number_words_hi, number_word
 from app.nlu.intent import asks_stuck_money
 from app.nlu.readings import merge_readings, reading_symptoms
 from app.nlu.speech import (
-    _SYMPTOM_LABELS, READBACK_ASK, child_age, correction_confirmation,
+    _SERVICE_LABELS, _SYMPTOM_LABELS, _VISIT_LABELS, READBACK_ASK, child_age, correction_confirmation,
     detect_readback_parts, enforce_single_question, strip_readback_closer, unclear_reply,
 )
 from .grounding import normalize_glossary_reply, render_hisaab_reply
@@ -225,6 +225,68 @@ def specific_question(fields, household):
     if fields["visit_type"] == "HBNC" and fields["child_age_days"] is None:
         return pair(f"{name} ka bachcha kitne din ka hai?", f"{name_hi} का बच्चा कितने दिन का है?")
     return None
+
+
+_MONTH_ORDINALS = {
+    1: ("pehla", "पहला"), 2: ("doosra", "दूसरा"), 3: ("teesra", "तीसरा"), 4: ("chautha", "चौथा"), 5: ("paanchvan", "पाँचवाँ"),
+    6: ("chhatha", "छठा"), 7: ("saatvan", "सातवाँ"), 8: ("aathvan", "आठवाँ"), 9: ("nauvan", "नौवाँ"),
+}
+
+
+def recap_line(detail):
+    """What the ASHA hears on opening a house: danger first, else the last visit, then what is due.
+
+    A template over household_detail(), so it is instant. It never proposes anything to write.
+    """
+    household = detail["household"]
+    name, name_hi = household["name"].split()[0], household["name_hi"].split()[0]
+    today = date.today()
+
+    def when(iso):
+        day = date.fromisoformat(iso)
+        return ("aaj", "आज") if day == today else routes.day_labels(day)
+
+    visits, alerts = detail["recent_visits"], detail["open_alerts"]
+    if alerts:
+        found = {label["code"]: label for alert in alerts if alert["visit_id"] == alerts[0]["visit_id"]
+                 for label in alert["symptom_labels"]}
+        day, day_hi = when(alerts[0]["date"])
+        seen = " aur ".join(label["text"] for label in found.values()) or alerts[0]["text"]
+        seen_hi = " और ".join(label["speech"] for label in found.values()) or alerts[0]["speech"]
+        lines = [pair(f"Dhyan dijiye, {name} ji ko {day} {seen}.", f"ध्यान दीजिए, {name_hi} जी को {day_hi} {seen_hi}।")]
+    elif visits:
+        last = visits[0]
+        readings, facts = last.get("readings") or {}, []
+        if readings.get("bp_sys") and readings.get("bp_dia"):
+            facts.append((f"BP {readings['bp_sys']}/{readings['bp_dia']} tha",
+                          f"बी पी {number_words_hi(readings['bp_sys'])} बटा {number_words_hi(readings['bp_dia'])} था"))
+        facts += [_SERVICE_LABELS[code] for code in last["services_given"]
+                  if code in _SERVICE_LABELS and not (code == "bp_check" and facts)][:1]
+        day, day_hi = when(last["visit_date"])
+        said = ", ".join(text for text, _ in facts) or "mulaqat hui thi"
+        said_hi = ", ".join(speech for _, speech in facts) or "मुलाकात हुई थी"
+        lines = [pair(f"{name} ji, pichhli baar {day} ko {said}.", f"{name_hi} जी, पिछली बार {day_hi} को {said_hi}।")]
+    else:
+        lines = [pair(f"{name} ji, abhi koi mulaqat darj nahi hai.", f"{name_hi} जी, अभी कोई मुलाकात दर्ज नहीं है।")]
+
+    due = detail["next_due"]
+    if due and due["priority"] == "red":
+        lines.append(pair("Aaj dobara dekhna hai.", "आज दोबारा देखना है।"))
+    elif due:
+        now = date.fromisoformat(due["due_by"]) <= today
+        day, day_hi = when(due["due_by"])
+        month = household["pregnancy_month"]
+        if due["kind"] == "ANC" and now and month in _MONTH_ORDINALS:
+            ordinal, ordinal_hi = _MONTH_ORDINALS[month]
+            lines.append(pair(f"{ordinal.capitalize()} mahina hai, jaanch baaki hai.",
+                              f"{ordinal_hi} महीना है, जाँच बाकी है।"))
+        else:
+            label, label_hi = _VISIT_LABELS[due["kind"]]
+            label = label[0].upper() + label[1:]
+            lines.append(pair(f"{label} baaki hai.", f"{label_hi} बाकी है।") if now
+                         else pair(f"{label} {day} tak hai.", f"{label_hi} {day_hi} तक है।"))
+    lines.append(pair("Aaj kya hua?", "आज क्या हुआ?"))
+    return pair(" ".join(line["text"] for line in lines), " ".join(line["speech"] for line in lines))
 
 
 def opening_question(household, fields):
@@ -717,6 +779,10 @@ class Turn:
             else:
                 reply = pair(f"{name} ka koi referral follow-up baaki nahi dikh raha.",
                              f"{name_hi} का कोई रेफ़रल फ़ॉलो-अप बाकी नहीं दिख रहा।")
+        if purpose not in ("month", "followup"):
+            # Opening a house by voice sounds the same as opening it by tap, and her next words are about it.
+            reply = recap_line(detail)
+            self.state["open_house"] = id
         self.say(reply, action)
         detail["household"] = {key: value for key, value in household.items() if key != "phone_last4"}
         return detail
