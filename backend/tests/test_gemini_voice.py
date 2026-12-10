@@ -107,12 +107,12 @@ def test_default_order_keeps_bulbul_first(setup):
     assert opened == []
 
 
-def test_saving_mode_reads_with_gemini_once_then_serves_the_cache(setup, monkeypatch):
+def test_saving_mode_reads_with_gemini_on_one_warm_socket(setup, monkeypatch):
     app, bulbul, sockets, opened = setup
     monkeypatch.setenv("TTS_PROVIDERS", "cache,gemini_live,sarvam,clips")
     with TestClient(app) as client:
         first, again, other = tts(client), tts(client), tts(client, "नमस्ते दीदी।")
-    assert [r.headers["x-tts-cache"] for r in (first, again, other)] == ["miss", "hit", "miss"]
+    assert [r.headers["x-tts-cache"] for r in (first, again, other)] == ["miss", "miss", "miss"]  # Auto never replays
     assert first.content == again.content and opened == ["gem-1"]  # one warm socket for both sentences
     assert [m["realtimeInput"]["text"] for m in sockets[0].sent if "realtimeInput" in m][0] == \
         f"<read_aloud>{cache.normalize_text(TEXT)}</read_aloud>"
@@ -120,7 +120,7 @@ def test_saving_mode_reads_with_gemini_once_then_serves_the_cache(setup, monkeyp
         samples = array("h", clip.readframes(clip.getnframes()))
         assert clip.getframerate() == 24000
     assert abs(max(samples) - gemini.TARGET_RMS) < 2  # quiet input raised to the Bulbul level
-    assert gemini.usage()["calls"] == 2 and gemini.usage()["seconds"] == 0.4
+    assert gemini.usage()["calls"] == 3 and gemini.usage()["seconds"] == 0.6
     bulbul.assert_not_awaited()
 
 
@@ -173,6 +173,20 @@ def test_dropped_warm_socket_reconnects_once(setup):
         sockets[0].error = websockets.ConnectionClosedError(None, None)
         assert tts(client, "नमस्ते दीदी।", engine="gemini").status_code == 200
     assert len(opened) == 2
+
+
+def test_a_gemini_clip_is_only_replayed_in_gemini_mode(setup):
+    app, bulbul, _, _ = setup
+    with TestClient(app) as client:
+        made = tts(client, engine="gemini")
+        auto, auto_again = tts(client), tts(client)
+        replayed = tts(client, engine="gemini")
+        tts(client, "नमस्ते दीदी।")
+        borrowed = tts(client, "नमस्ते दीदी।", engine="gemini")
+    seen = [(r.headers["x-tts-cache"], r.headers["x-tts-voice"]) for r in (made, auto, auto_again, replayed, borrowed)]
+    assert seen == [("miss", "gemini"), ("miss", "bulbul"), ("hit", "bulbul"), ("hit", "gemini"), ("hit", "bulbul")]
+    assert auto.content == auto_again.content == b"ID3bulbul" and replayed.content == made.content
+    assert gemini.usage()["calls"] == 1 and bulbul.await_count == 2
 
 
 def test_finishes_before_the_playback_paced_turn_end(setup):

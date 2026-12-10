@@ -110,6 +110,7 @@ app.add_middleware(
     allow_origins=security.allowed_origins(),
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["*"],
+    expose_headers=["X-TTS-Voice"],  # the Android app is cross-origin and must not keep Gemini clips
 )
 app.include_router(router)
 app.include_router(offline_router)

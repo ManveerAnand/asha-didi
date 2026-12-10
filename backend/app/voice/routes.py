@@ -88,20 +88,20 @@ async def _sarvam_tts(text: str, lang: str) -> bytes:
             raise HTTPException(502, {"error": "speech synthesis unavailable", "code": "tts_unavailable"}) from exc
 
 
-async def _synthesize(text: str, lang: str, engine: str) -> bytes:
-    """Walk the provider order; the Gemini engine mode never touches Sarvam."""
+async def _synthesize(text: str, lang: str, engine: str) -> tuple[bytes, str]:
+    """Walk the provider order and name the voice used; the Gemini engine mode never touches Sarvam."""
     providers = ["gemini_live"] if engine == "gemini" else provider_order()[1:-1]
     failure = None
     for provider in providers:
         if provider == "sarvam" and sarvam.configured_keys():
             try:
-                return await _sarvam_tts(text, lang)
+                return await _sarvam_tts(text, lang), "bulbul"
             except HTTPException as exc:
                 failure = exc
         elif provider == "gemini_live" and gemini.configured_gemini_keys():
             try:
                 logger.info("TTS cache miss; requesting Gemini Live")
-                return await gemini.speak(text)
+                return await gemini.speak(text), "gemini"
             except gemini.GeminiError as exc:
                 logger.info("Gemini Live TTS skipped: %s", exc)
                 failure = failure or HTTPException(
@@ -168,23 +168,30 @@ async def text_to_speech(payload: SpeechInput):
     text = cache.normalize_text(payload.text)
     if not text:
         raise HTTPException(400, "empty text")
-    key = cache.cache_key(text, payload.lang)
+    keys = {"bulbul": cache.cache_key(text, payload.lang)}
+    gemini_key = cache.cache_key(text, payload.lang, (gemini.LIVE_MODEL, gemini.VOICE))
+    # Only Gemini mode may replay a Gemini clip. It prefers one, and takes a Bulbul clip over generating.
+    readable = [("gemini", gemini_key)] if payload.engine == "gemini" else []
+    readable.append(("bulbul", keys["bulbul"]))
+    keys["gemini"] = gemini_key
     directory = cache.runtime_dir()
-    lock = tts_locks.get(key)
+    lock = tts_locks.get(keys["bulbul"])
     if lock is None:
-        lock = tts_locks[key] = asyncio.Lock()
+        lock = tts_locks[keys["bulbul"]] = asyncio.Lock()
     async with lock:
-        found = await asyncio.to_thread(cache.find_audio, key, directory)
-        if found:
-            audio, media_type, status = found
+        for voice, key in readable:
+            found = await asyncio.to_thread(cache.find_audio, key, directory)
+            if found:
+                audio, media_type, status = found
+                break
         else:
-            raw_audio = await _synthesize(text, payload.lang, payload.engine)
+            raw_audio, voice = await _synthesize(text, payload.lang, payload.engine)
             audio, extension = await asyncio.to_thread(cache.runtime_format, raw_audio)
             media_type, status = cache.MEDIA_TYPES[extension], "miss"
             try:
-                await asyncio.to_thread(cache.store_runtime, directory, key, extension, audio)
+                await asyncio.to_thread(cache.store_runtime, directory, keys[voice], extension, audio)
             except OSError:
                 logger.warning("TTS runtime cache write unavailable")
     if status != "miss":
         logger.info("TTS cache %s", status)
-    return Response(audio, media_type=media_type, headers={"X-TTS-Cache": status})
+    return Response(audio, media_type=media_type, headers={"X-TTS-Cache": status, "X-TTS-Voice": voice})

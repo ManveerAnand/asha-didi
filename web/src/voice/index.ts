@@ -94,6 +94,9 @@ let micGeneration = 0;
 let browserRecognition: Recognition | undefined;
 let lastAudioRecording: Blob | undefined;
 const audioCache = new Map<string, Blob>();
+// A Gemini clip is only ever replayed in Gemini mode, so that mode has its own entries.
+const memoryKey = (text: string) => (isGeminiMode() ? `gemini\n${text}` : text);
+const isGeminiClip = (response: Response) => response.headers.get("X-TTS-Voice") === "gemini";
 const voiceLog: VoiceEvent[] = [];
 
 if (typeof window !== "undefined") {
@@ -1116,7 +1119,7 @@ function speechText(text: string): string {
 
 async function fetchTtsBlob(normalizedText: string, signal: AbortSignal, timeoutMs: number): Promise<Blob | undefined> {
   if (isLocalOnlyMode()) return undefined;
-  const cached = audioCache.get(normalizedText);
+  const cached = audioCache.get(memoryKey(normalizedText));
   if (cached) return cached;
   if (signal.aborted || (typeof navigator !== "undefined" && !navigator.onLine)) return undefined;
   const sarvam = await sarvamHealth();
@@ -1146,8 +1149,10 @@ async function fetchTtsBlob(normalizedText: string, signal: AbortSignal, timeout
     }
     const blob = await response.blob();
     if (blob.size) {
-      if (audioCache.size >= 48) audioCache.delete(audioCache.keys().next().value!);
-      audioCache.set(normalizedText, blob);
+      if (isGeminiMode() || !isGeminiClip(response)) {
+        if (audioCache.size >= 48) audioCache.delete(audioCache.keys().next().value!);
+        audioCache.set(memoryKey(normalizedText), blob);
+      }
       return blob;
     }
   } catch {
@@ -1190,11 +1195,11 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
       return;
     }
     // Whole-reply in-memory cache hit plays in one shot.
-    const wholeCached = audioCache.get(fullNormalized);
+    const wholeCached = audioCache.get(memoryKey(fullNormalized));
     if (wholeCached) {
       diag("tts:whole", { source: "memory", chars: fullNormalized.length });
       if (await playAudio(wholeCached, signal)) return;
-      if (!signal.aborted) audioCache.delete(fullNormalized);
+      if (!signal.aborted) audioCache.delete(memoryKey(fullNormalized));
     }
 
     const sarvam = await sarvamHealth();
@@ -1208,7 +1213,7 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
       if (wholeBlob?.size) {
         diag("tts:whole", { source: "api", chars: fullNormalized.length, bytes: wholeBlob.size });
         if (await playAudio(wholeBlob, signal)) return;
-        if (!signal.aborted) audioCache.delete(fullNormalized);
+        if (!signal.aborted) audioCache.delete(memoryKey(fullNormalized));
       }
       // Only fall back to offline clips if /api/tts itself failed (402, 429, 5xx, timeout).
       diag("tts:fallback-clips", { reason: "api-failed" });
@@ -1296,6 +1301,7 @@ export async function cacheNameClips(names: string[], maxFetches = MAX_NAME_CLIP
         return;
       }
       if (response.status === 429 || !response.ok) return; // Rate-limited or Sarvam down: stop immediately.
+      if (isGeminiClip(response)) return; // name clips are kept for good, so only Bulbul ones are stored
       await cache.put(nameUrl(name), new Response(await response.blob(), { headers: { "Content-Type": response.headers.get("Content-Type") ?? "audio/mpeg" } }));
       fetched += 1;
     }

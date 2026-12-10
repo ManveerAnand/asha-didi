@@ -28,8 +28,9 @@ def normalize_text(text):
     return " ".join(text.split())
 
 
-def cache_key(text, lang):
-    identity = "\0".join((sarvam.TTS_MODEL, sarvam.TTS_SPEAKER, lang, normalize_text(text)))
+def cache_key(text, lang, voice=None):
+    """One entry per (model, speaker). The default is Bulbul, whose keys the baked clips and the phone also use."""
+    identity = "\0".join((*(voice or (sarvam.TTS_MODEL, sarvam.TTS_SPEAKER)), lang, normalize_text(text)))
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()
 
 
