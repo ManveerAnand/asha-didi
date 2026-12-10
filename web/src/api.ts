@@ -228,7 +228,7 @@ export interface QueuedVisit {
 }
 
 import type { KnownFace } from "./face-match";
-import { apiUrl } from "./api-base";
+import { apiUrl, isNativeApp } from "./api-base";
 import { getEngineMode, isLocalOnlyMode } from "./engine";
 import { clearLocalData, syncQueuedVisits, visitQueue } from "./offline";
 
@@ -291,6 +291,8 @@ function demoWorkspace(): string {
   };
   const named = clean(new URLSearchParams(location.search).get("demo"));
   if (named) return named;
+  // The Android app joins the shared finale village so the PC Supervisor sees its visits live.
+  if (isNativeApp()) return "finale";
   const saved = clean(document.cookie.match(/(?:^|;\s*)asha_ws=([^;]*)/)?.[1]);
   if (saved) return saved;
   const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
