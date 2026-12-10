@@ -47,10 +47,10 @@ async def main():
         await a.get_by_role("button", name="हाँ, लिख दीजिए").click()
         await a.wait_for_timeout(2500)
         await a.screenshot(path=OUT / "finale-open-question-390.png")
-        prompt = await a.locator(".quick-reply").inner_text()
-        assert "बोलिए" in prompt and await a.locator(".quick-reply .answer-actions").count() == 0, prompt
-        assert await a.locator(".house-choices button").count() > 0, prompt
-        assert await earned(a) == base + 100, (await earned(a), base)
+        # One short confirmation, then quiet: no follow-up question and no quick-reply card.
+        assert await a.locator(".result-card").count() == 1
+        assert await a.locator(".quick-reply").count() == 0
+        assert await earned(a) == base + 300, (await earned(a), base)
         assert await earned(b) == base, "village B saw village A's visit"
         await b.reload()
         await b.wait_for_timeout(1000)
@@ -63,7 +63,7 @@ async def main():
         await type_turn(j1, "Lalita, chaar mahine, BP check kiya, iron ki goli di")
         await j1.get_by_role("button", name="हाँ, लिख दीजिए").click()
         await j1.wait_for_timeout(2500)
-        assert await earned(j2) == base + 100, "shared ?demo link not shared"
+        assert await earned(j2) == base + 300, "shared ?demo link not shared"
         assert await earned(b) == base
 
         await a.goto(BASE + "/")
@@ -77,7 +77,7 @@ async def main():
             await a.get_by_role("button", name="हाँ, फिर से शुरू करें").click()
         await a.wait_for_timeout(1200)
         assert await earned(a) == base, "reset did not re-seed"
-        assert await earned(j2) == base + 100, "reset leaked into another village"
+        assert await earned(j2) == base + 300, "reset leaked into another village"
         await a.screenshot(path=OUT / "finale-after-reset-390.png")
 
         desk = await browser.new_context(viewport={"width": 1440, "height": 900})
