@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
+from app.brain import llm as brain_llm
 from app.danger import RULES
 from app.main import app
 from app.nlu import speech as nlu_speech
@@ -332,7 +333,7 @@ def demo_speech():
     with tempfile.TemporaryDirectory() as temp:
         environment = {
             key: ""
-            for key in ("SARVAM_API_KEY", "SARVAM_API_KEY_2", "SARVAM_API_KEY_3", "GEMINI_API_KEY", "GEMINI_API_KEY_2")
+            for key in (*sarvam.KEY_ENV_VARS, *brain_llm.GEMINI_KEY_ENV_VARS)
         }
         environment["DB_PATH"] = str(Path(temp) / "demo.db")
         with patch.dict(os.environ, environment), TestClient(app) as client:

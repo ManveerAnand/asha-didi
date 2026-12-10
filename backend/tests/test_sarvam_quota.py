@@ -347,3 +347,227 @@ def test_tts_requests_native_mp3_and_skips_ffmpeg(tmp_path, monkeypatch):
         assert resp.headers["content-type"] == "audio/mpeg"
         assert resp.content == fake_mp3
     assert sent_payloads[0]["output_audio_codec"] == "mp3"
+
+
+def _make_wav_bytes(seconds: float = 2.0, rate: int = 16000) -> bytes:
+    import io
+    import wave
+
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(b"\x00\x00" * int(rate * seconds))
+    return buf.getvalue()
+
+
+def test_five_sarvam_keys_strict_failover_to_slot_5(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "slot5.db"))
+    monkeypatch.setenv("TTS_CACHE_DIR", str(tmp_path / "tts"))
+    monkeypatch.setattr(cache, "BUNDLED_DIR", tmp_path / "bundled")
+    for idx, env_name in enumerate(sarvam.KEY_ENV_VARS, start=1):
+        monkeypatch.setenv(env_name, f"sarvam-slot-{idx}-secret")
+
+    used_keys: list[str] = []
+
+    async def fake_post(url, headers=None, **kwargs):
+        key = (headers or {}).get("api-subscription-key")
+        used_keys.append(key)
+        if key != "sarvam-slot-5-secret":
+            return _quota_response(402)
+        return _ok_stt_response("ममता देवी तीन महीने")
+
+    fake_client = AsyncMock()
+    fake_client.is_closed = False
+    fake_client.post = AsyncMock(side_effect=fake_post)
+    monkeypatch.setattr(sarvam, "_http_client", lambda: fake_client)
+
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"), TestClient(app) as client:
+        health = client.get("/api/health").json()
+        assert health["key_slots"]["sarvam"] == 5
+        assert health["providers"]["sarvam_backup"] is True
+
+        wav_2s = _make_wav_bytes(2.0)
+        resp = client.post("/api/stt", files={"audio": ("visit.wav", wav_2s, "audio/wav")})
+        assert resp.status_code == 200
+        assert resp.json()["transcript"] == "ममता देवी तीन महीने"
+        assert used_keys == [f"sarvam-slot-{i}-secret" for i in range(1, 6)]
+        assert sarvam.active_key() == "sarvam-slot-5-secret"
+
+        # Failover retries must NOT consume daily budget multiple times for 1 successful call.
+        health_after = client.get("/api/health").json()
+        assert health_after["usage"]["daily_budget"]["stt_used"] == 1
+        assert "key_5" in health_after["usage"]["by_key"]
+        assert health_after["usage"]["by_key"]["key_5"]["stt_seconds"] == pytest.approx(2.0, abs=0.05)
+
+    # Confirm no raw key leaked anywhere in logs or /api/health.
+    full_log = "\n".join(r.getMessage() for r in caplog.records)
+    for i in range(1, 6):
+        assert f"sarvam-slot-{i}-secret" not in full_log
+        assert f"sarvam-slot-{i}-secret" not in str(health_after)
+
+
+def test_slot_5_alone_works_for_sarvam_and_gemini(tmp_path, monkeypatch):
+    from app.brain import llm
+
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "slot5-only.db"))
+    for env_name in (*sarvam.KEY_ENV_VARS, *llm.GEMINI_KEY_ENV_VARS):
+        monkeypatch.delenv(env_name, raising=False)
+    monkeypatch.setenv("SARVAM_API_KEY_5", "only-sarvam-5")
+    monkeypatch.setenv("GEMINI_API_KEY_5", "only-gemini-5")
+
+    assert sarvam.configured_keys() == ["only-sarvam-5"]
+    assert sarvam.active_key() == "only-sarvam-5"
+    assert sarvam.key_slot_label("only-sarvam-5") == "key_5"
+    assert llm.configured_gemini_keys() == ["only-gemini-5"]
+    assert list(llm.providers()) == [("gemini", "only-gemini-5"), ("sarvam", "only-sarvam-5")]
+
+    with TestClient(app) as client:
+        health = client.get("/api/health").json()
+        assert health["sarvam"] == "ok"
+        assert health["key_slots"]["sarvam"] == 1
+        assert health["providers"]["gemini"] is True
+        assert health["key_slots"]["gemini"] == 1
+        assert health["keys"]["gemini"] is True
+
+
+def test_five_gemini_keys_priority_order_and_deduplication(monkeypatch):
+    from app.brain import llm
+
+    for env_name in sarvam.KEY_ENV_VARS:
+        monkeypatch.delenv(env_name, raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "gem-1")
+    monkeypatch.setenv("GEMINI_API_KEY_2", "gem-2")
+    monkeypatch.setenv("GEMINI_API_KEY_3", "gem-3")
+    monkeypatch.setenv("GEMINI_API_KEY_4", "gem-2")  # duplicate should be deduplicated
+    monkeypatch.setenv("GEMINI_API_KEY_5", "gem-5")
+
+    assert llm.configured_gemini_keys() == ["gem-1", "gem-2", "gem-3", "gem-5"]
+    assert list(llm.providers()) == [
+        ("gemini", "gem-1"),
+        ("gemini", "gem-2"),
+        ("gemini", "gem-3"),
+        ("gemini", "gem-5"),
+    ]
+
+
+def test_usage_meter_tracks_stt_seconds_and_tts_chars_per_key_and_logs(tmp_path, monkeypatch, caplog):
+    import base64
+
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "meter.db"))
+    monkeypatch.setenv("TTS_CACHE_DIR", str(tmp_path / "tts"))
+    monkeypatch.setattr(cache, "BUNDLED_DIR", tmp_path / "bundled")
+    for env_name in sarvam.KEY_ENV_VARS:
+        monkeypatch.delenv(env_name, raising=False)
+    monkeypatch.setenv("SARVAM_API_KEY", "meter-key-1")
+    monkeypatch.setenv("SARVAM_API_KEY_2", "meter-key-2")
+
+    fake_mp3 = b"ID3\x03\x00\x00\x00\x00\x00\x00fake-mp3-frame"
+    exhaust_first = False
+
+    async def fake_post(url, headers=None, **kwargs):
+        key = (headers or {}).get("api-subscription-key")
+        if exhaust_first and key == "meter-key-1":
+            return _quota_response(402)
+        if "speech-to-text" in url:
+            return _ok_stt_response("ललिता देवी चार महीने")
+        return httpx.Response(
+            200,
+            json={"audios": [base64.b64encode(fake_mp3).decode("ascii")]},
+            request=httpx.Request("POST", url),
+        )
+
+    fake_client = AsyncMock()
+    fake_client.is_closed = False
+    fake_client.post = AsyncMock(side_effect=fake_post)
+    monkeypatch.setattr(sarvam, "_http_client", lambda: fake_client)
+
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"), TestClient(app) as client:
+        # 1. STT on key_1 (3.0 s WAV)
+        r1 = client.post("/api/stt", files={"audio": ("a.wav", _make_wav_bytes(3.0), "audio/wav")})
+        assert r1.status_code == 200
+        # 2. TTS miss on key_1 (text length N), then repeat TTS hits runtime cache (must NOT double count!)
+        phrase1 = "जी, ललिता जी चार महीने की गर्भवती हैं।"
+        r2 = client.post("/api/tts", json={"text": phrase1, "lang": "hi-IN"})
+        assert r2.status_code == 200 and r2.headers["x-tts-cache"] == "miss"
+        r2_cached = client.post("/api/tts", json={"text": phrase1, "lang": "hi-IN"})
+        assert r2_cached.status_code == 200 and r2_cached.headers["x-tts-cache"] == "hit"
+
+        # 3. Failover to key_2 for a second TTS miss
+        exhaust_first = True
+        phrase2 = "ममता जी का बीपी सामान्य है।"
+        r3 = client.post("/api/tts", json={"text": phrase2, "lang": "hi-IN"})
+        assert r3.status_code == 200
+
+        health = client.get("/api/health").json()
+        usage = health["usage"]
+        assert usage["rates_inr"] == {"stt_per_min": 0.49, "tts_per_1k_chars": 2.0}
+        assert usage["by_key"]["key_1"]["stt_calls"] == 1
+        assert usage["by_key"]["key_1"]["stt_seconds"] == pytest.approx(3.0, abs=0.05)
+        assert usage["by_key"]["key_1"]["tts_calls"] == 1
+        assert usage["by_key"]["key_1"]["tts_chars"] == len(cache.normalize_text(phrase1))
+        assert usage["by_key"]["key_2"]["tts_calls"] == 1
+        assert usage["by_key"]["key_2"]["tts_chars"] == len(cache.normalize_text(phrase2))
+        assert usage["totals"]["stt_seconds"] == pytest.approx(3.0, abs=0.05)
+        assert usage["totals"]["tts_chars"] == len(cache.normalize_text(phrase1)) + len(cache.normalize_text(phrase2))
+        assert usage["totals"]["estimated_inr"] > 0
+
+    full_log = "\n".join(r.getMessage() for r in caplog.records)
+    assert "Sarvam STT usage key=key_1" in full_log
+    assert "Sarvam TTS usage key=key_1" in full_log
+    assert "Sarvam TTS usage key=key_2" in full_log
+    assert "meter-key-1" not in full_log and "meter-key-2" not in full_log
+    assert "ललिता" not in full_log and "ममता" not in full_log
+
+
+@pytest.mark.parametrize(
+    "bad_text",
+    ["", "   ", "...", "??!", "a", "क", "\ufffd\ufffd", "aaaaa", "हहहहह", "ला ला ला ला ला", "हम्म", "uh", "مرحبا", "日本語テスト"],
+)
+def test_garbled_transcript_rejected(bad_text):
+    assert sarvam.is_garbled_transcript(bad_text) is True
+
+
+@pytest.mark.parametrize(
+    "good_text",
+    ["हाँ", "नहीं", "जी", "ठीक है", "7", "140/90", "BP", "ललिता देवी, चार महीने, बीपी 130/85", "Ramesh wali Sunita"],
+)
+def test_valid_transcript_accepted(good_text):
+    assert sarvam.is_garbled_transcript(good_text) is False
+
+
+def test_stt_endpoint_returns_honest_garbled_flag(tmp_path, monkeypatch):
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "garbled.db"))
+    monkeypatch.setenv("SARVAM_API_KEY", "garble-key-1")
+
+    fake_client = AsyncMock()
+    fake_client.is_closed = False
+    fake_client.post = AsyncMock(return_value=_ok_stt_response("ला ला ला ला ला"))
+    monkeypatch.setattr(sarvam, "_http_client", lambda: fake_client)
+
+    with TestClient(app) as client:
+        resp = client.post("/api/stt", files={"audio": ("noisy.wav", _make_wav_bytes(1.5), "audio/wav")})
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["transcript"] == ""
+        assert body["garbled"] is True
+        assert "समझी नहीं" in body["speech"]
+
+
+def test_bake_speech_redacts_all_5_provider_slots():
+    from pathlib import Path
+    import sys
+
+    scripts_dir = Path(__file__).resolve().parents[1] / "scripts"
+    sys.path.insert(0, str(scripts_dir))
+    import bake_speech
+    from app.brain import llm
+
+    assert len(sarvam.KEY_ENV_VARS) == 5
+    assert len(llm.GEMINI_KEY_ENV_VARS) == 5
+    assert "SARVAM_API_KEY_5" in sarvam.KEY_ENV_VARS
+    assert "GEMINI_API_KEY_5" in llm.GEMINI_KEY_ENV_VARS
+    source = (scripts_dir / "bake_speech.py").read_text(encoding="utf-8")
+    assert "*sarvam.KEY_ENV_VARS" in source and "*brain_llm.GEMINI_KEY_ENV_VARS" in source
+    assert callable(bake_speech.demo_speech)

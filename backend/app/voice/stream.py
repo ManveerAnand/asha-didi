@@ -126,6 +126,7 @@ class Session:
         self.speaking = None
         self.tts = None
         self.send_lock = asyncio.Lock()
+        self.stt_seconds = 0.0
 
     async def send(self, message):
         async with self.send_lock:
@@ -158,6 +159,7 @@ class Session:
                 pcm += chunk
                 await self.send(PCM + chunk)
             elif message["type"] == "event":
+                sarvam.record_tts_usage(self.key, len(sentence))
                 return bytes(pcm)
             else:
                 raise ValueError(f"TTS error: {message.get('data')}")
@@ -165,17 +167,14 @@ class Session:
     async def speak(self, text, turn_id):
         text = cache.normalize_text(text)
         try:
-            whole = await asyncio.to_thread(cache.find_audio, cache.cache_key(text, "hi-IN"), cache.runtime_dir()) if text else None
-            if whole:
-                await self.send(CACHED + whole[0])
-            else:
-                for sentence in sentences(text):
-                    key = cache.cache_key(sentence, "hi-IN")
-                    found = await asyncio.to_thread(cache.find_audio, key, cache.runtime_dir())
-                    if found:
-                        await self.send(CACHED + found[0])
-                        continue
-                    pcm = await self.synthesize(sentence)
+            if text:
+                key = cache.cache_key(text, "hi-IN")
+                whole = await asyncio.to_thread(cache.find_audio, key, cache.runtime_dir())
+                if whole:
+                    await self.send(CACHED + whole[0])
+                else:
+                    # Synthesize the entire reply in one whole-sentence pass so there are never audible joins.
+                    pcm = await self.synthesize(text)
                     if pcm:
                         with contextlib.suppress(OSError):
                             await asyncio.to_thread(cache.store_runtime, cache.runtime_dir(), key, ".wav", wav_bytes(pcm))
@@ -231,7 +230,9 @@ class Session:
             if event == "transcript.partial":
                 await self.send({"type": "partial", "text": message["text"]})
             elif event == "transcript.final":
-                await self.send({"type": "final", "text": message["text"]})
+                text = message.get("text") or ""
+                if not sarvam.is_garbled_transcript(text):
+                    await self.send({"type": "final", "text": text})
             elif event in ("vad.speech_start", "vad.speech_end"):
                 await self.send({"type": "vad", "speaking": event == "vad.speech_start"})
             elif event == "error" and message.get("is_fatal"):
@@ -247,6 +248,9 @@ class Session:
                 frame = message["bytes"]
                 if len(frame) > MAX_FRAME or len(frame) % 2:
                     raise ValueError("bad audio frame")
+                frame_seconds = len(frame) / 32000.0
+                self.stt_seconds += frame_seconds
+                sarvam.record_stt_usage(self.key, frame_seconds, calls=0, log=False)
                 await stt.send(json.dumps({"event": "audio_input", "audio": base64.b64encode(frame).decode()}))
                 continue
             data = json.loads(message.get("text") or "{}")
@@ -324,6 +328,8 @@ async def voice_stream(client: WebSocket):
                     await client.close(1011, "voice stream unavailable")
                 return
             finally:
+                if session.stt_seconds > 0:
+                    sarvam.record_stt_usage(session.key, 0.0, calls=1, log=True)
                 await session.interrupt()
                 await session.drop_tts()
     finally:

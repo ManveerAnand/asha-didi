@@ -69,6 +69,14 @@ async def speech_to_text(_: Annotated[None, Depends(_require_configured)], audio
             raise HTTPException(402, _NO_CREDITS_STT)
         try:
             transcript = await sarvam.transcribe(key, content, filename, content_type)
+            if sarvam.is_garbled_transcript(transcript):
+                logger.info("Sarvam STT rejected empty/garbled transcript (len=%d)", len(transcript))
+                return {
+                    "transcript": "",
+                    "garbled": True,
+                    "text": "Awaaz saaf samjhi nahi. Kripaya dobara boliye.",
+                    "speech": "आवाज़ साफ़ समझी नहीं। कृपया दोबारा बोलिए।",
+                }
             return {"transcript": transcript}
         except sarvam.SarvamBudgetError as exc:
             raise HTTPException(402, {**_NO_CREDITS_STT, "code": "daily_budget"}) from exc

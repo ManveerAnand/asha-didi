@@ -16,15 +16,34 @@ MODEL_SECONDS = 5.5
 CALL_SECONDS = 4.0
 
 
+GEMINI_KEY_ENV_VARS = (
+    "GEMINI_API_KEY",
+    "GEMINI_API_KEY_2",
+    "GEMINI_API_KEY_3",
+    "GEMINI_API_KEY_4",
+    "GEMINI_API_KEY_5",
+)
+
+
+def configured_gemini_keys() -> list[str]:
+    """Return configured Gemini keys in strict priority order, deduplicated."""
+    seen: set[str] = set()
+    keys: list[str] = []
+    for env in GEMINI_KEY_ENV_VARS:
+        val = os.getenv(env, "").strip()
+        if val and val not in seen:
+            seen.add(val)
+            keys.append(val)
+    return keys
+
+
 def providers():
-    # GEMINI_API_KEY_2 (another free-tier account) is tried when the first key is rate-limited or slow.
+    # GEMINI_API_KEY..GEMINI_API_KEY_5 are tried in strict priority order when an earlier key is rate-limited or slow.
     # For Sarvam, only the single active non-exhausted key is yielded so backup credits are never burned accidentally.
     from app.voice import sarvam
 
-    for env in ("GEMINI_API_KEY", "GEMINI_API_KEY_2"):
-        key = os.getenv(env, "").strip()
-        if key:
-            yield "gemini", key
+    for key in configured_gemini_keys():
+        yield "gemini", key
     if (sarvam_key := sarvam.active_key()) is not None:
         yield "sarvam", sarvam_key
 

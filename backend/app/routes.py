@@ -191,11 +191,14 @@ APP_VERSION = os.getenv("APP_VERSION", "0.2.0").strip() or "0.2.0"
 
 @router.get("/health")
 def health():
+    from app.brain import llm as brain_llm
     from app.voice import sarvam
 
     sarvam_state = sarvam.sarvam_status()
-    gemini_primary = bool(os.getenv("GEMINI_API_KEY", "").strip())
-    gemini_backup = bool(os.getenv("GEMINI_API_KEY_2", "").strip())
+    sarvam_keys = sarvam.configured_keys()
+    gemini_keys = brain_llm.configured_gemini_keys()
+    gemini_primary = len(gemini_keys) > 0
+    gemini_backup = len(gemini_keys) > 1
     return {
         "ok": True,
         "version": APP_VERSION,
@@ -203,7 +206,7 @@ def health():
         "sarvam": sarvam_state,
         "providers": {
             "sarvam": sarvam_state,
-            "sarvam_backup": len(sarvam.configured_keys()) > 1,
+            "sarvam_backup": len(sarvam_keys) > 1,
             "gemini": gemini_primary,
             "gemini_backup": gemini_backup,
             "rules": True,
@@ -212,6 +215,11 @@ def health():
             "sarvam": sarvam_state == "ok",
             "gemini": gemini_primary,
         },
+        "key_slots": {
+            "sarvam": len(sarvam_keys),
+            "gemini": len(gemini_keys),
+        },
+        "usage": sarvam.usage_summary(),
         "anm_pin_enabled": bool(os.getenv("ANM_PIN", "").strip()),
     }
 
