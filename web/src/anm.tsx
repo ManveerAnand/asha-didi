@@ -40,7 +40,7 @@ function ClaimCard({ line, name, updated, group, children }: {
   const lang = getActiveLang();
   const visit = visitTypeMeta(line.visit.visit_type);
   const danger = line.alerts.length > 0;
-  return <article data-live={`claim-${line.id} visit-${line.visit.id}`} data-tour={`row-${group}`} className={`anm-card anm-row${danger ? " anm-row--danger" : ""}${updated ? " anm-card--updated" : ""}`}>
+  return <article data-live={`claim-${line.id} visit-${line.visit.id}`} data-tour={`row-${group}`} className={`anm-card anm-row triage-card--visit-${line.visit.visit_type}${danger ? " anm-row--danger" : line.status === "approved" ? " anm-row--settled" : ""}${updated ? " anm-card--updated" : ""}`}>
     <CardHead icon={danger ? "warning" : visit.icon} name={name} amount={line.amount}
       line={[visit.label, shortDate(line.visit.visit_date), ...line.visit.symptoms.map(symptomLabel)].join(", ")} />
     {danger && <p className="anm-row-wide">{line.visit.referral_made
@@ -321,7 +321,7 @@ export function Anm({ households, today = [], reloadKey = 0, onReady, onApproved
           const [first] = claims;
           const visit = visitTypeMeta(first.visit.visit_type);
           const danger = first.alerts.length > 0;
-          return <article key={first.visit.id} data-live={`visit-${first.visit.id}`} data-tour="live" className={`anm-row${danger ? " anm-row--danger" : ""}`}>
+          return <article key={first.visit.id} data-live={`visit-${first.visit.id}`} data-tour="live" className={`anm-row triage-card--visit-${first.visit.visit_type}${danger ? " anm-row--danger" : ""}`}>
             <CardHead icon={danger ? "warning" : visit.icon} name={lookupHouseholdName(first.household_id, first.name, households, lang)}
               line={`${visit.label}, ${shortDate(first.visit.visit_date)}`} amount={claims.reduce((sum, line) => sum + line.amount, 0)} />
           </article>;

@@ -3,6 +3,7 @@
 .anm-stat { display: grid; align-content: space-between; gap: var(--space-1); min-width: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-radius: 16px; background: var(--surface-card); box-shadow: var(--shadow-slip); }
 .anm-stat span { font-size: var(--text-sm); font-weight: 500; color: var(--ink-secondary); }
 .anm-stat strong { font-size: var(--text-xl); font-weight: 700; }
+.anm-stat--approved strong { color: var(--ok); }
 .anm-stat--awaiting_anm strong { font-size: var(--text-2xl); color: var(--warn); }
 
 .anm-board, .anm-queue, .anm-live { display: grid; align-content: start; gap: var(--space-3); min-width: 0; }
@@ -10,20 +11,26 @@
 .anm-live h2, .anm-group h2 { font-size: var(--text-lg); }
 .anm-urgent-title { color: var(--danger-ink); }
 
+/* Kind colours come from the .triage-card--visit-* classes the cards carry (styles.css), as on the ASHA home list. */
 .anm-row {
   display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3);
-  padding: var(--space-3); border: 1px solid #eadfcb; border-radius: 16px; background: #fffdf8; box-shadow: 0 6px 14px -10px rgba(92, 64, 20, 0.35); overflow-wrap: anywhere;
+  padding: var(--space-3); border: 1px solid var(--kind-border, var(--border-subtle)); border-radius: 16px; background: var(--kind-soft, var(--surface-card)); box-shadow: var(--shadow-slip); overflow-wrap: anywhere;
 }
-.anm-ic { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #fff0d6; color: #c2700a; }
+.anm-ic { display: grid; place-items: center; width: 46px; height: 46px; border-radius: var(--radius-md); background: var(--kind, var(--brand)); color: var(--ink-inverse); }
 .anm-row h3 { font-size: var(--text-md); }
 .anm-row-text p { font-size: var(--text-sm); color: var(--ink-secondary); }
-.anm-chip { padding: 3px 12px; border-radius: var(--radius-pill); background: #fde7b8; color: #8a4b07; font-weight: 700; white-space: nowrap; }
+.anm-chip { padding: 3px 12px; border: 1px solid var(--kind-border, var(--border-subtle)); border-radius: var(--radius-pill); background: var(--surface-card); color: var(--ink-primary); font-weight: 700; white-space: nowrap; }
 .anm-row-wide, .anm-row > .claim-actions, .anm-row > .query-form { grid-column: 1 / -1; }
 .anm-row .claim-note { color: var(--ink-primary); }
 /* !important beats the live-sync highlight, which would leave white text on pale green */
 .anm-row--danger { background: #b3372f !important; border-color: #b3372f; color: var(--ink-inverse); }
 .anm-row--danger .anm-row-text p, .anm-row--danger > .anm-feedback--problem { color: var(--ink-inverse); }
 .anm-row--danger .anm-ic { background: var(--surface-card); color: var(--danger-ink); }
+/* Approve is orange like the pregnancy tint and its border: a card-coloured ring keeps it from merging with the frame. */
+.anm-row .button--ok { box-shadow: 0 0 0 2px var(--surface-card); }
+/* Approved: settled. Plain card, no shadow, the kind shows only as a soft tile. */
+.anm-row--settled { background: var(--surface-card); border-color: var(--border-subtle); box-shadow: none; }
+.anm-row--settled .anm-ic { background: var(--kind-soft); color: var(--kind); border: 1px solid var(--kind-border); }
 .anm-live .anm-row { animation: anm-arrive 0.55s var(--ease-out) backwards; }
 @keyframes anm-arrive { from { opacity: 0; transform: translateY(-12px); } }
 
