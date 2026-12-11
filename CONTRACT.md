@@ -130,6 +130,9 @@ GET  /api/hisaab?month=YYYY-MM (default current) →
 GET  /api/anm/claims?month= → {"lines":[Line + "visit":Visit + "alerts":[Alert]]}
 POST /api/anm/claims/{line_id}/approve → Line
 POST /api/anm/claims/{line_id}/query {"note"} → Line
+POST /api/claims/{line_id}/reply {"text"} → Line   (1-500 chars; only from `queried`, else 409)
+GET  /api/notices, /api/anm/notices → {"unread":int,"items":[Notice]}   (ASHA side, supervisor side; max 50)
+POST /api/notices/read, /api/anm/notices/read {"ids":[int]} → {"unread":int}
 GET  /api/claim-form?month= → text/html printable monthly claim form (SAMPLE rates)
 POST /api/stt (multipart "audio") → {"transcript"}  | 503 {"error":"key not set"}   (AGENT C)
 POST /api/tts {"text","lang":"hi-IN"} → audio/wav    | 503 {"error":"key not set"}   (AGENT C)
@@ -147,7 +150,10 @@ Draft = {"draft_id","transcript",
 ConfirmResult = {"visit":Visit,"alerts":[Alert],"claim_lines":[Line],"earned_total":int,
   "text","speech"}   // e.g. "Yeh ANC visit aapke claim mein jud gayi." + alert first if any
 Alert = {"rule_id","household_id","text","speech","created_at"}
-Line  = {"id","visit_id","household_id","name","code","amount","status","note","created_at"}
+Line  = {"id","visit_id","household_id","name","code","amount","status","note","reply","created_at"}
+Notice = {"id","kind","visit_id","household_id","name","name_hi","visit_type","line_ids","amount","note","reply",
+          "created_at","read"}   // supervisor: danger|approval|answered; ASHA: approved|query. created_at is UTC ("...Z").
+          // Claims of one visit decided alike share one unread notice: reply to each id in line_ids.
 Visit = {"id","household_id","visit_type","pregnancy_month","child_age_days","symptoms",
          "services_given","referral_made","transcript","visit_date","client_id"}
 Errors: {"error": "<message>"} with a 4xx/5xx status.

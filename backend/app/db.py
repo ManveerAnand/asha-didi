@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS claim_lines (
     amount INTEGER NOT NULL,
     status TEXT NOT NULL,
     note TEXT,
+    reply TEXT,
     condition TEXT,
     condition_hi TEXT,
     due_date TEXT,
@@ -78,6 +79,18 @@ CREATE TABLE IF NOT EXISTS claim_lines (
 CREATE INDEX IF NOT EXISTS claims_by_month ON claim_lines (created_at);
 CREATE INDEX IF NOT EXISTS claims_by_household
     ON claim_lines (household_id, code, status);
+CREATE TABLE IF NOT EXISTS notices (
+    id INTEGER PRIMARY KEY,
+    audience TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    visit_id INTEGER NOT NULL REFERENCES visits(id),
+    line_ids TEXT NOT NULL DEFAULT '[]',
+    note TEXT,
+    reply TEXT,
+    created_at TEXT NOT NULL,
+    read INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS notices_by_audience ON notices (audience, read);
 CREATE TABLE IF NOT EXISTS faces (
     name TEXT NOT NULL,
     role TEXT NOT NULL,
@@ -114,6 +127,9 @@ CREATE TRIGGER IF NOT EXISTS changes_claim AFTER INSERT ON claim_lines BEGIN
 END;
 CREATE TRIGGER IF NOT EXISTS changes_claim_status AFTER UPDATE OF status ON claim_lines WHEN OLD.status != NEW.status BEGIN
     INSERT INTO changes (type, id) VALUES ('claim', NEW.id);
+END;
+CREATE TRIGGER IF NOT EXISTS changes_notice AFTER INSERT ON notices BEGIN
+    INSERT INTO changes (type, id) VALUES ('notice', NEW.id);
 END;
 CREATE TRIGGER IF NOT EXISTS changes_household AFTER INSERT ON households BEGIN
     INSERT INTO changes (type, id) VALUES ('household', NEW.id);
@@ -162,7 +178,7 @@ def create_tables():
             if name not in visit_columns:
                 db.execute(f"ALTER TABLE visits ADD COLUMN {name} TEXT NOT NULL DEFAULT '{default}'")
         claim_columns = {row["name"] for row in db.execute("PRAGMA table_info(claim_lines)")}
-        for name in ("condition", "condition_hi", "due_date", "payable_on"):
+        for name in ("condition", "condition_hi", "due_date", "payable_on", "reply"):
             if name not in claim_columns:
                 db.execute(f"ALTER TABLE claim_lines ADD COLUMN {name} TEXT")
         db.execute(
