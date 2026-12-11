@@ -64,6 +64,10 @@ LOCAL_FACES = """() => new Promise((resolve) => {
     request.onsuccess = () => { open.result.close(); resolve(request.result); };
   };
 })"""
+def descriptor_of(face):
+    return json.loads((ROOT / "web/qa/fixtures/face-descriptors.json").read_text())[face]
+
+
 SERVER_FACES = "async () => (await fetch('/api/faces', { headers: { 'X-Demo-Workspace': 'face' } })).json()"
 SCANNING = "कैमरे की तरफ़ देखिए"
 NEW = "आप नई हैं। अपना नाम बताइए?"
@@ -110,14 +114,14 @@ async def shot(page, name):
     print("screenshot", name)
 
 
-async def open_page(browser, errors, face, demo="face", **kwargs):
+async def open_page(browser, errors, face, demo="face", hash="", **kwargs):
     context = await browser.new_context(**PHONE, **kwargs)
     await context.add_init_script(CAMERA)
     await context.add_init_script(f"if (!localStorage.getItem('test-face')) localStorage.setItem('test-face', '{face}')")
     page = await context.new_page()
     page.on("pageerror", lambda err: errors.append(str(err)))
     page.on("console", lambda msg: errors.append(msg.text) if "Content Security Policy" in msg.text else None)
-    await page.goto(f"{BASE}/?demo={demo}")
+    await page.goto(f"{BASE}/?demo={demo}{hash}")
     return page
 
 
@@ -282,6 +286,67 @@ async def main():
                 await stranger.goto(f"{BASE}/?demo=face")
                 await expect(stranger.get_by_role("button", name="दीदी को जगाइए")).to_be_visible(timeout=30_000)
                 assert await stranger.locator(".supervisor-nav").count() == 0, "a stranger got into the Supervisor app"
+
+                # The claims link (#/anm) asks for a supervisor face. Two people are known on this workspace.
+                for name, role, face in (("रवि", "supervisor", "collins1"), ("गीता", "asha", "jemison1")):
+                    request = urllib.request.Request(f"{BASE}/api/faces", method="POST",
+                                                     data=json.dumps({"name": name, "role": role, "descriptor": descriptor_of(face)}).encode(),
+                                                     headers={"Content-Type": "application/json", "X-Demo-Workspace": "gate"})
+                    urllib.request.urlopen(request, timeout=10)
+                NO_BOARD = ".supervisor-nav, .anm-stats, .anm-card"
+
+                # nobody signed in: the bare link shows the intro, and typing the hash by hand does not get round it
+                bare = await open_page(browser, errors, "none", demo="gate", hash="#/anm")
+                await expect(bare.get_by_role("button", name="दीदी को जगाइए")).to_be_visible(timeout=30_000)
+                await bare.evaluate("location.hash = '#/'")
+                await bare.evaluate("location.hash = '#/anm'")
+                await bare.wait_for_timeout(500)
+                assert await bare.locator(NO_BOARD).count() == 0, "the bare link showed the claims"
+                await shot(bare, "link-bare-390")
+                await bare.context.close()
+
+                # a stranger on the link is scanned as a new face and gets the intro, not the board
+                stranger = await open_page(browser, errors, "chawla1", demo="gate", hash="#/anm")
+                await open_camera(stranger)
+                await expect(heading(stranger, NEW)).to_be_visible(timeout=30_000)
+                assert await stranger.locator(NO_BOARD).count() == 0, "a stranger got the claims through the link"
+                await stranger.context.close()
+
+                # a supervisor face opens the board; a reload in the same session does not scan again
+                sup = await open_page(browser, errors, "collins1", demo="gate", hash="#/anm")
+                await open_camera(sup)
+                await expect(heading(sup, "नमस्ते रवि जी!")).to_be_visible(timeout=30_000)
+                await expect(sup.locator(".supervisor-nav")).to_be_visible(timeout=10_000)
+                assert await sup.evaluate("location.hash") == "#/anm"
+                await shot(sup, "link-supervisor-390")
+                await sup.reload()
+                await expect(sup.locator(".supervisor-nav")).to_be_visible(timeout=10_000)
+                assert await sup.locator(".face").count() == 0, "the reload scanned again"
+                await sup.context.close()
+
+                # an ASHA on the link is sent to her own app with the hash cleared, and keeps her sign-in
+                asha = await open_page(browser, errors, "jemison1", demo="gate", hash="#/anm")
+                await open_camera(asha)
+                await expect(heading(asha, "नमस्ते गीता दीदी!")).to_be_visible(timeout=30_000)
+                await expect(asha.locator(".app--has-dock")).to_be_visible(timeout=10_000)
+                assert await asha.evaluate("location.hash") in ("", "#/"), "the link was not cleared"
+                assert await asha.locator(NO_BOARD).count() == 0
+                signed = await asha.evaluate("[localStorage.getItem('asha-didi:role'), localStorage.getItem('asha-didi:user')]")
+                assert signed[0] == "asha" and "गीता" in signed[1], signed
+                # opening the link from inside her app scans her again; back before the scan ends leaves her where she was
+                await asha.evaluate("location.hash = '#/anm'")
+                await expect(heading(asha, SCANNING)).to_be_visible(timeout=10_000)
+                assert await asha.locator(NO_BOARD).count() == 0, "an ASHA saw the claims while scanned"
+                await asha.evaluate("history.back()")
+                await expect(asha.locator(".app--has-dock")).to_be_visible(timeout=10_000)
+                assert await asha.evaluate("[localStorage.getItem('asha-didi:role'), localStorage.getItem('asha-didi:user')]") == signed
+                await asha.evaluate("location.hash = '#/anm'")
+                await expect(heading(asha, "नमस्ते गीता दीदी!")).to_be_visible(timeout=30_000)
+                await expect(asha.locator(".app--has-dock")).to_be_visible(timeout=10_000)
+                assert await asha.evaluate("location.hash") in ("", "#/")
+                assert await asha.locator(NO_BOARD).count() == 0
+                await shot(asha, "link-asha-390")
+                await asha.context.close()
                 await browser.close()
 
             assert not errors, f"page errors: {errors}"

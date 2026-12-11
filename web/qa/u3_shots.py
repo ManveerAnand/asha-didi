@@ -363,7 +363,10 @@ async def main():
                 await page.keyboard.press("Enter")
                 await page.locator('[data-tour="confirm"]').click(timeout=15_000)
                 await page.wait_for_selector(".result-card")
+                # the claims link needs a supervisor: sign in as one (already scanned this session), then open it
+                await page.evaluate("localStorage.setItem('asha-didi:role','supervisor'); sessionStorage.setItem('asha-didi:greeted','1')")
                 await page.goto(f"{BASE}/?demo=u3#/anm")
+                await page.reload()
                 await page.wait_for_selector(".anm-group")
                 await page.wait_for_timeout(2000)
                 await shot(page, "18-supervisor-1440")

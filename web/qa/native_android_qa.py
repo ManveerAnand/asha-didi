@@ -391,7 +391,9 @@ async def run_checks():
                 await expect(page6.get_by_role("heading", name="सुनीता देवी", level=1)).to_be_visible(timeout=10000)
                 await expect(page6.get_by_text("अगली जाँच")).to_be_visible(timeout=10000)
 
-                await page6.evaluate("location.hash = '#/anm'")
+                # The claims link needs a supervisor: sign in as one (already scanned this session) and open it.
+                await page6.evaluate("localStorage.setItem('asha-didi:role', 'supervisor'); sessionStorage.setItem('asha-didi:greeted', '1'); history.replaceState(null, '', location.pathname + location.search + '#/anm')")
+                await page6.reload()
                 await expect(page6.get_by_role("heading", name="महीने के दावे")).to_be_visible(timeout=10000)
                 await expect(page6.locator(".anm-card").first).to_be_visible(timeout=10000)
 

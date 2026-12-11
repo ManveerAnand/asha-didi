@@ -77,7 +77,7 @@ Replace `<TUNNEL>` with the `https://<random-words>.trycloudflare.com` URL print
 | Audience / Device | URL | Purpose |
 |---|---|---|
 | **ASHA Phone (primary stage demo)** | `<TUNNEL>/?demo=finale` | Hindi default, shared `finale` village on your laptop disk. |
-| **ANM Supervisor (judge / laptop)** | `<TUNNEL>/?demo=finale#/anm` | Shares the exact same `finale` village live — danger visits and claims logged on the ASHA phone appear immediately here. |
+| **ANM Supervisor (judge / laptop)** | `<TUNNEL>/?demo=finale#/anm` | Scan the supervisor face once when the tab opens (a reload keeps it open; a new tab or browser scans again). Shares the exact same `finale` village live — danger visits and claims logged on the ASHA phone appear immediately here. |
 | **Private judge sandbox** | `<TUNNEL>/` | Each judge gets their own isolated village cookie so they don't overwrite your stage village. |
 | **Testing / QA modes** | `<TUNNEL>/?demo=finale&engine=auto&debug=1` | Switch engine mode via `?engine=auto` (local-first default), `?engine=online` (force APIs), or `?engine=local` (zero API calls, airplane-mode simulation). Add `&debug=1` to see mode & mic diagnostics. |
 | **Public Backup (Render Free)** | `https://asha-didi.onrender.com/?demo=finale` | Public backup if the laptop loses Wi-Fi or the tunnel drops. |
@@ -100,7 +100,7 @@ Replace `<TUNNEL>` with the `https://<random-words>.trycloudflare.com` URL print
    ```powershell
    cloudflared tunnel --url http://127.0.0.1:3700
    ```
-2. **Note:** A quick tunnel generates a **new** `https://<new-words>.trycloudflare.com` URL each time it restarts. Your local server (`uvicorn`) and SQLite village (`finale`) are untouched — just open the new URL with `/?demo=finale` (and update the ANM tab to `/?demo=finale#/anm`).
+2. **Note:** A quick tunnel generates a **new** `https://<new-words>.trycloudflare.com` URL each time it restarts. Your local server (`uvicorn`) and SQLite village (`finale`) are untouched — just open the new URL with `/?demo=finale` (and update the ANM tab to `/?demo=finale#/anm`, then scan the supervisor face once).
 3. If your phone is already loaded and mid-visit when the tunnel drops, **keep going**: ASHA Didi automatically degrades to offline local-first mode, plays stitched Bulbul clips, fires local danger alerts, and saves the visit to IndexedDB.
 
 ### Case B: Venue Wi-Fi dies completely on the laptop

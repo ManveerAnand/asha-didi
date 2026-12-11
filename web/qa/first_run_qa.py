@@ -163,12 +163,18 @@ async def main():
                 assert await page.evaluate(STOPPED)
                 await shot(page, "supervisor-1280")
 
-                # Deep link opens the Supervisor app without a scan; leaving it returns to the scan.
-                page = await new_page(browser, errors, "localStorage.setItem('asha-didi:lang','hi')")
+                # The claims link needs a supervisor face: bare it shows the intro, and a supervisor scan opens the board.
+                page = await new_page(browser, errors, HINDI, TRACK_STREAMS)
                 await page.goto(f"{BASE}/?demo=first-run-link#/anm")
-                await supervisor_home(page)
-                await page.locator(".brand").click()
                 await expect(page.locator(".face")).to_be_visible()
+                assert await page.locator(".supervisor-nav").count() == 0, "the bare link showed the claims"
+                await long_press_orb(page)
+                await open_camera(page)
+                await expect(page.get_by_role("heading", name="नमस्ते सुशीला जी!")).to_be_visible(timeout=10_000)
+                await supervisor_home(page)
+                await page.reload()  # same session: no second scan
+                await supervisor_home(page)
+                assert await page.locator(".face").count() == 0
 
                 # No camera: the denied line, then the role picker.
                 page = await new_page(browser, errors, HINDI, NO_CAMERA)

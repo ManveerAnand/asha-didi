@@ -37,7 +37,7 @@ Roughly 10 lakh ASHAs make daily home visits to pregnant women, newborns, and yo
 ASHA Didi replaces manual register entry with a spoken loop:
 
 - **For ASHAs (`/`):** speak home visits in Hindi, Bhojpuri, or Hinglish; hear a clear read-back before saving; get immediate PHC referral alerts from a fixed clinical rule table; and track monthly earnings and pending follow-ups.
-- **For ANM supervisors (`/#/anm`):** review danger-flagged visits pinned at the top, track PHC referral status, approve routine claims, and open the printable monthly claim form (`/api/claim-form`).
+- **For ANM supervisors (`/#/anm`):** the link asks for a supervisor face once per browser session (a reload keeps you in; an ASHA face is sent to the ASHA app). Review danger-flagged visits pinned at the top, track PHC referral status, approve routine claims, and open the printable monthly claim form (`/api/claim-form`).
 
 ## 30-second demo flow
 
@@ -48,7 +48,7 @@ ASHA Didi replaces manual register entry with a spoken loop:
 3. Didi reads back every captured field in natural Hindi and shows editable chips. Change any field by voice (*"nahi, paanch mahine"*) or by tapping its chip, then confirm (*"Haan, likh dijiye"*). Nothing is saved until you confirm.
 4. If a danger sign matches the rule table, a red PHC referral banner appears with a 108 ambulance call button and referral tracker.
 5. Tap the earnings card or say *"Mera hisaab"* to see monthly totals, supervisor-approved amounts, and payments held up on pending follow-ups.
-6. Switch to **Supervisor** (`/#/anm`) to see the logged danger visit and claims in the same village workspace.
+6. Switch to **Supervisor** (`/#/anm`, scan a supervisor face once) to see the logged danger visit and claims in the same village workspace.
 
 ## Features
 
