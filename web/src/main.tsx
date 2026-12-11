@@ -1175,8 +1175,8 @@ function App() {
     if (actionLocked.current) return;
     orbLevel.current = 0;
     setLastHeard("");
-    // Hold or tap, the mic opens orb mode. The offline review sheet keeps its own screen.
-    if (!sheet) {
+    // Only a hold opens orb mode; a tap listens right here on the screen. The offline review sheet keeps its own screen.
+    if (!sheet && hold) {
       setFailure(null);
       setStage({ actions: [], replied: false, text: "", speech: "" });
     }
@@ -1233,8 +1233,8 @@ function App() {
   const micHold = useHold({
     canHold: !busy && phase !== "transcribing" && (!tourOpen || tourStep === 3 || tourStep === 4) && !listening.current,
     onTap: () => tapMic(), onHoldStart: holdMicStart, onHoldEnd: holdMicEnd,
-    // A short press becomes a tap turn: drop the empty hold quietly and keep listening until she stops talking.
-    onShortHold: () => { stopVoice(); tapMic(); },
+    // A short press becomes a tap turn: drop the empty hold and its orb, and listen in place until she stops talking.
+    onShortHold: () => { stopVoice(); setStage(null); tapMic(); },
   });
 
   async function allowNativeMic() {

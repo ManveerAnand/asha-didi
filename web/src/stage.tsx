@@ -26,14 +26,15 @@ export function useHold({ canHold, onTap, onHoldStart, onHoldEnd, onShortHold }:
   const held = useRef(false);
   const heldAt = useRef(0);
   const swallowClick = useRef(false);
-  const release = () => {
+  // The event's own timestamp is when the finger lifted, even if the first orb's shader kept the main thread busy.
+  const release = (event?: { timeStamp: number }) => {
     window.clearTimeout(timer.current);
     if (!held.current) return;
     held.current = false;
     // The click that follows this pointerup must not toggle listening again.
     swallowClick.current = true;
     window.setTimeout(() => { swallowClick.current = false; }, 50);
-    if (performance.now() - heldAt.current < SHORT_HOLD_MS) onShortHold();
+    if ((event?.timeStamp ?? performance.now()) - heldAt.current < SHORT_HOLD_MS) onShortHold();
     else onHoldEnd();
   };
   return {

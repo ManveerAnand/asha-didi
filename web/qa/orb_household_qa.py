@@ -96,32 +96,33 @@ async def orb_checks(browser, errors):
     await expect(stage).to_have_count(0, timeout=10_000)
     await finish(context, page, "orb-not-heard")
 
-    # A short tap opens orb mode too, and listens hands-free.
+    # A tap listens right here on the screen: no orb. Only a hold opens orb mode.
     context, page, touch = await open_app(browser, "orb-tap", errors)
     await page.evaluate("t => window.__fakeSpeech.push(t)", VISIT)
     await finger(touch, page, ".mic-button", 100)
-    await expect(page.locator(".stage")).to_be_visible()
     await page.wait_for_timeout(2500)
-    await expect(page.locator(".stage-footer .button--gold")).to_be_visible()
-    await shot(page, "5-orb-tap")
+    await expect(page.locator(".stage")).to_have_count(0)
+    await expect(page.locator(".readback")).to_contain_text("130/85", timeout=15_000)
+    await shot(page, "5-tap-in-place")
     await drop(context, page)
 
-    # A release just after the hold threshold, and a pointer the system takes away, both leave the orb up.
+    # A release just after the hold threshold is a tap too: the orb that rose for the hold goes away again.
     context, page, touch = await open_app(browser, "orb-edges", errors)
     await finger(touch, page, ".mic-button", 380)
     await page.wait_for_timeout(1500)
-    await expect(page.locator(".stage")).to_be_visible()
-    await page.locator(".stage-close").click()
     await expect(page.locator(".stage")).to_have_count(0)
+    await drop(context, page)
+    # A long hold that the system takes away still ends like a release, and the orb stays up.
+    context, page, touch = await open_app(browser, "orb-cancel", errors)
     box = await page.locator(".mic-button").bounding_box()
     await touch.send("Input.dispatchTouchEvent",
                      {"type": "touchStart", "touchPoints": [{"x": box["x"] + 40, "y": box["y"] + 40}]})
-    await page.wait_for_timeout(600)
+    await page.wait_for_timeout(1500)
     await touch.send("Input.dispatchTouchEvent", {"type": "touchCancel", "touchPoints": []})
     await page.wait_for_timeout(1500)
     await expect(page.locator(".stage")).to_be_visible()
     await drop(context, page)
-    print("OK orb mode: held turn, nothing heard, tap, short hold, cancelled touch")
+    print("OK orb mode: held turn, nothing heard, tap in place, short hold is a tap, cancelled long hold")
 
 
 async def household_checks(browser, errors):
@@ -150,10 +151,11 @@ async def household_checks(browser, errors):
     assert not calls, "drafted before she spoke"
     await expect(page.locator(".readback, .stage")).to_have_count(0)
     await page.evaluate("t => window.__fakeSpeech.push(t)", "BP 130/85, iron ki goli di")
+    # The button is a tap: she is heard right here, on the house screen, without the orb.
     await page.locator(".household-start").click()
-    await expect(page.locator(".stage")).to_be_visible()
-    await expect(page.locator(".stage")).to_contain_text("130/85", timeout=10_000)
-    await expect(page.locator(".stage")).to_contain_text("ललिता")
+    await expect(page.locator(".readback")).to_contain_text("130/85", timeout=10_000)
+    await expect(page.locator(".readback")).to_contain_text("ललिता")
+    await expect(page.locator(".stage")).to_have_count(0)
     await page.wait_for_timeout(1200)
     await shot(page, "7-house-after-button")
     await finish(context, page, "household-recap")
