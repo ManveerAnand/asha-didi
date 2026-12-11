@@ -268,6 +268,14 @@ async def main():
                 await later.goto(f"{BASE}/?demo=face")
                 await expect(heading(later, "नमस्ते रवि जी!")).to_be_visible(timeout=30_000)
                 await expect(later.locator(".supervisor-nav")).to_be_visible(timeout=10_000)
+
+                # Access control: a stranger on a later launch gets the first-run intro, not Ravi's app.
+                await later.evaluate("localStorage.setItem('test-face', 'chawla1')")  # never enrolled
+                stranger = await page.context.new_page()
+                stranger.on("pageerror", lambda err: errors.append(str(err)))
+                await stranger.goto(f"{BASE}/?demo=face")
+                await expect(stranger.get_by_role("button", name="दीदी को जगाइए")).to_be_visible(timeout=30_000)
+                assert await stranger.locator(".supervisor-nav").count() == 0, "a stranger got into the Supervisor app"
                 await browser.close()
 
             assert not errors, f"page errors: {errors}"

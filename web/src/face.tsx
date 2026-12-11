@@ -106,7 +106,7 @@ function greetingAudio(text: string) {
 
 const greeted = () => { try { return sessionStorage.getItem(GREETED_KEY) === "1"; } catch { return true; } };
 
-function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback?: Role }) {
+function FaceScan({ onRole, fallback, onStranger }: { onRole: (role: Role) => void; fallback?: Role; onStranger?: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const orbBox = useRef<HTMLDivElement>(null);
   // She says hello and shows what she does before asking for the camera; a tap skips. Only the quick scan of a
@@ -175,13 +175,12 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
     onRole(role);
   }
 
-  // A later launch never stops at a question: an unknown face or a blocked camera keeps the last role.
-  // She still gets a welcome instead of a jump cut: by name when no face was seen (her phone, her name),
-  // without a name when the face was a stranger's.
+  // A later launch lets in only a recognised face. A stranger, or no face at all, starts the first-run intro;
+  // only a blocked camera keeps the last role, greeted by name, so a broken camera never locks her out.
   useEffect(() => {
-    if (fallback && (step === "pick" || step === "new" || step === "denied")) {
-      setFound({ role: fallback, name: step === "new" ? "" : signedInName(fallback) ?? "" });
-    }
+    if (!fallback) return;
+    if (step === "pick" || step === "new") onStranger?.();
+    else if (step === "denied") setFound({ role: fallback, name: signedInName(fallback) ?? "" });
   }, [step]);
 
   async function listen() {
@@ -365,7 +364,9 @@ export function RoleGate({ asha }: { asha: ReactNode }) {
   setActiveLang(readSavedLang() ?? getActiveLang());
   applyTextScale(readTextScale());
   if (!quick && (anmLink || role === "supervisor")) return <Suspense fallback={null}><Supervisor /></Suspense>;
-  return <FaceScan fallback={quick ? role ?? undefined : undefined} onRole={(next) => {
+  // keyed so a stranger on the quick path remounts into the full intro instead of keeping the scan's state
+  return <FaceScan key={quick ? "quick" : "full"} fallback={quick ? role ?? undefined : undefined}
+    onStranger={() => { setQuick(false); setRole(null); }} onRole={(next) => {
     write(ROLE_KEY, next);
     forget(NEXT_KEY);
     try { sessionStorage.setItem(GREETED_KEY, "1"); } catch { /* storage unavailable */ }
