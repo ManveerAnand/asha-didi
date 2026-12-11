@@ -1,7 +1,9 @@
 /* Live cards (live.tsx), styled from proto-C. Each fact is a point; its chip and its card row cross-fade on it. */
 .live { position: relative; flex: 1; min-height: 0; color: #1f2a37; --pop: cubic-bezier(0.3, 1.4, 0.5, 1); }
 .live-cluster { position: relative; z-index: 2; height: 100%; overflow: visible; transform-origin: 50% 30%; }
-.live--card .live-cluster { overflow-y: auto; overflow-x: clip; }
+.live--card .live-cluster { overflow-y: auto; overflow-x: clip; scrollbar-width: none; }
+/* Still scrolls when a long visit needs it; a chip landing must not flash a desktop scrollbar. */
+.live--card .live-cluster::-webkit-scrollbar { display: none; }
 .live-area { position: relative; height: 100%; min-height: var(--paper); container-type: inline-size; }
 .live-paper {
   position: absolute; inset: 0 0 auto; height: var(--paper); overflow: hidden; border: 1px solid #eadfcb; border-radius: 22px; background: #fffdf8;
