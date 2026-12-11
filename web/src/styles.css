@@ -834,6 +834,7 @@ textarea { resize: vertical; }
 .stat { display: grid; gap: var(--space-1); padding: var(--space-3); }
 .stat > span { font-size: var(--text-sm); font-weight: 600; color: var(--ink-secondary); }
 .stat strong { font-size: var(--text-xl); font-weight: 700; }
+.stat--focus { box-shadow: 0 0 0 3px var(--action-border); } /* she asked about the supervisor's approval */
 .stat--ok { color: var(--ok); background: var(--ok-soft); border-color: var(--ok-border); }
 .stat--ok > span { color: var(--ok); }
 .follow-up { display: grid; gap: var(--space-2); }

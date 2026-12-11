@@ -1,11 +1,15 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type HisaabData, type Household } from "./api";
 import { cleanDisplaySpeech, formatMonthYear, formatWhatsappSummary, getActiveLang, lookupHouseholdName, t } from "./i18n";
 import { claimLabel, Icon, money, Notice, RateSource, SkeletonList, Status, useCountUp } from "./ui";
 
-export function Hisaab({ data, households, failed, onRetry, onSpeak, busy }: {
-  data: HisaabData | null; households: Household[]; failed: boolean; onRetry: () => void; onSpeak: () => void; busy: boolean;
+export function Hisaab({ data, households, failed, onRetry, onSpeak, busy, approvalsAsked }: {
+  data: HisaabData | null; households: Household[]; failed: boolean; onRetry: () => void; onSpeak: () => void; busy: boolean; approvalsAsked: boolean;
 }) {
+  const waitingRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (approvalsAsked) waitingRef.current?.scrollIntoView({ block: "center" });
+  }, [approvalsAsked, !data]);
   const [copyStatus, setCopyStatus] = useState("");
   const lang = getActiveLang();
   const earned = useCountUp(data?.earned ?? 0);
@@ -54,7 +58,7 @@ export function Hisaab({ data, households, failed, onRetry, onSpeak, busy }: {
         <span>{t("hisaabApproved")}</span>
         <strong className="num">{money(data.approved)}</strong>
       </div>
-      <div className="card stat">
+      <div ref={waitingRef} className={`card stat${approvalsAsked ? " stat--focus" : ""}`}>
         <span>{t("hisaabAwaiting")}</span>
         <strong className="num">{money(data.awaiting_anm)}</strong>
       </div>

@@ -103,6 +103,9 @@ TOOLS = [
     tool("add_household", "Prepare a new household for verbal confirmation. Include both scripts for the name.",
          {"fields": object_schema(HOUSE_SCHEMA, "name", "name_hi", "category")}, "fields"),
     tool("cancel_draft", "Discard the active draft after an explicit request to discard it.", {}),
+    tool("navigate", "Go to a screen when she asks: home, settings, anm (her claims waiting for the supervisor) or back. "
+         "Money is get_hisaab and a house is get_household.",
+         {"to": {"type": "string", "enum": ["home", "settings", "anm", "back"]}}, "to"),
 ]
 
 
@@ -486,6 +489,8 @@ class Turn:
         self.filler = False
         self.unclear = False
         self.silent = False
+        self.navigated = False
+        self.recapped = False
         self.tool_results = []
 
     def say(self, reply, action=None, *, expect_reply=False, unclear=False, silent=False):
@@ -783,6 +788,7 @@ class Turn:
             # Opening a house by voice sounds the same as opening it by tap, and her next words are about it.
             reply = recap_line(detail)
             self.state["open_house"] = id
+            self.recapped = True
         self.say(reply, action)
         detail["household"] = {key: value for key, value in household.items() if key != "phone_last4"}
         return detail
@@ -875,6 +881,29 @@ class Turn:
         self.state.pop("confirm_prompted", None)
         self.write = ("confirm", force)
         return {"accepted": True}
+
+    def navigate(self, to):
+        self.navigated = True
+        self.state.pop("open_house", None)
+        self.state.pop("awaiting_next_house", None)
+        if to == "home":
+            self.say(pair("Home screen par aa gayi.", "होम स्क्रीन पर आ गई।"), {"type": "show_today", "today": routes.today()})
+        elif to == "anm":
+            # This voice is the ASHA's: the approvals screen is the supervisor's, so she gets her own hisaab.
+            summary = routes.hisaab()
+            waiting = len({line["visit_id"] for line in summary["lines"] if line["status"] == "awaiting_anm"})
+            count = number(waiting)
+            reply = pair("Supervisor ki manzoori ke liye abhi kuch baaki nahi.", "सुपरवाइज़र की मंज़ूरी के लिए अभी कुछ बाकी नहीं।")
+            if waiting:
+                one = waiting == 1
+                reply = pair(f"Supervisor ki manzoori ke liye {count['text']} visit baaki {'hai' if one else 'hain'}.",
+                             f"सुपरवाइज़र की मंज़ूरी के लिए {count['speech']} {'मुलाकात बाकी है' if one else 'मुलाकातें बाकी हैं'}।")
+            self.say(reply, {"type": "show_hisaab", "hisaab": summary, "focus": "approvals"})
+        else:
+            reply = (pair("Settings khol rahi hoon.", "सेटिंग्स खोल रही हूँ।") if to == "settings"
+                     else pair("Peeche ja rahi hoon.", "पीछे जा रही हूँ।"))
+            self.say(reply, {"type": "navigate", "to": to})
+        return {"opened": to}
 
     def get_today(self, period=None):
         schedule, reply = schedule_reply(self.transcript, period)

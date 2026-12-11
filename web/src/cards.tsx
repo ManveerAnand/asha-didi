@@ -1,8 +1,8 @@
 // Paper slips and reading chips, built only from what the brain already returned.
 import type { CSSProperties, ReactNode } from "react";
 import type { ConversationAction, Household, Readings, VisitType } from "./api";
-import { displayName, displaySpoken, getActiveLang, lookupHouseholdName, t, type StringKey } from "./i18n";
-import { Icon, money, serviceLabel, symptomLabel, useCountUp, visitTypeMeta } from "./ui";
+import { displayName, displaySpoken, displayTodayReason, getActiveLang, lookupHouseholdName, t, type StringKey } from "./i18n";
+import { Icon, money, serviceLabel, shortDate, symptomLabel, useCountUp, visitTypeMeta } from "./ui";
 import { urgencyOf } from "./today";
 
 type Risk = "ok" | "watch" | "danger";
@@ -91,9 +91,11 @@ export function replyCards(actions: ConversationAction[], households: Household[
       if (total) money_("resultClaimAdded", total);
       money_("homeEarnedLabel", earned_total);
     } else if (action.type === "show_hisaab") {
+      // asked for the supervisor's part: what waits for approval comes first
+      if (action.focus) money_("hisaabAwaiting", action.hisaab.awaiting_anm);
       money_("homeEarnedLabel", action.hisaab.earned);
       money_("hisaabApproved", action.hisaab.approved);
-      money_("hisaabAwaiting", action.hisaab.awaiting_anm);
+      if (!action.focus) money_("hisaabAwaiting", action.hisaab.awaiting_anm);
     } else if (action.type === "show_today") {
       for (const item of action.today.items.filter((item) => !item.done_today).slice(0, 4)) {
         slips.push({ kind: urgencyOf(item) === "danger" ? "danger" : undefined,
@@ -101,6 +103,22 @@ export function replyCards(actions: ConversationAction[], households: Household[
       }
     } else if (action.type === "show_household" || action.type === "household_added") {
       who(displayName(action.household, lang), action.household.summary_text && lang !== "hi" ? action.household.summary_text : "");
+      if (action.type === "household_added") continue;
+      // danger first, then the last visit, then what is due
+      if (action.open_alerts?.length) slips.push({
+        kind: "danger",
+        body: <><h3><Icon name="warning" size={22} /> {t("dangerTitle")}</h3>
+          {action.open_alerts.map((alert) => <p key={alert.id}>{displaySpoken(alert, lang)}</p>)}</>,
+      });
+      const last = action.recent_visits[0];
+      if (last) slips.push({ body: <>
+        <h3>{t("desktopLastVisit", { date: shortDate(last.visit_date) })}</h3>
+        <p>{[visitTypeMeta(last.visit_type).label, ...last.symptoms.map(symptomLabel), ...last.services_given.map(serviceLabel)].join(", ")}</p>
+        <ReadingChips readings={last.readings} visitType={last.visit_type} />
+      </> });
+      const due = action.next_due;
+      if (due) slips.push({ body: <><h3>{t("householdNextDue")}</h3>
+        <strong className="slip-name">{visitTypeMeta(due.kind).label}</strong><p>{displayTodayReason(due, lang)}</p></> });
     }
   }
   return slips.map(({ kind, body }, index) => <Slip key={index} index={index} kind={kind}>{body}</Slip>);

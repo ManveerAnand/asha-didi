@@ -13,6 +13,7 @@ import {
   displayName, displaySpoken, formatTime, lookupHouseholdName,
   readSavedLang, sampleAt, saveLang, setActiveLang, t, type Lang,
 } from "./i18n";
+import { namesNobody, navTarget, openRequest, reportRequest } from "./nlu/nav.ts";
 import { draftFrom, type OfflineDraft } from "./nlu/speech.ts";
 import { numberWordsHi } from "./nlu/numbers.ts";
 import { localVisitTime, offlineAlerts, readCache, visitId, visitQueue, writeCache } from "./offline";
@@ -235,6 +236,9 @@ function App() {
   const voiceEpoch = useRef(0);
   const sessionId = useRef<string | null>(null);
   const activePage = useRef(page);
+  const shownScreen = useRef({ page, household: householdId });
+  const previousScreen = useRef(shownScreen.current); // where "wapas jao" goes
+  const [approvalsAsked, setApprovalsAsked] = useState(false); // hisaab marks what waits for the supervisor
   const todayScroll = useRef<number | null>(null);
   const actionLocked = useRef(false);
   const syncRunning = useRef(false);
@@ -324,8 +328,26 @@ function App() {
       : next === "hisaab" || next === "anm" ? `#/${next}` : "#/";
     if (window.location.hash !== hash) window.history.pushState(null, "", hash);
     activePage.current = next;
+    remember(next, nextHousehold);
     setPage(next);
     setHouseholdId(nextHousehold);
+  }
+
+  function remember(page: Page, household: number | null) {
+    if (shownScreen.current.page === page && shownScreen.current.household === household) return;
+    if (page !== "hisaab") setApprovalsAsked(false);
+    previousScreen.current = shownScreen.current;
+    shownScreen.current = { page, household };
+  }
+
+  /** The screen she was on before, or home. */
+  function goBack() {
+    const { page, household } = previousScreen.current;
+    if (page === "hisaab") openHisaabScreen();
+    else if (page === "household" && household !== null) {
+      openedByVoice.current = household; // Didi is saying she is going back; no recap over it
+      setScreen("household", household);
+    } else setScreen("home");
   }
 
   function goHome() {
@@ -389,7 +411,7 @@ function App() {
 
   function moveTour(step: number) {
     tourStage.current = step;
-    if (step === 2) setTourSample(undefined);
+    if (step === 3) setTourSample(undefined);
     setTourStep(step);
   }
 
@@ -402,7 +424,7 @@ function App() {
       setTourSaved(false);
       setPanels([]);
     }
-    if (step !== 3 && step < 6) {
+    if (step !== 4 && step < 7) {
       goHome();
       setPanels([]);
     }
@@ -411,7 +433,7 @@ function App() {
   }
 
   useEffect(() => {
-    if (!tourOpen || tourStep !== 2) return;
+    if (!tourOpen || tourStep !== 3) return;
     setTourSample(undefined);
     if (!online) { setTourSample(null); return; }
     if (!today?.date || !households.length) return;
@@ -437,7 +459,7 @@ function App() {
   }, [tourOpen, tourStep, online, today?.date, households]);
 
   function runTourSample() {
-    if (tourStage.current !== 2 || !tourSample) return;
+    if (tourStage.current !== 3 || !tourSample) return;
     submit(`${tourSample.name}, ${tourSample.pregnancy_month} mahine, BP check kiya`, undefined, true, true);
   }
 
@@ -668,9 +690,56 @@ function App() {
     void sayOffline(line, false);
   }
 
+  /** Orb mode without the server: the same cards, from what the phone has saved. */
+  function offlineCards(action: ConversationAction) {
+    setStage((open) => open && { ...open, actions: [action], replied: true, text: "", speech: "" });
+  }
+
   function offlineHeard(transcript: string) {
     const pending = offlineTurnRef.current;
     setLastHeard(transcript);
+    const target = navTarget(transcript);
+    if (target) {
+      setSheet(null);
+      if (target === "settings") setSheet("settings");
+      else if (target === "anm") {
+        setScreen("hisaab");
+        setApprovalsAsked(true);
+        void loadHisaab();
+        const saved = hisaab ?? readCache<HisaabData>("hisaab");
+        if (saved) {
+          const waiting = new Set(saved.lines.filter((line) => line.status === "awaiting_anm").map((line) => line.visit_id)).size;
+          const line = waiting
+            ? { text: `Supervisor ki manzoori ke liye ${waiting} visit baaki.`, speech: `सुपरवाइज़र की मंज़ूरी के लिए ${waiting} मुलाकात बाकी।` }
+            : { text: "Supervisor ki manzoori ke liye abhi kuch baaki nahi.", speech: "सुपरवाइज़र की मंज़ूरी के लिए अभी कुछ बाकी नहीं।" };
+          offlineCards({ type: "show_hisaab", hisaab: saved, focus: "approvals" });
+          void sayOffline(line, false);
+        }
+      } else {
+        if (target === "back") goBack();
+        else setScreen("home");
+        setStage(null);
+      }
+      return;
+    }
+    const asksReport = reportRequest(transcript);
+    if (asksReport || openRequest(transcript)) {
+      const { fields } = draftFrom(transcript, households);
+      const open = activePage.current === "household" && namesNobody(transcript) ? householdIdFromHash() : null;
+      const id = fields.beneficiary_id ?? open;
+      if (id !== null) {
+        setSheet(null);
+        setStage(null);
+        if (householdIdFromHash() !== id) setScreen("household", id);
+        return;
+      }
+      if (asksReport) {
+        const ask = { text: "Kiski pichhli visit?", speech: "किसकी पिछली विज़िट?" };
+        setStage((open) => open && { ...open, replied: true, miss: true, text: displaySpoken(ask, langRef.current), speech: ask.speech });
+        void sayOffline(ask, false);
+        return;
+      }
+    }
     if (!pending) {
       if (/\b(hisaab|hisab|earning|earnings|kamai|paise)\b|हिसाब|कमाई|पैसे/iu.test(transcript)) {
         setSheet(null);
@@ -678,15 +747,17 @@ function App() {
         window.scrollTo(0, 0);
         void loadHisaab();
         const currentHisaab = hisaab ?? readCache<HisaabData>("hisaab");
+        if (currentHisaab) offlineCards({ type: "show_hisaab", hisaab: currentHisaab });
         if (currentHisaab?.speech) void sayOffline({ text: currentHisaab.text, speech: currentHisaab.speech }, false);
         return;
       }
-      if (/\b(aaj kahan|today'?s?\s+homes?)\b|आज\s+कहाँ/iu.test(transcript)) {
+      if (/\b(aaj kahan|aaj ke ghar|today'?s?\s+homes?)\b|आज\s+(?:कहाँ|के\s+घर)/iu.test(transcript)) {
         setSheet(null);
         setScreen("home");
         window.scrollTo(0, 0);
         void loadToday();
         const currentToday = today ?? readCache<Today>("today");
+        if (currentToday) offlineCards({ type: "show_today", today: currentToday });
         if (currentToday?.speech) void sayOffline({ text: currentToday.text, speech: currentToday.speech }, false);
         return;
       }
@@ -742,12 +813,13 @@ function App() {
       setStage(null);
       const guide = tourStage.current;
       if (guide >= 0 && !(guide === 1 && (next === "household" || next === "home"))
-        && !(guide === 4 && (next === "hisaab" || next === "home")) && !(guide === 5 && next === "anm")) {
+        && !(guide === 5 && (next === "hisaab" || next === "home")) && !(guide === 6 && next === "anm")) {
         closeTour(false);
       }
       if (guide === 1 && previous === "household" && next === "home") moveTour(2);
       if (previous === "home" && next === "household") todayScroll.current = window.scrollY;
       activePage.current = next;
+      remember(next, householdIdFromHash());
       setPage(next);
       setHouseholdId(householdIdFromHash());
       if (next === "hisaab") void loadHisaab();
@@ -786,7 +858,7 @@ function App() {
   }, [confirmedHousehold, desktop, page, today]);
 
   async function capture(auto: boolean, hold = false) {
-    if (tourOpen && tourStage.current !== 2 && tourStage.current !== 3) return;
+    if (tourOpen && tourStage.current !== 3 && tourStage.current !== 4) return;
     const epoch = stopVoice();
     const controller = new AbortController();
     const activeListen = { controller, stopped: false };
@@ -804,11 +876,11 @@ function App() {
             onPartial: (text) => { if (!controller.signal.aborted) setPartial(heardText(text)); },
           });
           if (epoch === voiceEpoch.current && transcript.trim()) {
-            if (tourStage.current === 2) {
+            if (tourStage.current === 3) {
               const name = tourSample?.aliases.find((alias) => /^[a-z]+$/i.test(alias)) ?? tourSample?.name.split(" ")[0];
               if (name && (transcript.toLowerCase().includes(name.toLowerCase()) || transcript.includes(tourSample!.name_hi.split(" ")[0]))) runTourSample();
               else setVoiceMessage(t("tourPracticeMismatch", undefined, langRef.current));
-            } else if (tourStage.current === 3) {
+            } else if (tourStage.current === 4) {
               if (/^(haan|han|yes|हाँ|हां|सही है|sahi hai)(?:\s+(?:didi|दीदी))?[.!।]*$/iu.test(transcript.trim())) submit("haan darj karo");
               else setVoiceMessage(t("tourPracticeConfirmHint", undefined, langRef.current));
             } else submit(transcript.trim());
@@ -912,6 +984,7 @@ function App() {
           break;
         case "show_hisaab":
           applyHisaab(action.hisaab);
+          setApprovalsAsked(action.focus === "approvals");
           nextPage = infoPage = "hisaab";
           nextPanels ??= [];
           break;
@@ -924,6 +997,12 @@ function App() {
           nextPanels ??= [];
           setHouseholdAdded(action.type === "household_added" ? nextHousehold : null);
           if (action.type === "household_added") void cacheChecklist();
+          break;
+        case "navigate":
+          // goBack() moves by itself; nextPage stays put so nothing below moves again.
+          setStage(null);
+          if (action.to === "settings") setSheet("settings");
+          else goBack();
           break;
         case "cancelled":
           nextPage = "home";
@@ -946,7 +1025,7 @@ function App() {
     const screen = activePage.current === "anm" ? "home" : activePage.current;
     const draft = pendingDraft(panels);
     const guide = tourStage.current;
-    const guided = guide === 2 || guide === 3;
+    const guided = guide === 3 || guide === 4;
     if ((!online || isLocalOnlyMode()) && !guided) {
       stopVoice();
       setBrain("rules");
@@ -961,6 +1040,9 @@ function App() {
       const epoch = stopVoice();
       setLastHeard(transcript);
       setLastReply("");
+      // After a recap, the visit she now speaks builds its cards from nothing, like any other.
+      setStage((open) => open && (open.actions.some((action) => action.type === "show_household")
+        ? { actions: [], replied: false, text: "", speech: "" } : open));
       const previous = saving ? await api.household(target) : null;
       let response: ConversationReply;
       // Show & play a short "ek second…" cue ONLY if the model takes > 1.5 s.
@@ -1006,23 +1088,23 @@ function App() {
       const openedDraft = response.actions.find((action) => action.type === "show_draft");
       const beneficiary = openedDraft?.draft.fields.beneficiary_id;
       const confirmed = response.actions.find((action) => action.type === "confirmed");
-      if (guide === 2) {
+      if (guide === 3) {
         const fields = openedDraft?.draft.fields;
         if (!fields || beneficiary !== tourSample?.id || fields.visit_type !== "ANC" || fields.symptoms.length
           || !fields.services_given.includes("bp_check") || openedDraft.draft.missing.length) {
           throw new Error("The practice draft did not match the prepared sample");
         }
-        moveTour(3);
-      } else if (guide === 3 && response.actions.some((action) => action.type === "duplicate")) {
+        moveTour(4);
+      } else if (guide === 4 && response.actions.some((action) => action.type === "duplicate")) {
         if (target != null) tourUsed.current.add(target);
         setPanels([]);
         goHome();
-        moveTour(2);
+        moveTour(3);
         setVoiceMessage(t("tourPracticeDuplicate", undefined, langRef.current));
         return;
-      } else if (guide === 3 && confirmed) {
+      } else if (guide === 4 && confirmed) {
         setTourSaved(confirmed.result.claim_lines.length > 0);
-        moveTour(4);
+        moveTour(5);
       }
       if (selectedHousehold !== undefined && beneficiary != null && beneficiary !== selectedHousehold) {
         throw new Error("Unexpected household in draft");
@@ -1032,7 +1114,7 @@ function App() {
       setBrain(response.brain);
       setSheet(null);
       setTypingSeed("");
-      const expect = response.expect_reply && !(guide === 3 && confirmed);
+      const expect = response.expect_reply && !(guide === 4 && confirmed);
       setExpectReply(expect);
       setPrompt(expect && !response.silent ? nextPrompt(response, langRef.current) : "");
       const readToday = applyReply(response);
@@ -1048,7 +1130,7 @@ function App() {
         // A house she opened by voice is listened to once Didi has said where it stands.
         const openedHouse = !openedDraft && response.actions.some((action) => action.type === "show_household");
         void say(response.reply, expect || openedHouse || (selectedHousehold !== undefined && beneficiary === selectedHousehold),
-          epoch, readToday, guide === 2, confirmed?.result.alerts[0]);
+          epoch, readToday, guide === 3, confirmed?.result.alerts[0]);
       }
     }, isSample ? t("sampleFailed", undefined, langRef.current) : undefined);
   }
@@ -1149,7 +1231,7 @@ function App() {
   }
 
   const micHold = useHold({
-    canHold: !busy && phase !== "transcribing" && (!tourOpen || tourStep === 2 || tourStep === 3) && !listening.current,
+    canHold: !busy && phase !== "transcribing" && (!tourOpen || tourStep === 3 || tourStep === 4) && !listening.current,
     onTap: () => tapMic(), onHoldStart: holdMicStart, onHoldEnd: holdMicEnd,
   });
 
@@ -1214,7 +1296,7 @@ function App() {
   }
 
   useEffect(() => {
-    if (!desktop || page === "anm" || sheet || (tourOpen && tourStep !== 2 && tourStep !== 3)) return;
+    if (!desktop || page === "anm" || sheet || (tourOpen && tourStep !== 3 && tourStep !== 4)) return;
     const keyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
       if (event.key === "Escape" && (listening.current || phase !== "idle" || stage)) {
@@ -1313,7 +1395,7 @@ function App() {
       onStart={(household) => void startVisit(household)} /></Suspense>}
     {page === "hisaab" && <Suspense fallback={null}><Hisaab
       data={hisaab} households={households} failed={hisaabFailed} onRetry={() => void loadHisaab()} onSpeak={() => submit("Mera hisaab")}
-      busy={busy || !online}
+      busy={busy || !online} approvalsAsked={approvalsAsked}
     /></Suspense>}
   </>;
 
@@ -1336,7 +1418,7 @@ function App() {
   const desktopScreen = desktop && page !== "anm";
   const practiceAudioKey = tourSample?.aliases.find((alias) => /^[a-z]+$/i.test(alias)) ?? tourSample?.name.split(" ")[0];
   const practiceDisplayName = tourSample ? displayName(tourSample, lang).split(" ")[0] : undefined;
-  const guideTryBox = desktop && tourStep === 2 && !!practiceDisplayName && !!voiceMessage && phase === "idle";
+  const guideTryBox = desktop && tourStep === 3 && !!practiceDisplayName && !!voiceMessage && phase === "idle";
   const sheetTitles: Record<InputSheet, string> = {
     samples: t("sheetExamples"),
     typing: t("sheetTyping"),
@@ -1474,6 +1556,7 @@ function App() {
       speech={stage.speech} cards={replyCards(stage.actions, households)} footer={showLive && livePhase === "sealed" ? undefined : stageFooter}
       live={showLive && <LiveCard facts={facts} phase={livePhase} date={today ? shortDate(today.date) : ""} visits={today?.items ?? []} onLanded={landed} />}
       ask={showLive && livePhase === "card" ? t("liveAsk") : undefined} mode={replyMode}
+      keepCards={stage.replied && stage.actions.some((action) => action.type === "show_household")}
       onMode={chooseReplyMode} onClose={closeStage} hold={micHold} />}
     {showMicRationale && <Suspense fallback={null}><MicRationaleDialog onAllow={() => void allowNativeMic()} onUseForm={declineNativeMic} /></Suspense>}
     {tourOpen && <Suspense fallback={null}><GuidedTour index={tourStep} onMove={guideTo} onClose={closeTour} todayReady={Boolean(today)}

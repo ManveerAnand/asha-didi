@@ -49,6 +49,49 @@ VACCINE_QUERY = "kitne teeke|kitne tike|kitna teeka|कितने टीके
 PRONOUN_REF = "uska|uski|uske|usko|unka|unki|unke|unko|unhe|unhein|उसका|उसकी|उसके|उसको|उनका|उनकी|उनके|उनको|उन्हें|उन्हे|उनकर|ओकर"
 
 
+def _core(transcript):
+    text = re.sub(r"ए\s*एन\s*एम|\ba\.?\s*n\.?\s*m\b", "anm", transcript, flags=re.I)
+    return [lex.normalize_token(word) for word in lex.tokenize(text) if word != "|"]
+
+
+def nav_target(transcript):
+    """The screen she asked for, only when the whole utterance is a navigation command."""
+    tokens = set(_core(transcript))
+    fillers = lex.normalized_set(lex.NAV_FILLERS)
+    targets = {name: lex.normalized_set(words) for name, words in lex.NAV_TARGETS.items()}
+    if not tokens or tokens - fillers.union(*targets.values()):
+        return None
+    return next((name for name, words in targets.items() if tokens & words), None)
+
+
+def report_request(transcript):
+    """She wants to see a house's report or last visit, not to narrate one."""
+    words = lex.tokenize(transcript)
+    if not lex.contains(words, lex.REPORT_CUES) or classify(transcript) in {"hisaab", "today_list", "cancel"}:
+        return False
+    if symptoms_in(words)[1] or any(lex.contains(words, forms) for forms in lex.SERVICES.values()):
+        return False
+    if re.match(ADD, transcript, re.I):
+        return False
+    return ("?" in transcript or lex.contains(words, lex.ASK_CUES)
+            or (len(_core(transcript)) <= 5 and not lex.contains(words, lex.TOLD_VERBS)))
+
+
+def open_request(transcript):
+    """Asking to open a house ("X ke ghar ko khol dijiye"), with no visit facts in it."""
+    words = lex.tokenize(transcript)
+    if not (lex.contains(words, lex.OPEN_CUES) or lex.contains(words, lex.HOUSE_SHOW)):
+        return False
+    if len(_core(transcript)) > 10 or re.match(ADD, transcript, re.I):
+        return False
+    return not (symptoms_in(words)[1] or any(lex.contains(words, forms) for forms in lex.SERVICES.values()))
+
+
+def names_nobody(transcript):
+    """No unrecognised word is left over, so "pichli visit" can mean the house already open."""
+    return not set(_core(transcript)) - lex.normalized_set(lex.REPORT_FILLERS)
+
+
 def is_work_query(transcript, intent):
     return (intent in {"hisaab", "today_list"} or household_question(transcript)
             or lex.contains(lex.tokenize(transcript), VACCINE_QUERY))

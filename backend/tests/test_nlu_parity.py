@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from app.brain.rules_brain import names_nobody, nav_target, open_request, report_request
 from app.main import app
 from app.nlu.extract import apply_correction, extract
 from app.routes import draft_details, prepare_draft
@@ -49,3 +50,22 @@ def test_typescript_extractor_matches_python(village):
     mismatches = [(text, {k: want[k] for k in KEYS}, {k: got[k] for k in KEYS}) for text, want, got in mismatches
                   if {k: want[k] for k in KEYS} != {k: got[k] for k in KEYS}]
     assert not mismatches, json.dumps(mismatches, ensure_ascii=False, indent=1)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is needed to run the TypeScript extractor")
+def test_typescript_screen_requests_match_python():
+    phrases = [
+        "home pe jao", "होम पर चलो", "wapas jao", "पीछे जाओ", "settings kholo", "सेटिंग्स खोलो", "supervisor wala dikhao",
+        "सुपरवाइज़र वाला दिखाओ", "ए एन एम दिखाओ", "wapas home jao", "Lalita ke ghar se wapas aayi", "mandir ke peeche",
+        "Lalita ki report dikhao", "ललिता की जानकारी", "pichli visit dikhao", "Lalita ko family planning ki jaankari di",
+        "pichli visit ke baad Lalita ko bukhar hai", "Lalita ka ghar kholo", "ललिता जी का घर खोल दीजिए", "naya ghar jodo",
+        "Lalita ke ghar gayi, BP check kiya", "uski report dikhao", "Sunil ki report dikhao", "aaj ke ghar dikhao",
+    ]
+    run = subprocess.run(
+        ["node", "--experimental-strip-types", "--no-warnings", str(ROOT / "web" / "qa" / "nlu_parity.ts")],
+        input=json.dumps({"utterances": [], "corrections": [], "households": [], "screens": phrases}),
+        capture_output=True, text=True, encoding="utf-8", check=True, timeout=60,
+    )
+    # classify() has no offline twin: offline_heard() answers hisaab and today before it looks for a report.
+    want = [[nav_target(p), report_request(p), open_request(p), names_nobody(p)] for p in phrases]
+    assert json.loads(run.stdout)["screens"] == want

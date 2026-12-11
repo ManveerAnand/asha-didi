@@ -133,10 +133,12 @@ function shrinkToMic(stage: HTMLElement) {
 // A tap on any of these stays in orb mode; a tap anywhere else leaves it.
 const KEEP = "button, a, input, .slip, .card, .fact, .live-paper, .live-visit";
 
-export function Stage({ view, heard, caption, speech, cards, live, ask, footer, mode, onMode, onClose, hold }: {
+export function Stage({ view, heard, caption, speech, cards, keepCards, live, ask, footer, mode, onMode, onClose, hold }: {
   view: StageView; heard: string; caption: string; speech: string; cards: ReactNode[]; footer?: ReactNode;
   /** The live cards take the middle of the stage while a visit is being written; `ask` is the readback question. */
   live?: ReactNode; ask?: string;
+  /** An opened house's recap stays up while Didi listens for the visit. */
+  keepCards?: boolean;
   mode: ReplyMode; onMode: (mode: ReplyMode) => void; onClose: () => void; hold: ReturnType<typeof useHold>;
 }) {
   const stage = useRef<HTMLElement>(null);
@@ -148,7 +150,7 @@ export function Stage({ view, heard, caption, speech, cards, live, ask, footer, 
   // The release of the hold that opened the stage can click through to it; only a tap that began here leaves.
   const pressed = useRef(false);
   const visual = mode === "visual";
-  const slips = !live && (view === "speaking" || view === "cards") ? cards : [];
+  const slips = !live && (view === "speaking" || view === "cards" || (view === "listening" && keepCards && !heard)) ? cards : [];
   // The orb is big until there is something to read, then it makes room: up on a phone, left on a PC.
   const full = !!live || slips.length > 0;
   const showFooter = !!footer && (view === "cards" || !!ask);

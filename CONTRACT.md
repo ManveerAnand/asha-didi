@@ -230,7 +230,8 @@ Action =
   {"type":"confirmed","result":ConfirmResult}         // visit saved; alerts + claim lines (as v1)
   {"type":"disambiguate","candidates":[HouseholdCard],"question":{"text","speech"}}
   {"type":"show_today","today":Today}
-  {"type":"show_hisaab","hisaab":Hisaab}
+  {"type":"show_hisaab","hisaab":Hisaab,"focus"?:"approvals"}  // "supervisor wala": mark what waits for approval
+  {"type":"navigate","to":"settings"|"back"}         // home is show_today
   {"type":"show_household","household":HouseholdCard,"recent_visits":[Visit],"open_claims":[Line]}
   {"type":"household_added","household":HouseholdCard}
   {"type":"cancelled"}

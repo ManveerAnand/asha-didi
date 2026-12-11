@@ -40,6 +40,39 @@ SERVICES = {
     "referral_slip": "referral slip|refer slip|refer ki parchi|refer parchi|referral parchi|referal slip|रेफरल स्लिप|रेफर स्लिप|रेफर की पर्ची|रेफरल पर्ची|रेफर पर्ची|रेफ़रल पर्ची",
 }
 
+# App navigation, only when the whole utterance is these words. Order matters: "wapas home jao" is home.
+NAV_TARGETS = {
+    "settings": "settings setting सेटिंग सेटिंग्स सैटिंग",
+    "anm": "supervisor anm manzoori manjoori approval approvals सुपरवाइज़र सुपरवाइजर एएनएम मंज़ूरी मंजूरी",
+    "home": "home होम",
+    "back": "wapas vapas peeche piche pichhe back वापस वापिस पीछे",
+}
+NAV_FILLERS = (
+    "didi ji please zara jara mujhe pe par ko me mein wala wali vala vali wale ka ki ke screen page jao jaiye jaana jana "
+    "chalo chaliye chal kholo kholiye khol do dijiye de dikhao dikhaiye dikha le lo lijiye karo kar open go show the to "
+    "दीदी जी प्लीज़ ज़रा जरा मुझे पे पर को में वाला वाली वाले का की के स्क्रीन पेज जाओ जाइए जाइये जाना चलो चलिए चल "
+    "खोलो खोलिए खोल दो दीजिए दे दिखाओ दिखाइए दिखाइये दिखा ले लो लीजिए करो"
+)
+# "X ka ghar kholo / khol dijiye" or "X ke ghar ... dikhao".
+OPEN_CUES = "kholo|kholiye|kholen|kholein|khol do|khol dijiye|khol|खोलो|खोलिए|खोलें|खोल दो|खोल दीजिए|खोल"
+HOUSE_SHOW = "ghar dikhao|ghar dikhaiye|घर दिखाओ|घर दिखाइए"
+# "Lalita ki report dikhao" asks to see a house. It never starts a draft.
+REPORT_CUES = (
+    "report|jaankari|jankari|detail|details|pichli visit|pichhli visit|pichle visit|pichli mulaqat|pichhli mulaqat|last visit|"
+    "रिपोर्ट|जानकारी|डिटेल|डिटेल्स|पिछली विज़िट|पिछली विजिट|पिछली मुलाकात"
+)
+ASK_CUES = (
+    "dikhao|dikhaiye|dikha|batao|bataiye|bata|sunao|sunaiye|kholo|kholiye|dekhna|dekhni|dekho|chahiye|kya|show|open|"
+    "दिखाओ|दिखाइए|दिखा|बताओ|बताइए|बता|सुनाओ|सुनाइए|खोलो|खोलिए|देखना|देखनी|देखो|चाहिए|क्या"
+)
+TOLD_VERBS = "di|diya|diye|li|liya|kiya|gayi|gaya|thi|hui|दी|दिया|दिए|ली|लिया|किया|गई|गया|थी|हुई"
+REPORT_FILLERS = NAV_FILLERS + (
+    " report jaankari jankari detail details pichli pichhli pichle last visit mulaqat uska uski uske unka unki unke "
+    "iska iski iske hai kya batao bataiye bata sunao sunaiye dekhna dekhni dekho chahiye mein "
+    "रिपोर्ट जानकारी डिटेल डिटेल्स पिछली विज़िट विजिट मुलाकात उसका उसकी उसके उनका उनकी उनके इसका इसकी इसके है क्या "
+    "बताओ बताइए बता सुनाओ सुनाइए देखना देखनी देखो चाहिए"
+)
+
 PREGNANCY_DANGER_CUES = frozenset({
     "fits", "bleeding", "blurred_vision", "reduced_fetal_movement", "swelling", "severe_abdominal_pain", "high_bp",
 })

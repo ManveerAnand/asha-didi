@@ -161,3 +161,18 @@ export function affirmed(words: Words, [start, end]: Span, others: readonly Span
   }
   return true;
 }
+
+// Screen and house requests; mirrors NAV_TARGETS and friends in backend/app/nlu/lexicon.py.
+export const NAV_TARGETS: Record<string, string> = {
+  settings: "settings setting सेटिंग सेटिंग्स सैटिंग",
+  anm: "supervisor anm manzoori manjoori approval approvals सुपरवाइज़र सुपरवाइजर एएनएम मंज़ूरी मंजूरी",
+  home: "home होम",
+  back: "wapas vapas peeche piche pichhe back वापस वापिस पीछे",
+};
+export const NAV_FILLERS = "didi ji please zara jara mujhe pe par ko me mein wala wali vala vali wale ka ki ke screen page jao jaiye jaana jana chalo chaliye chal kholo kholiye khol do dijiye de dikhao dikhaiye dikha le lo lijiye karo kar open go show the to दीदी जी प्लीज़ ज़रा जरा मुझे पे पर को में वाला वाली वाले का की के स्क्रीन पेज जाओ जाइए जाइये जाना चलो चलिए चल खोलो खोलिए खोल दो दीजिए दे दिखाओ दिखाइए दिखाइये दिखा ले लो लीजिए करो";
+export const OPEN_CUES = "kholo|kholiye|kholen|kholein|khol do|khol dijiye|khol|खोलो|खोलिए|खोलें|खोल दो|खोल दीजिए|खोल";
+export const HOUSE_SHOW = "ghar dikhao|ghar dikhaiye|घर दिखाओ|घर दिखाइए";
+export const REPORT_CUES = "report|jaankari|jankari|detail|details|pichli visit|pichhli visit|pichle visit|pichli mulaqat|pichhli mulaqat|last visit|रिपोर्ट|जानकारी|डिटेल|डिटेल्स|पिछली विज़िट|पिछली विजिट|पिछली मुलाकात";
+export const ASK_CUES = "dikhao|dikhaiye|dikha|batao|bataiye|bata|sunao|sunaiye|kholo|kholiye|dekhna|dekhni|dekho|chahiye|kya|show|open|दिखाओ|दिखाइए|दिखा|बताओ|बताइए|बता|सुनाओ|सुनाइए|खोलो|खोलिए|देखना|देखनी|देखो|चाहिए|क्या";
+export const TOLD_VERBS = "di|diya|diye|li|liya|kiya|gayi|gaya|thi|hui|दी|दिया|दिए|ली|लिया|किया|गई|गया|थी|हुई";
+export const REPORT_FILLERS = "didi ji please zara jara mujhe pe par ko me mein wala wali vala vali wale ka ki ke screen page jao jaiye jaana jana chalo chaliye chal kholo kholiye khol do dijiye de dikhao dikhaiye dikha le lo lijiye karo kar open go show the to दीदी जी प्लीज़ ज़रा जरा मुझे पे पर को में वाला वाली वाले का की के स्क्रीन पेज जाओ जाइए जाइये जाना चलो चलिए चल खोलो खोलिए खोल दो दीजिए दे दिखाओ दिखाइए दिखाइये दिखा ले लो लीजिए करो report jaankari jankari detail details pichli pichhli pichle last visit mulaqat uska uski uske unka unki unke iska iski iske hai kya batao bataiye bata sunao sunaiye dekhna dekhni dekho chahiye mein रिपोर्ट जानकारी डिटेल डिटेल्स पिछली विज़िट विजिट मुलाकात उसका उसकी उसके उनका उनकी उनके इसका इसकी इसके है क्या बताओ बताइए बता सुनाओ सुनाइए देखना देखनी देखो चाहिए";

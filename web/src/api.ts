@@ -170,8 +170,9 @@ export type ConversationAction =
   | { type: "duplicate"; draft: Draft; existing_visit: Pick<Visit, "id" | "visit_date" | "visit_type"> }
   | { type: "disambiguate"; candidates: HouseholdCard[]; question: SpokenText }
   | { type: "show_today"; today: Today }
-  | { type: "show_hisaab"; hisaab: HisaabData }
-  | { type: "show_household"; household: HouseholdCard; recent_visits: Visit[]; open_claims: Line[] }
+  | { type: "show_hisaab"; hisaab: HisaabData; focus?: "approvals" }
+  | ({ type: "show_household" } & HouseholdDetail)
+  | { type: "navigate"; to: "settings" | "back" }
   | { type: "household_added"; household: HouseholdCard }
   | { type: "cancelled" };
 
