@@ -6,6 +6,7 @@ import { diag } from "./voice/debug.ts";
 export const MATCH_THRESHOLD = 0.5; // Euclidean distance; qa/face_match_test.ts holds the evidence.
 export const ENROL_FRAMES = 5;
 export const SCAN_TIMEOUT_MS = 6_000;
+const SERVER_FACES_MS = 3_000;
 const MODEL_TIMEOUT_MS = 20_000; // a stalled download or compile must still end at the role picker
 const DB = "asha-didi-faces"; // also deleted by clearLocalData (offline.ts) and sw.js
 const STORE = "faces";
@@ -95,7 +96,9 @@ export async function knownFaces(): Promise<KnownFace[]> {
   if (local.length) return local;
   try {
     if (localStorage.getItem(FORGOTTEN_KEY)) return [];
-    return await (await server()).faces();
+    // An unreachable server must not stall the scan: after 3 s this phone simply knows no faces.
+    const late = new Promise<KnownFace[]>((resolve) => window.setTimeout(() => resolve([]), SERVER_FACES_MS));
+    return await Promise.race([server().then((api) => api.faces()), late]);
   } catch {
     return [];
   }
