@@ -1561,7 +1561,7 @@ function App() {
       ask={showLive && livePhase === "card" ? t("liveAsk") : undefined} mode={replyMode}
       keepCards={stage.replied && stage.actions.some((action) => action.type === "show_household")}
       onMode={chooseReplyMode} onClose={closeStage} hold={micHold} />}
-    <Suspense fallback={null}><Notices online={online} hidden={page === "anm"} onChanged={() => void loadHisaab()}
+    <Suspense fallback={null}><Notices online={online} hidden={page === "anm"} lines={hisaab?.lines} onChanged={() => void loadHisaab()}
       quiet={phase !== "idle" || busy || !!stage || page === "draft" || !!pendingDraft(panels) || offlineDanger.length > 0 || tourOpen || !!sheet || !!offlineTurn} /></Suspense>
     {showMicRationale && <Suspense fallback={null}><MicRationaleDialog onAllow={() => void allowNativeMic()} onUseForm={declineNativeMic} /></Suspense>}
     {tourOpen && <Suspense fallback={null}><GuidedTour index={tourStep} onMove={guideTo} onClose={closeTour} todayReady={Boolean(today)}

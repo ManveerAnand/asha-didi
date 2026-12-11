@@ -3,7 +3,7 @@
 import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { api, ApiError, workspaceId, type NoticeFeed, type NoticeItem } from "./api";
+import { api, ApiError, workspaceId, type Line, type NoticeFeed, type NoticeItem } from "./api";
 import { apiUrl, isNativeApp } from "./api-base";
 import { displayName, formatDateTime, formatTime, t, visitTypeLabel } from "./i18n";
 import { useLiveChanges } from "./live-sync";
@@ -72,8 +72,10 @@ function useHeaderSlot(wanted: boolean) {
   return slot;
 }
 
-export function Notices({ online, quiet, hidden, onChanged }: {
+export function Notices({ online, quiet, hidden, lines, onChanged }: {
   online: boolean;
+  /** The hisaab's lines: where an answer already sent shows, since the notice itself never carries it. */
+  lines: Line[] | undefined;
   /** She is mid-visit: listening, speaking, orb mode, a draft open, the tour, an example playing. */
   quiet: boolean;
   /** The supervisor screen has no inbox. */
@@ -222,6 +224,8 @@ export function Notices({ online, quiet, hidden, onChanged }: {
     void pull(false);
   }
 
+  const answerOf = (item: NoticeItem) => answered[item.id] ?? item.reply
+    ?? item.line_ids.map((id) => lines?.find((line) => line.id === id)).find((line) => line && line.status !== "queried" && line.reply)?.reply ?? null;
   const rows = rowsOf(feed.items);
   const bell = <button type="button" className="header-icon-btn notice-bell" aria-haspopup="dialog"
     aria-label={unread ? t("noticeBellAriaNew", { count: unread }) : t("noticeBellAria")} onClick={() => setOpen({ view: "list" })}>
@@ -242,7 +246,7 @@ export function Notices({ online, quiet, hidden, onChanged }: {
         {!online && <p className="notice-note" role="status">{t("noticeOffline")}</p>}
         {failed && online && <Notice onRetry={() => void pull(false)}>{t("noticeLoadFailed")}</Notice>}
         {rows.length ? <ul className="notice-list">
-          {rows.map((row) => <Row key={row[0].id} items={row} answered={answered} fresh={(item) => newIds.has(item.id)}
+          {rows.map((row) => <Row key={row[0].id} items={row} answerOf={answerOf} fresh={(item) => newIds.has(item.id)}
             onAnswer={(item) => setOpen({ view: "answer", target: targetOf(item) })} />)}
         </ul> : <p className="notice-empty">{t("noticeEmpty")}</p>}
         {permission === "prompt" && <button type="button" className="button button--outline notice-phone"
@@ -250,7 +254,7 @@ export function Notices({ online, quiet, hidden, onChanged }: {
           <Icon name="bell" size={20} /> {t("noticePhoneAsk")}
         </button>}
       </> : <Answer key={open.target.id} target={open.target} online={online}
-        done={answered[open.target.id] ?? open.target.reply} onSent={sent} onBack={() => setOpen({ view: "list" })} />}
+        done={answerOf(open.target)} onSent={sent} onBack={() => setOpen({ view: "list" })} />}
     </Sheet>}
   </>;
 }
@@ -263,8 +267,8 @@ function nativeLabels(): Record<string, string> {
   };
 }
 
-function Row({ items, answered, fresh, onAnswer }: {
-  items: NoticeItem[]; answered: Record<number, string>; fresh: (item: NoticeItem) => boolean; onAnswer: (item: NoticeItem) => void;
+function Row({ items, answerOf, fresh, onAnswer }: {
+  items: NoticeItem[]; answerOf: (item: NoticeItem) => string | null; fresh: (item: NoticeItem) => boolean; onAnswer: (item: NoticeItem) => void;
 }) {
   const [shown, setShown] = useState(false);
   const first = items[0];
@@ -287,12 +291,12 @@ function Row({ items, answered, fresh, onAnswer }: {
     </li>;
   }
   const body = <>
-    <span className="notice-row-head">{tag(first.kind === "approved" ? "approved" : (answered[first.id] ?? first.reply) ? "answered" : "query")}{dot}{when_}</span>
+    <span className="notice-row-head">{tag(first.kind === "approved" ? "approved" : answerOf(first) ? "answered" : "query")}{dot}{when_}</span>
     <strong>{visitName(first)}<span className="notice-visit">{visitTypeLabel(first.visit_type)}</span></strong>
     {first.kind === "approved"
       ? <span className="num">{t("noticeApprovedLine", { amount: money(first.amount) })}</span>
       : <span className="notice-question">{first.note}</span>}
-    {first.kind === "query" && (answered[first.id] ?? first.reply) && <span className="notice-reply">{t("noticeRepliedLabel", { text: answered[first.id] ?? first.reply ?? "" })}</span>}
+    {first.kind === "query" && answerOf(first) && <span className="notice-reply">{t("noticeRepliedLabel", { text: answerOf(first) ?? "" })}</span>}
   </>;
   return <li className="notice-row" data-live={`notice-${first.id}`}>
     {first.kind === "query"

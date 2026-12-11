@@ -8,7 +8,9 @@ Everything else is the real server. The Android plugin is stubbed with window.__
 """
 import asyncio
 import json
+import os
 import re
+import urllib.request
 import sys
 import tempfile
 from datetime import datetime
@@ -424,6 +426,46 @@ async def screens(browser, errors):
         await context.close()
 
 
+async def real_backend(browser, errors):
+    """No stand-ins: the supervisor's approve and query go through the real server and reach the ASHA live; her answer reaches the supervisor."""
+    def call(path, body=None):
+        request = urllib.request.Request(
+            f"{BASE}/api{path}", data=None if body is None else json.dumps(body).encode(), method="GET" if body is None else "POST",
+            headers={"X-Demo-Workspace": "real", "Content-Type": "application/json", "X-ANM-PIN": os.environ.get("ANM_PIN", "")})
+        return json.load(urllib.request.urlopen(request))
+
+    context = await browser.new_context(**PHONE, permissions=["microphone"])
+    for script in (ASHA, SPEECH, STUB):
+        await context.add_init_script(script)
+    page = await context.new_page()
+    page.on("pageerror", lambda err: errors.append(f"real: {err}"))
+    await page.goto(f"{BASE}/?demo=real")
+    await page.wait_for_selector(".mic-button")
+    await page.wait_for_timeout(1000)
+    assert await page.locator(".notice-count").count() == 0
+    waiting = [line for line in call("/anm/claims")["lines"] if line["status"] == "awaiting_anm"]
+    assert len({line["visit_id"] for line in waiting}) >= 2, "the seeded village has no two visits waiting"
+    one, two = waiting[0], next(line for line in waiting if line["visit_id"] != waiting[0]["visit_id"])
+    call(f"/anm/claims/{one['id']}/approve", {})
+    call(f"/anm/claims/{two['id']}/query", {"note": "BP kitna tha? Kya dobara naapa?"})
+    await expect(page.locator(".notice-count")).to_have_text("2", timeout=10_000)
+    await expect(page.locator(".notice-banner")).to_contain_text("सवाल", timeout=5000)  # the later of the two
+    await page.locator(".notice-banner").click()  # a single question opens straight on its answer
+    await expect(page.locator(".notice-quote")).to_contain_text("BP kitna tha")
+    await page.get_by_role("button", name="हाँ", exact=True).click()
+    await page.get_by_role("button", name="जवाब भेजिए").click()
+    await expect(page.locator(".notice-sent")).to_be_visible(timeout=10_000)
+    answered = [item for item in call("/anm/notices")["items"] if item["kind"] == "answered"]
+    assert answered and answered[0]["reply"] == "हाँ", answered
+    line = next(line for line in call("/anm/claims")["lines"] if line["id"] == two["id"])
+    assert line["status"] == "awaiting_anm" and line["reply"] == "हाँ", line
+    await page.get_by_role("button", name="सूचनाओं पर वापस").click()
+    await expect(page.locator(".notice-tag--answered")).to_have_count(1)
+    await expect(page.locator(".notice-tag--approved")).to_have_count(1)
+    await shot(page, "17-real-inbox-answered")
+    await context.close()
+
+
 async def main():
     OUT.mkdir(parents=True, exist_ok=True)
     errors = []
@@ -434,7 +476,7 @@ async def main():
                 browser = await p.chromium.launch(channel="chrome", headless=False, args=[
                     "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
                 ])
-                for check in (arrival, answering, grouped, quiet, draft_quiet, offline, native, screens):
+                for check in (arrival, answering, grouped, quiet, draft_quiet, offline, native, real_backend, screens):
                     print("==", check.__name__)
                     await check(browser, errors)
                 await browser.close()
