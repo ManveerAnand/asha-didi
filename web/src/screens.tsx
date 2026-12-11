@@ -7,7 +7,7 @@ import { signedInName } from "./face-match";
 
 // The signed-in ASHA by face or voice sign-up; the demo profile when the role was picked without a name.
 const ashaName = () => signedInName("asha") ?? (getActiveLang() === "hi" ? "सुनीता" : "Sunita");
-import type { useHold } from "./stage";
+import { Wave, type useHold } from "./stage";
 import { MicFace, type VoicePhase } from "./mic";
 
 export function Header({ desktop, onHome, onSettings, today, earned }: {
@@ -105,10 +105,12 @@ export function Home({ today, updatedAt, earned, stuck, highlighted, offline, fa
   </Container>;
 }
 
-export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, offline, failure, hold, onSamples, onType }: {
+export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, offline, failure, hold, onSamples, onType, example, handover }: {
   phase: VoicePhase; waiting: boolean; partial: string; spoken: string; prompt: string; message: string;
   offline: boolean; failure: { text: string; retry: () => void } | null;
   hold: ReturnType<typeof useHold>; onSamples: () => void; onType: () => void;
+  /** An example is being "heard" (the mic is closed), and the prompt once it is over. */
+  example: boolean; handover?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   const dockRef = useRef<HTMLDivElement>(null);
@@ -132,7 +134,7 @@ export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, of
   }, []);
 
   const caption = listening ? (partial || t("voiceIdle")) : speaking ? spoken : processing ? t("voiceThinking") : hint;
-  const micStateText = listening
+  const micStateText = listening && !example
     ? t("offlineStopMic")
     : processing
       ? t("voiceThinking")
@@ -142,7 +144,7 @@ export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, of
           ? t("voiceOffline")
           : t("voiceIdle");
 
-  const ariaLabel = listening
+  const ariaLabel = listening && !example
     ? t("voiceListeningAria")
     : speaking
       ? t("voiceSpeakingAria")
@@ -150,7 +152,9 @@ export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, of
         ? t("voiceOfflineAria")
         : t("voiceIdleAria");
 
-  const stateBanner = listening
+  const stateBanner = listening && example
+    ? t("examplePlaying")
+    : listening
     ? t("voiceStopHint")
     : processing
       ? t("voiceThinking")
@@ -171,7 +175,7 @@ export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, of
       ref={(node) => node?.focus({ preventScroll: true })}
       aria-label={t("voiceRetryAria", { text: failure.text })}>
       <span>{failure.text}</span><Icon name="retry" size={20} />
-    </button> : <p className={`voice-caption voice-caption--${visualPhase}${expanded ? " voice-caption--expanded" : ""}`}
+    </button> : handover ? null : <p className={`voice-caption voice-caption--${visualPhase}${expanded ? " voice-caption--expanded" : ""}`}
       role="status" aria-live="polite">
       {speaking && <Icon name="speaker" size={17} />}
       {listening && <Icon name="mic" size={17} />}
@@ -180,6 +184,8 @@ export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, of
     {speaking && spoken && <button className="voice-expand" type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
       {expanded ? t("voiceExpandLess") : t("voiceExpandMore")}
     </button>}
+    {listening && example && <Wave className="example-wave" />}
+    {handover}
     <div className="voice-controls">
       <button type="button" className="icon-button voice-side" onClick={onType} disabled={processing} aria-label={t("voiceTypeAria")}>
         <Icon name="keyboard" size={24} />
@@ -187,8 +193,8 @@ export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, of
       </button>
       <button type="button" className={`mic-button mic-button--${visualPhase}${offline ? " mic-button--offline" : ""}`}
         data-tour="orb" {...hold} disabled={processing}
-        aria-pressed={listening} aria-label={ariaLabel}>
-        <MicFace phase={visualPhase} offline={offline} />
+        aria-pressed={listening && !example} aria-label={ariaLabel}>
+        <MicFace phase={example && listening ? "idle" : visualPhase} offline={offline} />
         <span className="mic-state-label">{micStateText}</span>
       </button>
       <button type="button" className="icon-button voice-side" data-tour="samples" onClick={onSamples} disabled={processing || offline} aria-label={t("voiceExamplesAria")}>

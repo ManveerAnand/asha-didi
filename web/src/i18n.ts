@@ -215,8 +215,6 @@ const hi = {
   formExampleChange: "जैसे, आठ महीने",
   formSubmitVisit: "जानकारी देखें",
   formSubmitChange: "बदलाव देखें",
-  sampleGroupVisits: "घर की जाँच के उदाहरण",
-  sampleGroupHisaab: "हिसाब और बदलाव",
   sampleFailed: "यह उदाहरण अभी नहीं चल पाया। दोबारा कोशिश करें।",
   debugTitle: "तकनीकी विवरण",
   debugSummary: "समझ: {brain}, आवाज़: {voice}, मोड: {engine}",
@@ -467,6 +465,18 @@ const hi = {
   nativeServerInvalid: "कृपया सही सर्वर पता या टनल का नाम लिखिए।",
   nativeServerUnreachable: "इस पते पर सर्वर नहीं मिला। टनल का नाम और सर्वर फिर से जाँचिए।",
   nativeServerResolved: "पूरा पता: {url}",
+
+  exampleModeAria: "उदाहरण कैसे देखना है",
+  exampleModeOrb: "ऑर्ब मोड",
+  exampleModeNormal: "सामान्य मोड",
+  exampleHold: "माइक दबाकर रखिए",
+  exampleHoldOrb: "गोला दबाकर रखिए",
+  exampleTap: "माइक एक बार दबाइए",
+  exampleGuided: "तीन उदाहरण देखिए",
+  examplePlaying: "उदाहरण: ऐसे बोलिए",
+  exampleYourTurn: "अब आप बोलिए।",
+  exampleNext: "अगला उदाहरण",
+  exampleDone: "हो गया",
 } as const;
 
 export type StringKey = keyof typeof hi;
@@ -659,8 +669,6 @@ const hinglish: Record<StringKey, string> = {
   formExampleChange: "Jaise, aath mahine",
   formSubmitVisit: "Jankari dekhein",
   formSubmitChange: "Badlav dekhein",
-  sampleGroupVisits: "Ghar ki jaanch ke udaharan",
-  sampleGroupHisaab: "Hisaab aur badlav",
   sampleFailed: "Yeh udaharan abhi nahi chal paaya. Dobara koshish karein.",
   debugTitle: "Takneeki vivaran",
   debugSummary: "Samajh: {brain}, Awaaz: {voice}, Mode: {engine}",
@@ -911,6 +919,18 @@ const hinglish: Record<StringKey, string> = {
   nativeServerInvalid: "Kripya sahi URL ya tunnel ka naam likhiye.",
   nativeServerUnreachable: "Is pate par server nahi mila. Tunnel ka naam aur server dobara jaanchiye.",
   nativeServerResolved: "Poora pata: {url}",
+
+  exampleModeAria: "Udaharan kaise dekhna hai",
+  exampleModeOrb: "Orb mode",
+  exampleModeNormal: "Saamaanya mode",
+  exampleHold: "Mic dabakar rakhiye",
+  exampleHoldOrb: "Gola dabakar rakhiye",
+  exampleTap: "Mic ek baar dabaiye",
+  exampleGuided: "Teen udaharan dekhiye",
+  examplePlaying: "Udaharan: aise boliye",
+  exampleYourTurn: "Ab aap boliye.",
+  exampleNext: "Agla udaharan",
+  exampleDone: "Ho gaya",
 };
 
 const en: Record<StringKey, string> = {
@@ -1101,8 +1121,6 @@ const en: Record<StringKey, string> = {
   formExampleChange: "For example, eight months",
   formSubmitVisit: "Review details",
   formSubmitChange: "Review change",
-  sampleGroupVisits: "Home visit examples",
-  sampleGroupHisaab: "Earnings and edits",
   sampleFailed: "Could not run this example. Please try again.",
   debugTitle: "Technical details",
   debugSummary: "Parser: {brain}, Voice: {voice}, Mode: {engine}",
@@ -1353,6 +1371,18 @@ const en: Record<StringKey, string> = {
   nativeServerInvalid: "Please enter a valid server URL or tunnel name.",
   nativeServerUnreachable: "Could not reach the server at this address. Check the tunnel name and make sure the server is running.",
   nativeServerResolved: "Will connect to: {url}",
+
+  exampleModeAria: "How to watch the examples",
+  exampleModeOrb: "Orb mode",
+  exampleModeNormal: "Normal mode",
+  exampleHold: "Press and hold the mic",
+  exampleHoldOrb: "Press and hold the orb",
+  exampleTap: "Tap the mic once",
+  exampleGuided: "Watch three examples",
+  examplePlaying: "Example: say it like this",
+  exampleYourTurn: "Now you try.",
+  exampleNext: "Next example",
+  exampleDone: "Done",
 };
 
 const DICT: Record<Lang, Record<StringKey, string>> = { hi, hinglish, en };
@@ -1498,36 +1528,28 @@ export const symptomLabelText = (s: Symptom, lang = activeLang) => pick(SYMPTOMS
 export const serviceLabelText = (s: Service, lang = activeLang) => pick(SERVICES[s], lang);
 export const otherLabelText = (k: string, lang = activeLang) => (k in OTHERS ? pick(OTHERS[k], lang) : k);
 
-const SAMPLES: ReadonlyArray<readonly [Tri, Tri, string]> = [
+// [title, what she says]. The Hindi and Hinglish sentences are also what an example submits.
+const SAMPLES: ReadonlyArray<readonly [Tri, Tri]> = [
   [["गर्भ की जाँच", "Garbh ki jaanch", "Antenatal checkup"],
-    ["ललिता, चार महीने, बीपी जाँच की, आयरन की गोली दी", "Lalita, chaar mahine, BP jaanch ki, iron ki goli di", "Lalita, 4 months pregnant, checked BP, gave iron tablets"],
-    "Lalita, chaar mahine, BP check kiya, iron ki goli di"],
+    ["ललिता, चार महीने, बीपी चेक किया, आयरन की गोली दी", "Lalita, chaar mahine, BP check kiya, iron ki goli di", "Lalita, 4 months pregnant, checked BP, gave iron tablets"]],
   [["गर्भ में ख़तरे का संकेत", "Garbh mein khatre ka sanket", "Pregnancy danger sign"],
-    ["सुनीता, सात महीने, पैरों में सूजन और सिर दर्द", "Sunita, saat mahine, pairon mein sujan aur sir dard", "Sunita, 7 months, swelling in feet and headache"],
-    "सुनीता सात महीने पैरों में सूजन सिर दर्द"],
+    ["सुनीता, सात महीने, बीपी 150/100, सिर दर्द, पैरों में सूजन", "Sunita, saat mahine, BP 150/100, sir dard, pairon mein sujan", "Sunita, 7 months, BP 150/100, headache, swelling in feet"]],
   [["नवजात को बुखार", "Navjaat ko bukhar", "Newborn with fever"],
-    ["रेखा के बच्चे को बुखार है, दूध नहीं पी रहा", "Rekha ke bachche ko bukhar hai, doodh nahi pee raha", "Rekha's baby has fever and is not feeding"],
-    "Rekha ke bachche ko bukhar hai, doodh nahi pi raha"],
-  [["महीना बदलें", "Mahina badlein", "Fix pregnancy month"],
-    ["नहीं, आठ महीने", "Nahi, aath mahine", "No, eight months"],
-    "नहीं, आठ महीने"],
+    ["रेखा के बच्चे को बुखार है, दूध नहीं पी रहा", "Rekha ke bachche ko bukhar hai, doodh nahi pee raha", "Rekha's baby has fever and is not feeding"]],
   [["टीका लगाया", "Teeka lagaya", "Immunisation"],
-    ["अंजलि को आज टीका लगाया", "Anjali ko aaj teeka lagaya", "Gave vaccine to Anjali today"],
-    "अंजलि को आज टीका लगाया"],
+    ["अंजलि को आज टीका लगाया", "Anjali ko aaj teeka lagaya", "Gave vaccine to Anjali today"]],
   [["परिवार नियोजन", "Parivar niyojan", "Family planning"],
-    ["सुनीता को कॉपर-टी के बारे में बताया", "Sunita ko Copper-T ke liye bataya", "Counselled Sunita on Copper-T"],
-    "Sunita ko Copper-T ke liye bataya"],
+    ["सुनीता को कॉपर-टी के बारे में बताया", "Sunita ko Copper-T ke liye bataya", "Counselled Sunita on Copper-T"]],
   [["एक जैसे नाम", "Ek jaise naam", "Same-name households"],
-    ["सुनीता आई थी", "Sunita aayi thi", "Sunita visited today"],
-    "Sunita aayi thi"],
+    ["सुनीता आई थी", "Sunita aayi thi", "Sunita visited today"]],
   [["मेरा हिसाब", "Mera hisaab", "My monthly earnings"],
-    ["मेरा हिसाब बताइए", "Mera hisaab bataiye", "Tell me my monthly earnings"],
-    "मेरा हिसाब बताइए"],
+    ["मेरा हिसाब बताइए", "Mera hisaab bataiye", "Tell me my monthly earnings"]],
 ];
+export const SAMPLE_COUNT = SAMPLES.length;
 
 export function sampleAt(index: number, lang: Lang = activeLang) {
-  const [title, display, transcript] = SAMPLES[index];
-  return { title: pick(title, lang), display: pick(display, lang), transcript };
+  const [title, display] = SAMPLES[index];
+  return { title: pick(title, lang), display: pick(display, lang), transcript: display[lang === "hi" ? 0 : 1] };
 }
 
 const HI_PLACES: Record<string, string> = {

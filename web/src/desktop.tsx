@@ -1,12 +1,11 @@
-import { useState, type Ref } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import type { HisaabData, Household, Today, TodayItem } from "./api";
 import { displayName, displayTodayReason, getActiveLang, lookupHouseholdName, sampleAt, t } from "./i18n";
 import { ProgressRing, todayProgress, urgencyOf } from "./today";
 import { Icon, money, Notice, shortDate, useCountUp, visitTypeMeta } from "./ui";
 import { MicFace, type VoicePhase } from "./mic";
-import type { useHold } from "./stage";
-
-const exampleIndices = [0, 2, 4, 6, 7] as const;
+import { ALL_EXAMPLES, ExampleStart, type ExampleMode } from "./examples";
+import { Wave, type useHold } from "./stage";
 
 export function DesktopHome({ today, featured, hisaab, households, earned, offline, busy, onStart }: {
   today: Today | null; households: Household[]; featured?: TodayItem; hisaab: HisaabData | null; earned: number | null;
@@ -58,10 +57,13 @@ export function DesktopHome({ today, featured, hisaab, households, earned, offli
   </main>;
 }
 
-export function DesktopVoice({ phase, busy, online, caption, failure, inputRef, hold, onTurn, onSample, practiceName, onPractice }: {
+export function DesktopVoice({ phase, busy, online, caption, failure, inputRef, hold, onTurn, onFocus, exampleMode, onExampleMode, onExample, example, handover, practiceName, onPractice }: {
   phase: VoicePhase | "opening"; busy: boolean; online: boolean; caption: string;
   failure: { text: string; retry: () => void } | null; inputRef: Ref<HTMLInputElement>;
-  hold: ReturnType<typeof useHold>; onTurn: (text: string) => void; onSample: (text: string) => void;
+  hold: ReturnType<typeof useHold>; onTurn: (text: string) => void; onFocus: () => void;
+  exampleMode: ExampleMode; onExampleMode: (mode: ExampleMode) => void; onExample: (queue: number[], at: number, guided: boolean) => void;
+  /** An example is being "heard" (the mic is closed), and the prompt once it is over. */
+  example: boolean; handover?: ReactNode;
   practiceName?: string; onPractice?: () => void;
 }) {
   const [text, setText] = useState("");
@@ -74,7 +76,7 @@ export function DesktopVoice({ phase, busy, online, caption, failure, inputRef, 
       : phase === "opening"
         ? t("voiceOpening")
         : phase === "listening"
-          ? t("voiceListening")
+          ? t(example ? "examplePlaying" : "voiceListening")
           : phase === "speaking"
             ? t("voiceSpeaking")
             : phase === "transcribing"
@@ -86,13 +88,15 @@ export function DesktopVoice({ phase, busy, online, caption, failure, inputRef, 
     <section className="desktop-entry" data-tour="orb-panel" aria-label={t("desktopEntryAria")}>
       <div className="desktop-mic">
         <button className={`mic-button mic-button--${orbPhase}${!online ? " mic-button--offline" : ""}`} data-tour="orb" type="button" {...hold}
-          disabled={busy || phase === "transcribing"} aria-label={label} aria-pressed={phase === "listening"}>
-          <MicFace phase={orbPhase} offline={!online} size={52} />
+          disabled={busy || phase === "transcribing"} aria-label={label} aria-pressed={phase === "listening" && !example}>
+          <MicFace phase={example && phase === "listening" ? "idle" : orbPhase} offline={!online} size={52} />
         </button>
         <p className="desktop-voice-label" role="status">{label}</p>
         {online && <p className="desktop-shortcut">{t("voiceSpaceHint")}</p>}
-        {caption && <p className="desktop-voice-caption" aria-live="polite">{caption}</p>}
+        {example && phase === "listening" && <Wave className="example-wave" />}
+        {caption && !handover && <p className="desktop-voice-caption" aria-live="polite">{caption}</p>}
         {failure && <Notice onRetry={failure.retry}>{failure.text}</Notice>}
+        {handover}
       </div>
       <form className="desktop-input" onSubmit={(event) => {
         event.preventDefault();
@@ -102,7 +106,7 @@ export function DesktopVoice({ phase, busy, online, caption, failure, inputRef, 
       }}>
         <label htmlFor="desktop-transcript">{t("voiceTypeLabel")}</label>
         <div>
-          <input ref={inputRef} id="desktop-transcript" placeholder={t("voiceTypePlaceholder")} value={text}
+          <input ref={inputRef} id="desktop-transcript" placeholder={t("voiceTypePlaceholder")} value={text} onFocus={onFocus}
             onChange={(event) => setText(event.target.value)} maxLength={3000} readOnly={!online} />
           <button className="button button--ink" type="submit" disabled={!canTurn || !text.trim()} aria-label={t("voiceSendAria")}>
             <Icon name="arrow" size={22} />
@@ -112,13 +116,14 @@ export function DesktopVoice({ phase, busy, online, caption, failure, inputRef, 
     </section>
     <section className="desktop-samples" aria-labelledby="desktop-samples-title" data-tour="try-saying">
       <h2 id="desktop-samples-title">{t("voiceTrySayingTitle")}</h2>
+      {!practiceName && <ExampleStart mode={exampleMode} onMode={onExampleMode} onPlay={onExample} disabled={!canTurn} />}
       <ul>
         {practiceName ? <li><button type="button" disabled={!canTurn} data-tour="tour-sample" onClick={onPractice}>
           <Icon name="sample" size={20} />
           <span><strong>{t("desktopPracticeTitle")}</strong><span>{t("desktopPracticeLine", { name: practiceName })}</span></span>
-        </button></li> : exampleIndices.map((index) => {
+        </button></li> : ALL_EXAMPLES.map((index) => {
           const sample = sampleAt(index, lang);
-          return <li key={sample.transcript}><button type="button" disabled={!canTurn} onClick={() => onSample(sample.transcript)}>
+          return <li key={index}><button type="button" disabled={!canTurn} onClick={() => onExample(ALL_EXAMPLES, index, false)}>
             <Icon name="sample" size={20} />
             <span><strong>{sample.title}</strong><span>{sample.display}</span></span>
           </button></li>;
