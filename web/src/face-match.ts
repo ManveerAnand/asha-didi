@@ -1,7 +1,7 @@
 // On-device face matching: tiny face detector, tiny landmarks and a 128-number descriptor.
 // Only descriptors are kept (this device and /api/faces). No image is ever stored or uploaded.
 import type { Role } from "./face";
-import { diag } from "./voice/debug";
+import { diag } from "./voice/debug.ts";
 
 export const MATCH_THRESHOLD = 0.5; // Euclidean distance; qa/face_match_test.ts holds the evidence.
 export const ENROL_FRAMES = 5;
