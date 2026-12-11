@@ -34,13 +34,13 @@ function CardHead({ icon, name, line, amount }: { icon: Parameters<typeof Icon>[
   </>;
 }
 
-function ClaimCard({ line, name, updated, children }: {
-  line: ClaimWithVisit; name: string; updated: boolean; children?: ReactNode;
+function ClaimCard({ line, name, updated, group, children }: {
+  line: ClaimWithVisit; name: string; updated: boolean; group: string; children?: ReactNode;
 }) {
   const lang = getActiveLang();
   const visit = visitTypeMeta(line.visit.visit_type);
   const danger = line.alerts.length > 0;
-  return <article data-live={`claim-${line.id} visit-${line.visit.id}`} className={`anm-card anm-row${danger ? " anm-row--danger" : ""}${updated ? " anm-card--updated" : ""}`}>
+  return <article data-live={`claim-${line.id} visit-${line.visit.id}`} data-tour={`row-${group}`} className={`anm-card anm-row${danger ? " anm-row--danger" : ""}${updated ? " anm-card--updated" : ""}`}>
     <CardHead icon={danger ? "warning" : visit.icon} name={name} amount={line.amount}
       line={[visit.label, shortDate(line.visit.visit_date), ...line.visit.symptoms.map(symptomLabel)].join(", ")} />
     {danger && <p className="anm-row-wide">{line.visit.referral_made
@@ -71,8 +71,9 @@ async function anmRequest<T>(path: string, pin: string, body?: object): Promise<
   return res.json();
 }
 
-export function Anm({ households, today = [], reloadKey = 0 }: {
+export function Anm({ households, today = [], reloadKey = 0, onReady, onApproved }: {
   households: Household[]; today?: TodayItem[]; reloadKey?: number;
+  onReady?: (ready: boolean) => void; onApproved?: () => void; // for the Supervisor's tour
 }) {
   const lang = getActiveLang();
   const [lines, setLines] = useState<ClaimWithVisit[] | null>(() => readCache<ClaimWithVisit[]>("anm-claims") ?? null);
@@ -122,6 +123,9 @@ export function Anm({ households, today = [], reloadKey = 0 }: {
 
   useEffect(() => { void load(); }, [reloadKey]);
 
+  const ready = !!lines && !pinRequired;
+  useEffect(() => { onReady?.(ready); }, [ready]);
+
   function update(line: Line) {
     setLines((current) => current?.map((existing) => existing.id === line.id ? { ...existing, ...line } : existing) ?? null);
   }
@@ -137,6 +141,7 @@ export function Anm({ households, today = [], reloadKey = 0 }: {
       setEditing(null);
       setNote("");
       if (action === "query") setUpdatedId(id);
+      else onApproved?.();
     } catch (err) {
       if (err instanceof Error && err.message === "unauthorized") setPinRequired(true);
       else setErrorId(id);
@@ -203,7 +208,7 @@ export function Anm({ households, today = [], reloadKey = 0 }: {
         </button>
         <button type="button" className="button button--outline" onClick={() => setBulkConfirm(false)}>{t("disambiguateCancel")}</button>
       </div>
-    </div> : <button type="button" className="button button--ink anm-bulk" disabled={busy} onClick={() => setBulkConfirm(true)}>
+    </div> : <button type="button" className="button button--ink anm-bulk" data-tour="bulk" disabled={busy} onClick={() => setBulkConfirm(true)}>
       {t("anmBulkApprove", { count: routine.length })}
     </button>)}
     {message && <p className="anm-feedback" role="status">{message}</p>}
@@ -266,8 +271,8 @@ export function Anm({ households, today = [], reloadKey = 0 }: {
       <SkeletonList rows={3} />
     </>)}
     {lines && <>
-      <div className="anm-stats">
-        {totalDefs.map(([labelKey, status]) => <div key={status} className={`anm-stat anm-stat--${status}`}>
+      <div className="anm-stats" data-tour="totals">
+        {totalDefs.map(([labelKey, status]) => <div key={status} data-tour={`total-${status}`} className={`anm-stat anm-stat--${status}`}>
           <span>{t(labelKey)}</span>
           <strong className="num">{money(lines.filter((line) => line.status === status).reduce((sum, line) => sum + line.amount, 0))}</strong>
         </div>)}
@@ -290,12 +295,12 @@ export function Anm({ households, today = [], reloadKey = 0 }: {
         const content = <div className="anm-cards">
           {items.map((line) => {
             const display = lookupHouseholdName(line.household_id, line.name, households, lang);
-            return <ClaimCard key={line.id} line={line} name={display} updated={line.id === updatedId}>
+            return <ClaimCard key={line.id} line={line} name={display} updated={line.id === updatedId} group={key}>
               {errorId === line.id && <p className="anm-feedback--problem anm-row-wide" role="status" tabIndex={-1} ref={(node) => node?.focus({ preventScroll: true })}>{t("anmSaveFailed")}</p>}
               {renderActions(line, display)}
             </ClaimCard>;
           })}
-          {homes.map((item) => <article key={`home-${item.household_id}-${item.kind}`} className="anm-row anm-row--danger">
+          {homes.map((item) => <article key={`home-${item.household_id}-${item.kind}`} data-tour="row-danger" className="anm-row anm-row--danger">
             <CardHead icon="warning" name={displayName(item, lang)} line={displayTodayReason(item, lang)} />
           </article>)}
         </div>;
@@ -316,7 +321,7 @@ export function Anm({ households, today = [], reloadKey = 0 }: {
           const [first] = claims;
           const visit = visitTypeMeta(first.visit.visit_type);
           const danger = first.alerts.length > 0;
-          return <article key={first.visit.id} data-live={`visit-${first.visit.id}`} className={`anm-row${danger ? " anm-row--danger" : ""}`}>
+          return <article key={first.visit.id} data-live={`visit-${first.visit.id}`} data-tour="live" className={`anm-row${danger ? " anm-row--danger" : ""}`}>
             <CardHead icon={danger ? "warning" : visit.icon} name={lookupHouseholdName(first.household_id, first.name, households, lang)}
               line={`${visit.label}, ${shortDate(first.visit.visit_date)}`} amount={claims.reduce((sum, line) => sum + line.amount, 0)} />
           </article>;

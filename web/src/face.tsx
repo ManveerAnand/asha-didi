@@ -31,7 +31,7 @@ const read = (key: string) => { try { return localStorage.getItem(key); } catch 
 const write = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* storage unavailable */ } };
 const forget = (key: string) => { try { localStorage.removeItem(key); } catch { /* storage unavailable */ } };
 
-function readRole(): Role | null {
+export function readRole(): Role | null {
   const stored = read(ROLE_KEY);
   if (stored === "asha" || stored === "supervisor") return stored;
   // Installs from before roles existed have already done the tour: they stay in the ASHA app.

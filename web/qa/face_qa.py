@@ -29,6 +29,7 @@ PHOTOS = {p.stem: "data:image/jpeg;base64," + base64.b64encode(p.read_bytes()).d
 # localStorage 'test-face' picks who is in front of the camera; anything unknown is an empty room.
 CAMERA = """
 localStorage.setItem('asha-didi:lang', 'hi');
+localStorage.setItem('asha-didi:supervisor-tour-seen', '1');  // supervisor_tour_qa.py covers the tour
 const PHOTOS = %s;
 window.__streams = [];
 navigator.mediaDevices.getUserMedia = async (constraints) => {

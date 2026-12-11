@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { t, type StringKey } from "./i18n";
 import "./tour.css";
 import type { VoicePhase } from "./mic";
@@ -18,7 +18,7 @@ type TourAudioId = keyof typeof tourSpeech;
 const practiceClips: Partial<Record<string, TourAudioId>> = {
   lalita: "orb", neelam: "orb-neelam", kavita: "orb-kavita", rekha: "orb-rekha",
 };
-const audioFor = (id: TourAudioId) => {
+export const audioFor = (id: string) => {
   const audio = new Audio();
   audio.preload = "auto";
   audio.src = `/audio/tour/${id}.mp3`;
@@ -43,7 +43,7 @@ export function rememberTour() {
   try { localStorage.setItem(tourKey, "1"); } catch { /* Storage may be unavailable. */ }
 }
 
-const targetFor = (name: string) => document.querySelector<HTMLElement>(`[data-tour="${name}"]`);
+export const targetFor = (name: string) => document.querySelector<HTMLElement>(`[data-tour="${name}"]`);
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
 
 function allowOnly(root: HTMLElement, allowed: HTMLElement[]) {
@@ -61,58 +61,22 @@ function allowOnly(root: HTMLElement, allowed: HTMLElement[]) {
   return () => blocked.forEach((node) => { node.inert = false; });
 }
 
-export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, practiceName, practiceAudioKey,
-  sampleMissing, onSample, saved, phase, message, busy, tryBox, practiceCue }: {
-  index: number; onMove: (index: number) => boolean; onClose: (finished: boolean) => void;
-  todayReady: boolean; desktop: boolean; page: string; practiceName?: string; practiceAudioKey?: string; sampleMissing: boolean;
-  onSample: () => void; saved: boolean; phase: VoicePhase | "opening"; message: string; busy: boolean; tryBox?: boolean;
-  practiceCue: MutableRefObject<(() => Promise<void>) | null>;
-}) {
-  const [muted, setMuted] = useState(false);
-  const [starting, setStarting] = useState(false);
-  const baseTarget = index < 0 ? "" : stepTargets[index] ?? "orb";
-  const viewedHome = index === 1 && page === "household";
-  const showedClaim = index === 5 && page === "result";
-  const atHisaab = index === 5 && page === "hisaab";
-  const targetName = viewedHome ? "household-back" : showedClaim ? "claim" : atHisaab ? "hisaab"
-    : index === 1 ? "today-list" : index === 3 && tryBox ? "try-saying"
-      : desktop && baseTarget === "orb" ? "orb-panel" : desktop && baseTarget === "earnings" ? "header-totals" : baseTarget;
-  const title = index < 0
-    ? t(greetingKeys[greetingId()])
-    : viewedHome ? t("tourViewedHome")
-      : showedClaim ? t("tourSavedClaim")
-        : atHisaab ? t("tourAtHisaab")
-          : index >= stepTargets.length ? t("tourFinish")
-            : index === 3 ? t("tourStep3", { name: practiceName || "" })
-              : index === 5 && !saved ? t("tourStep5NoSave")
-                : t(stepTitleKeys[index]);
-
+/* The tour engine, shared with the Supervisor's tour (supervisor-tour.tsx). */
+export function useTourShell(ids: string[], seed?: () => Record<string, HTMLAudioElement>) {
   const dialog = useRef<HTMLDialogElement>(null);
   const card = useRef<HTMLDivElement>(null);
-  const [mounted, setMounted] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const spotlight = useRef<HTMLDivElement>(null);
-  const audio = useRef<Partial<Record<TourAudioId, HTMLAudioElement>>>({});
-  const greeting = useRef(greetingId()).current;
+  const audio = useRef<Partial<Record<string, HTMLAudioElement>>>({});
   const controls = useRef<HTMLElement[]>([]);
-
-  function readStep(id: TourAudioId) {
-    return speak(tourSpeech[id], audio.current[id] ?? audioFor(id));
-  }
-
-  useLayoutEffect(() => {
-    practiceCue.current = muted ? null : () => readStep("readback");
-    return () => { practiceCue.current = null; };
-  }, [muted, practiceCue]);
 
   useLayoutEffect(() => {
     const modal = dialog.current!;
     const focused = document.activeElement;
     modal.show();
     const clips = audio.current;
-    if (preloadedGreeting && greeting === initialGreeting) clips[greeting] = preloadedGreeting;
-    preloadedGreeting = undefined;
-    for (const id of Object.keys(tourSpeech) as TourAudioId[]) {
+    Object.assign(clips, seed?.());
+    for (const id of ids) {
       if (clips[id]) continue;
       const clip = clips[id] = audioFor(id);
       clip.load();
@@ -120,8 +84,8 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
     return () => {
       cancelSpeech();
       for (const clip of Object.values(clips)) {
-        clip.removeAttribute("src");
-        clip.load();
+        clip!.removeAttribute("src");
+        clip!.load();
       }
       audio.current = {};
       modal.close();
@@ -131,28 +95,23 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
     };
   }, []);
 
-  useEffect(() => {
-    if (index !== 3 || muted || phase !== "idle") return;
-    const id = sampleMissing ? "orb-unavailable" : practiceClips[(practiceAudioKey ?? "").toLowerCase()];
-    if (id) void readStep(id);
-  }, [index, muted, practiceAudioKey, sampleMissing]);
+  return { dialog, card, heading, spotlight, audio, controls };
+}
 
-  useLayoutEffect(() => {
-    heading.current?.focus({ preventScroll: true });
-  }, [index, viewedHome, showedClaim, atHisaab]);
+type TourShell = ReturnType<typeof useTourShell>;
 
+/** Lights the target, places the card beside it and leaves only `allow`'s elements usable. */
+export function useTourPlacement(shell: TourShell, targetName: string, desktop: boolean,
+  allow: (app: HTMLElement, target: HTMLElement | null) => Array<HTMLElement | null>, deps: unknown[]) {
+  const [mounted, setMounted] = useState(0);
   useLayoutEffect(() => {
-    const panel = card.current!;
-    const hole = spotlight.current!;
-    const modal = dialog.current!;
+    const panel = shell.card.current!;
+    const hole = shell.spotlight.current!;
+    const modal = shell.dialog.current!;
     const app = modal.closest<HTMLElement>(".app")!;
     // the card must never sit on the yes button it asks her to press, so that button is what is lit
     const target = targetName === "readback" ? targetFor("confirm") ?? app.querySelector<HTMLElement>(".conversation-cards") : targetFor(targetName);
-    const allowed = viewedHome ? [target]
-      : index === 1 ? Array.from(app.querySelectorAll<HTMLElement>(".today-list .triage-link, .triage-done > summary"))
-        : index === 3 && practiceName ? [targetFor(tryBox ? "tour-sample" : "orb")]
-          : index === 4 ? [targetFor("confirm")]
-            : index === 5 && !showedClaim && !atHisaab ? [targetFor("earnings")] : [];
+    const allowed = allow(app, target);
     // a screen that loads its own code mounts after the step has changed: place the card again then
     const late = target ? null : new MutationObserver(() => {
       if (!targetFor(targetName === "readback" ? "confirm" : targetName)) return;
@@ -160,10 +119,10 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
       setMounted((count) => count + 1);
     });
     late?.observe(app, { childList: true, subtree: true });
-    controls.current = allowed.filter((element): element is HTMLElement => element !== null);
+    shell.controls.current = allowed.filter((element): element is HTMLElement => element !== null);
     // orb mode opens over the tour while she holds the mic: it, and the line to say, stay usable
     const over = Array.from(app.querySelectorAll<HTMLElement>(":scope > .stage, :scope > .tour-say"));
-    const unlock = allowOnly(app, [modal, ...over, ...controls.current]);
+    const unlock = allowOnly(app, [modal, ...over, ...shell.controls.current]);
     const scrollPane = desktop ? target?.closest<HTMLElement>(".desktop-sidebar, .desktop-center") : null;
     const dock = document.querySelector(".voice-dock");
     const inDock = dock?.contains(target);
@@ -177,8 +136,8 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
       const bounds = target.getBoundingClientRect();
       const first = firstHome?.getBoundingClientRect();
       const featuredBounds = featured?.getBoundingClientRect();
-      return { left: bounds.left, top: bounds.top, right: Math.max(bounds.right, featuredBounds?.right ?? 0),
-        bottom: Math.max(first ? Math.min(first.bottom, bounds.top + 235) : bounds.bottom, featuredBounds?.bottom ?? 0) };
+      return { left: bounds.left, top: bounds.top, right: Math.max(bounds.right, featuredBounds?.right ?? -Infinity),
+        bottom: Math.max(first ? Math.min(first.bottom, bounds.top + 235) : bounds.bottom, featuredBounds?.bottom ?? -Infinity) };
     }
 
     function fixedDock() {
@@ -265,7 +224,120 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
       window.removeEventListener("scroll", position);
       scrollPane?.removeEventListener("scroll", position);
     };
-  }, [targetName, todayReady, desktop, viewedHome, index, practiceName, tryBox, mounted]);
+  }, [targetName, desktop, mounted, ...deps]);
+}
+
+export function useTourKeys(shell: TourShell, onEscape: () => void, onArrow: (forward: boolean) => void) {
+  useEffect(() => {
+    function keys(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onEscape();
+        return;
+      }
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        onArrow(event.key === "ArrowRight");
+      }
+      if (event.key !== "Tab") return;
+      const focusable = [...shell.controls.current, ...Array.from(shell.card.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])]
+        .filter((element) => element.getClientRects().length && !element.matches(":disabled"));
+      const active = focusable.indexOf(document.activeElement as HTMLElement);
+      const next = active < 0 ? (event.shiftKey ? focusable.length - 1 : 0)
+        : (active + (event.shiftKey ? -1 : 1) + focusable.length) % focusable.length;
+      event.preventDefault();
+      focusable[next]?.focus();
+    }
+    document.addEventListener("keydown", keys);
+    return () => document.removeEventListener("keydown", keys);
+  });
+}
+
+export function TourFrame({ shell, title, step, total, muted, onMute, children }: {
+  shell: TourShell; title: string; step: number; total: number; muted: boolean; onMute: () => void; children: ReactNode;
+}) {
+  return <dialog className="tour" ref={shell.dialog} aria-labelledby="tour-title">
+    <div className="tour-spotlight" ref={shell.spotlight} aria-hidden="true" hidden />
+    <div className="tour-blockers" aria-hidden="true"><span /><span /><span /><span /></div>
+    <div className="tour-card" ref={shell.card}>
+      <div className="tour-top">
+        {step >= 0 && step < total && <div className="tour-progress" role="img"
+          aria-label={t("tourProgressAria", { current: step + 1, total })}>
+          {Array.from({ length: total }, (_, i) => <span key={i} className={i === step ? "tour-dot--current" : undefined} />)}
+          <span className="tour-step-number num">{step + 1}/{total}</span>
+        </div>}
+        <button className="tour-mute" type="button" aria-label={t("tourMuteAria")} aria-pressed={muted} onClick={onMute}>
+          {muted ? t("tourMuted") : t("tourUnmuted")}
+        </button>
+      </div>
+      <h2 id="tour-title" aria-live="polite" ref={shell.heading} tabIndex={-1}>{title}</h2>
+      {children}
+    </div>
+  </dialog>;
+}
+
+export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, practiceName, practiceAudioKey,
+  sampleMissing, onSample, saved, phase, message, busy, tryBox, practiceCue }: {
+  index: number; onMove: (index: number) => boolean; onClose: (finished: boolean) => void;
+  todayReady: boolean; desktop: boolean; page: string; practiceName?: string; practiceAudioKey?: string; sampleMissing: boolean;
+  onSample: () => void; saved: boolean; phase: VoicePhase | "opening"; message: string; busy: boolean; tryBox?: boolean;
+  practiceCue: MutableRefObject<(() => Promise<void>) | null>;
+}) {
+  const [muted, setMuted] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const baseTarget = index < 0 ? "" : stepTargets[index] ?? "orb";
+  const viewedHome = index === 1 && page === "household";
+  const showedClaim = index === 5 && page === "result";
+  const atHisaab = index === 5 && page === "hisaab";
+  const targetName = viewedHome ? "household-back" : showedClaim ? "claim" : atHisaab ? "hisaab"
+    : index === 1 ? "today-list" : index === 3 && tryBox ? "try-saying"
+      : desktop && baseTarget === "orb" ? "orb-panel" : desktop && baseTarget === "earnings" ? "header-totals" : baseTarget;
+  const title = index < 0
+    ? t(greetingKeys[greetingId()])
+    : viewedHome ? t("tourViewedHome")
+      : showedClaim ? t("tourSavedClaim")
+        : atHisaab ? t("tourAtHisaab")
+          : index >= stepTargets.length ? t("tourFinish")
+            : index === 3 ? t("tourStep3", { name: practiceName || "" })
+              : index === 5 && !saved ? t("tourStep5NoSave")
+                : t(stepTitleKeys[index]);
+
+  const greeting = useRef(greetingId()).current;
+  const clipSeed = () => {
+    const seed = preloadedGreeting && greeting === initialGreeting ? { [greeting]: preloadedGreeting } : {};
+    preloadedGreeting = undefined;
+    return seed;
+  };
+
+  function readStep(id: TourAudioId) {
+    return speak(tourSpeech[id], shell.audio.current[id] ?? audioFor(id));
+  }
+
+  useLayoutEffect(() => {
+    practiceCue.current = muted ? null : () => readStep("readback");
+    return () => { practiceCue.current = null; };
+  }, [muted, practiceCue]);
+
+
+  // the Supervisor's lines live in the same file, and its own tour loads them
+  const shell = useTourShell(Object.keys(tourSpeech).filter((id) => !id.startsWith("sup-")), clipSeed);
+
+  useEffect(() => {
+    if (index !== 3 || muted || phase !== "idle") return;
+    const id = sampleMissing ? "orb-unavailable" : practiceClips[(practiceAudioKey ?? "").toLowerCase()];
+    if (id) void readStep(id);
+  }, [index, muted, practiceAudioKey, sampleMissing]);
+
+  useLayoutEffect(() => {
+    shell.heading.current?.focus({ preventScroll: true });
+  }, [index, viewedHome, showedClaim, atHisaab]);
+
+  useTourPlacement(shell, targetName, desktop, (app, target) => viewedHome ? [target]
+    : index === 1 ? Array.from(app.querySelectorAll<HTMLElement>(".today-list .triage-link, .triage-done > summary"))
+      : index === 3 && practiceName ? [targetFor(tryBox ? "tour-sample" : "orb")]
+        : index === 4 ? [targetFor("confirm")]
+          : index === 5 && !showedClaim && !atHisaab ? [targetFor("earnings")] : [],
+    [todayReady, viewedHome, index, practiceName, tryBox]);
 
   function readAt(next: number) {
     const id = next === 0 ? "today" : next === 1 ? "household" : next === 2 ? "orb-intro"
@@ -276,7 +348,7 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
   async function start() {
     setStarting(true);
     if (!muted) await readStep(greeting);
-    if (!dialog.current?.open) return;
+    if (!shell.dialog.current?.open) return;
     setStarting(false);
     if (onMove(0) && !muted) readAt(0);
   }
@@ -290,49 +362,16 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
   const nextStep = showedClaim ? 5 : index === 3 ? 5 : index + 1;
   const previousStep = index === 5 ? 3 : index - 1;
 
-  useEffect(() => {
-    function keys(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        if (!busy) onClose(index === stepTargets.length);
-        return;
-      }
-      if (!busy && index >= 0 && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
-        event.preventDefault();
-        move(event.key === "ArrowRight" ? nextStep : previousStep);
-      }
-      if (event.key !== "Tab") return;
-      const focusable = [...controls.current, ...Array.from(card.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])]
-        .filter((element) => element.getClientRects().length && !element.matches(":disabled"));
-      const active = focusable.indexOf(document.activeElement as HTMLElement);
-      const next = active < 0 ? (event.shiftKey ? focusable.length - 1 : 0)
-        : (active + (event.shiftKey ? -1 : 1) + focusable.length) % focusable.length;
-      event.preventDefault();
-      focusable[next]?.focus();
-    }
-    document.addEventListener("keydown", keys);
-    return () => document.removeEventListener("keydown", keys);
-  });
+  useTourKeys(shell, () => { if (!busy) onClose(index === stepTargets.length); },
+    (forward) => { if (!busy && index >= 0) move(forward ? nextStep : previousStep); });
 
   return <>
   {index === 3 && practiceName && <p className="tour-say">{t("tourSayHolding", { name: practiceName })}</p>}
-  <dialog className="tour" ref={dialog} aria-labelledby="tour-title">
-    <div className="tour-spotlight" ref={spotlight} aria-hidden="true" hidden />
-    <div className="tour-blockers" aria-hidden="true"><span /><span /><span /><span /></div>
-    <div className="tour-card" ref={card}>
-      <div className="tour-top">
-        {index >= 0 && index < stepTargets.length && <div className="tour-progress" role="img"
-          aria-label={t("tourProgressAria", { current: index + 1, total: stepTargets.length })}>
-          {stepTargets.map((_, i) => <span key={i} className={i === index ? "tour-dot--current" : undefined} />)}
-          <span className="tour-step-number num">{index + 1}/{stepTargets.length}</span>
-        </div>}
-        <button className="tour-mute" type="button" aria-label={t("tourMuteAria")} aria-pressed={muted} onClick={() => {
-          setMuted(!muted);
-          if (!muted) cancelSpeech();
-          else if (!starting && !viewedHome && !showedClaim && !atHisaab) readAt(index);
-        }}>{muted ? t("tourMuted") : t("tourUnmuted")}</button>
-      </div>
-      <h2 id="tour-title" aria-live="polite" ref={heading} tabIndex={-1}>{title}</h2>
+  <TourFrame shell={shell} title={title} step={index} total={stepTargets.length} muted={muted} onMute={() => {
+    setMuted(!muted);
+    if (!muted) cancelSpeech();
+    else if (!starting && !viewedHome && !showedClaim && !atHisaab) readAt(index);
+  }}>
       {index < 0 && <p>{t("tourWelcomeBody")}</p>}
       {index === 3 && practiceName && <p>{t("tourPracticeNote")}</p>}
       {index === 3 && sampleMissing && <p role="status">{t("tourPracticeMissing")}</p>}
@@ -361,7 +400,6 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
           </button>
         </>}
       </div>
-    </div>
-  </dialog>
+  </TourFrame>
   </>;
 }

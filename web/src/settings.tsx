@@ -61,7 +61,7 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode
   onLang: (lang: Lang) => void;
   textScale: number;
   onTextScale: (scale: number) => void;
-  engineMode?: EngineMode; // the voice engine and the tour belong to the ASHA app only
+  engineMode?: EngineMode; // the voice engine belongs to the ASHA app only
   onEngineMode?: (mode: EngineMode) => void;
   onServerChanged?: () => void;
   onTour?: () => void;
