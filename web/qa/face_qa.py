@@ -306,7 +306,7 @@ async def main():
                 await bare.context.close()
 
                 # a stranger on the link is scanned as a new face and gets the intro, not the board
-                stranger = await open_page(browser, errors, "chawla1", demo="gate", hash="#/anm")
+                stranger = await open_page(browser, errors, "jemison1", demo="nobody-known", hash="#/anm")
                 await open_camera(stranger)
                 await expect(heading(stranger, NEW)).to_be_visible(timeout=30_000)
                 assert await stranger.locator(NO_BOARD).count() == 0, "a stranger got the claims through the link"
