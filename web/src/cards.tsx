@@ -1,8 +1,8 @@
 // Paper slips and reading chips, built only from what the brain already returned.
 import type { CSSProperties, ReactNode } from "react";
-import type { ConversationAction, Household, Readings, VisitType } from "./api";
-import { displayName, displaySpoken, displayTodayReason, getActiveLang, lookupHouseholdName, t, type StringKey } from "./i18n";
-import { Icon, money, serviceLabel, shortDate, symptomLabel, useCountUp, visitTypeMeta } from "./ui";
+import type { ConversationAction, Household, HouseholdCard, Readings, VisitType } from "./api";
+import { displayName, displaySpoken, displayTodayReason, formatHouseholdIdentity, getActiveLang, lookupHouseholdName, t, type StringKey } from "./i18n";
+import { Icon, type IconName, money, serviceLabel, shortDate, symptomLabel, useCountUp, visitTypeMeta } from "./ui";
 import { urgencyOf } from "./today";
 
 type Risk = "ok" | "watch" | "danger";
@@ -48,7 +48,15 @@ export function ReadingChips({ readings, visitType, onEdit }: {
   </div>;
 }
 
-function Slip({ index, kind, children }: { index: number; kind?: "danger" | "money"; children: ReactNode }) {
+type SlipKind = "danger" | "money" | "house" | "past" | "due";
+
+/** Icon tile + title row shared by the household recap slips, so each kind reads apart at a glance. */
+function SlipHead({ icon, title, sub }: { icon: IconName; title: ReactNode; sub?: ReactNode }) {
+  return <div className="slip-head"><span className="slip-icon"><Icon name={icon} size={22} /></span>
+    <div>{title}{sub}</div></div>;
+}
+
+function Slip({ index, kind, children }: { index: number; kind?: SlipKind; children: ReactNode }) {
   return <div className={`slip${kind ? ` slip--${kind}` : ""}`} style={{ "--i": index } as CSSProperties}>{children}</div>;
 }
 
@@ -59,7 +67,7 @@ function CountedMoney({ amount }: { amount: number }) {
 /** The reply as a stack of slips: danger first, then who, readings, what was found and done, and money. */
 export function replyCards(actions: ConversationAction[], households: Household[]): ReactNode[] {
   const lang = getActiveLang();
-  const slips: { kind?: "danger" | "money"; body: ReactNode }[] = [];
+  const slips: { kind?: SlipKind; body: ReactNode }[] = [];
   const list = (title: StringKey, items: string[]) => items.length && slips.push({
     body: <><h3>{t(title)}</h3><ul className="checklist">{items.map((item) => <li key={item}><Icon name="check" size={20} />{item}</li>)}</ul></>,
   });
@@ -102,7 +110,9 @@ export function replyCards(actions: ConversationAction[], households: Household[
           body: <><strong className="slip-name">{displayName(item, lang)}</strong><p>{visitTypeMeta(item.kind).label}</p></> });
       }
     } else if (action.type === "show_household" || action.type === "household_added") {
-      who(displayName(action.household, lang), action.household.summary_text && lang !== "hi" ? action.household.summary_text : "");
+      const summary = action.household.summary_text && lang !== "hi" ? action.household.summary_text : formatHouseholdIdentity(action.household as HouseholdCard, lang);
+      slips.push({ kind: "house", body: <SlipHead icon="home" title={<strong className="slip-name">{displayName(action.household, lang)}</strong>}
+        sub={summary && <p>{summary}</p>} /> });
       if (action.type === "household_added") continue;
       // danger first, then the last visit, then what is due
       if (action.open_alerts?.length) slips.push({
@@ -111,14 +121,24 @@ export function replyCards(actions: ConversationAction[], households: Household[
           {action.open_alerts.map((alert) => <p key={alert.id}>{displaySpoken(alert, lang)}</p>)}</>,
       });
       const last = action.recent_visits[0];
-      if (last) slips.push({ body: <>
-        <h3>{t("desktopLastVisit", { date: shortDate(last.visit_date) })}</h3>
-        <p>{[visitTypeMeta(last.visit_type).label, ...last.symptoms.map(symptomLabel), ...last.services_given.map(serviceLabel)].join(", ")}</p>
+      if (last) slips.push({ kind: "past", body: <>
+        <SlipHead icon="undo" title={<h3>{t("desktopLastVisit", { date: shortDate(last.visit_date) })}</h3>}
+          sub={<strong>{visitTypeMeta(last.visit_type).label}</strong>} />
+        {(last.symptoms.length > 0 || last.services_given.length > 0) && <ul className="slip-chips">
+          {last.symptoms.map((code) => <li key={code} className="slip-chip slip-chip--symptom">{symptomLabel(code)}</li>)}
+          {last.services_given.map((code) => <li key={code} className="slip-chip"><Icon name="check" size={16} />{serviceLabel(code)}</li>)}
+        </ul>}
         <ReadingChips readings={last.readings} visitType={last.visit_type} />
       </> });
       const due = action.next_due;
-      if (due) slips.push({ body: <><h3>{t("householdNextDue")}</h3>
-        <strong className="slip-name">{visitTypeMeta(due.kind).label}</strong><p>{displayTodayReason(due, lang)}</p></> });
+      if (due) {
+        const label = visitTypeMeta(due.kind).label;
+        const reason = displayTodayReason(due, lang);
+        slips.push({ kind: "due", body: <SlipHead icon="calendar" title={<h3>{t("householdNextDue")}</h3>}
+          sub={<><strong className="slip-name">{label}</strong>
+            {due.urgency === "overdue" && <span className="slip-pill">{t("urgencyOverdue")}</span>}
+            {reason && !reason.includes(label) && <p>{reason}</p>}</>} /> });
+      }
     }
   }
   return slips.map(({ kind, body }, index) => <Slip key={index} index={index} kind={kind}>{body}</Slip>);

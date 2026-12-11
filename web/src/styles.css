@@ -522,6 +522,22 @@ html:has(.stage) { overflow: hidden; } /* the page behind must not scroll or fla
 .slip--danger h3, .slip--danger p { color: var(--ink-inverse); }
 .slip--danger h3 { font-size: var(--text-lg); }
 .slip--danger .button { background: var(--ink-inverse); color: var(--danger-ink); }
+/* Household recap: identity (house), history (past), reminder (due) each get their own tile colour and paper. */
+.slip-head { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3); align-items: start; }
+.slip-head > div { display: grid; gap: 2px; justify-items: start; }
+.slip-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-md); }
+.slip--house { background: var(--surface-card); }
+.slip--house .slip-icon { background: var(--brand); color: var(--ink-inverse); }
+.slip--past { background: var(--surface-subtle); box-shadow: none; }
+.slip--past .slip-icon { background: var(--teal-soft); color: var(--teal); border: 1px solid var(--teal-border); }
+.slip--due { background: var(--warn-soft); border-color: var(--warn-border); }
+.slip--due .slip-icon { background: var(--action); color: var(--ink-inverse); }
+.slip--due h3 { color: var(--warn); }
+.slip-pill { padding: 2px var(--space-2); border-radius: 999px; background: var(--action); color: var(--ink-inverse); font-size: var(--text-sm); font-weight: 600; }
+.slip-chips { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.slip-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px var(--space-2); border-radius: 999px;
+  background: var(--ok-soft); color: var(--ok); border: 1px solid var(--ok-border); font-size: var(--text-sm); font-weight: 600; }
+.slip-chip--symptom { background: var(--danger-soft); color: var(--danger-ink); border-color: var(--danger-border); }
 .checklist { list-style: none; padding: 0; display: grid; gap: var(--space-1); font-weight: 600; }
 .checklist li { display: flex; align-items: center; gap: var(--space-2); }
 .checklist svg { color: var(--ok); flex: none; }
