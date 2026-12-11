@@ -6,6 +6,7 @@
   background: var(--surface-page);
   font-synthesis: none;
   -webkit-text-size-adjust: 100%;
+  --saffron-deep: #b8530b;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -227,61 +228,11 @@ svg { flex: none; vertical-align: middle; }
 .progress-ring .progress-fill { stroke: var(--ok); stroke-linecap: round; transition: stroke-dashoffset 0.45s ease; }
 .progress-ring strong { font-size: clamp(12px, var(--text-xs), 15px); font-weight: 500; }
 
-.triage-group + .triage-group, .triage-done { margin-top: var(--space-4); }
-.triage-heading { margin-bottom: var(--space-1); padding-inline-start: var(--space-1); font-size: var(--text-sm); color: var(--ink-secondary); }
-.triage-heading--danger { color: var(--danger-ink); }
-.triage-heading--overdue { color: var(--warn); }
-/* a compact row inside its group's slip (the card border and shadow belong to the group) */
-.triage-card.card { position: relative; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
-.triage-card + .triage-card { border-top: 1px dashed var(--border-subtle); }
-.triage-link { display: flex; align-items: center; gap: var(--space-3); min-height: 62px; padding: var(--space-2) var(--space-3); }
-.triage-link:hover { background: var(--surface-subtle); }
-.triage-card-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-2); align-items: center; min-width: 0; flex: 1; overflow-wrap: anywhere; }
-.triage-card-body > * { grid-column: 1; }
-.triage-card-body > .triage-tags { grid-column: 2; grid-row: 1 / span 3; margin: 0; }
-.triage-title-row h3 { font-size: var(--text-md); }
-.triage-title-row .urgency-pill, .triage-link-icon { display: none; }
-.triage-card p { color: var(--ink-secondary); font-size: var(--text-xs); line-height: 1.3; }
-.triage-card .tile-icon { width: 38px; height: 38px; border-radius: 50%; }
-.triage-card--overdue .tile-icon { background: var(--warn-soft); color: var(--warn); }
-.triage-card--this_week .tile-icon { background: var(--surface-subtle); color: var(--ink-secondary); }
-.triage-card--done .tile-icon { background: var(--ok-soft); color: var(--ok); }
-/* the hero: a full red slip */
-.triage-group .today-items:has(.triage-card--danger) { border: 0; background: none; box-shadow: none; gap: var(--space-2); overflow: visible; }
-.triage-card.card.triage-card--danger { border: 0; border-radius: var(--radius-lg); background: linear-gradient(150deg, #c53a22, var(--danger-ink)); color: var(--ink-inverse); box-shadow: 0 14px 28px -12px rgba(138, 27, 18, 0.65); }
-.triage-card--danger .triage-link { min-height: 128px; padding: var(--space-4); align-items: flex-start; border-radius: inherit; }
-.triage-card--danger .triage-link:hover { background: rgba(0, 0, 0, 0.08); }
-.triage-card--danger .triage-title-row h3 { font-size: 1.7rem; font-weight: 700; }
-.triage-card.triage-card--danger p { color: var(--ink-inverse); font-size: var(--text-sm); }
-.triage-card.triage-card--danger .triage-observation { font-size: var(--text-md); font-weight: 600; }
-.triage-card--danger .tile-icon { width: 48px; height: 48px; color: var(--danger-ink); background: var(--surface-card); }
-.triage-card--danger .triage-link-icon { display: block; align-self: center; color: var(--ink-inverse); }
 .today-list--speaking #today-title { text-decoration: underline var(--action) 3px; text-underline-offset: 5px; }
 
 /* Status dot + word pill (colour is never the only signal) */
 .status-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
-.urgency-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  white-space: nowrap;
-  background: var(--surface-subtle);
-  color: var(--ink-secondary);
-}
-.urgency-pill--danger { background: var(--surface-card); color: var(--danger-ink); border: 1px solid var(--danger-border); }
-.urgency-pill--overdue { background: var(--surface-card); color: var(--warn); border: 1px solid var(--warn-border); }
-.urgency-pill--today { background: var(--brand-soft); color: var(--brand); }
-.urgency-pill--done { background: var(--ok-soft); color: var(--ok); }
-
-.triage-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.triage-tag { border-radius: var(--radius-pill); padding: 2px 10px; background: var(--action-soft); color: var(--ink-primary); font-size: var(--text-xs); font-weight: 500; }
 .triage-card--enter { animation: triage-enter 0.45s var(--ease-out) both; }
-.triage-done { padding: 0 var(--space-3); }
-.triage-done .today-items { margin-bottom: var(--space-3); box-shadow: none; }
 .triage-done summary, .anm-approved summary {
   display: flex; align-items: center; gap: var(--space-2); min-height: 54px; cursor: pointer; list-style: none; font-weight: 600;
 }
@@ -531,13 +482,13 @@ html:has(.stage) { overflow: hidden; } /* the page behind must not scroll or fla
 .slip--past { background: var(--surface-subtle); box-shadow: none; }
 .slip--past .slip-icon { background: var(--teal-soft); color: var(--teal); border: 1px solid var(--teal-border); }
 .slip--due { background: var(--warn-soft); border-color: var(--warn-border); }
-.slip--due .slip-icon { background: var(--action); color: var(--ink-inverse); }
+.slip--due .slip-icon { background: var(--saffron-deep); color: var(--ink-inverse); }
 .slip--due h3 { color: var(--warn); }
-.slip-pill { padding: 2px var(--space-2); border-radius: 999px; background: var(--action); color: var(--ink-inverse); font-size: var(--text-sm); font-weight: 600; }
+.slip-pill { padding: 2px var(--space-2); border-radius: 999px; background: var(--saffron-deep); color: var(--ink-inverse); font-size: var(--text-sm); font-weight: 600; }
 /* Today list in the orb: one tile colour per visit type. */
 .slip-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--ink-secondary); font-weight: 500; }
 .slip--visit-ANC { background: var(--action-soft); border-color: var(--action-border); }
-.slip--visit-ANC .slip-icon { background: var(--action); color: var(--ink-inverse); }
+.slip--visit-ANC .slip-icon { background: var(--saffron-deep); color: var(--ink-inverse); }
 .slip--visit-HBNC { background: var(--teal-soft); border-color: var(--teal-border); }
 .slip--visit-HBNC .slip-icon { background: var(--teal); color: var(--ink-inverse); }
 .slip--visit-IMMUNISATION { background: var(--ok-soft); border-color: var(--ok-border); }
@@ -672,21 +623,21 @@ html:has(.stage) { overflow: hidden; } /* the page behind must not scroll or fla
 /* Household screen */
 .household-back { display: inline-flex; align-items: center; justify-self: start; gap: var(--space-2); min-height: var(--touch-min); font-weight: 600; color: var(--brand); }
 .household-profile, .household-history { padding: var(--space-4); }
-.household-profile { display: grid; gap: var(--space-2); }
-.household-profile > p:not(.household-added) { color: var(--ink-secondary); }
+.household-screen .slip h2 { font-size: var(--text-sm); color: var(--ink-secondary); }
+.household-screen .slip--due h2 { color: var(--warn); }
+.household-profile .slip-head p { color: var(--ink-secondary); }
 .household-alert time { font-size: var(--text-xs); font-weight: 500; }
 .household-alert li p { margin-top: 2px; }
 .household-actions { display: grid; gap: var(--space-2); }
 .household-start { font-size: var(--text-md); }
-.household-recap h2:not(:first-child) { margin-top: var(--space-4); }
 .household-history > p, .household-items { margin-top: var(--space-2); }
-.household-due { display: flex; align-items: flex-start; gap: var(--space-3); margin-top: var(--space-2); }
-.household-due time { display: inline-block; margin-inline-start: var(--space-2); color: var(--ink-secondary); font-size: var(--text-sm); }
-.household-due p { margin-top: var(--space-1); color: var(--ink-secondary); }
 .household-items { list-style: none; padding: 0; }
 .household-items li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; }
-.household-items li + li { border-top: 1px solid var(--border-subtle); }
+.household-items li + li { border-top: 1px dashed var(--brand-border); }
 .household-items .line-amount { margin-inline-start: auto; }
+.household-history .section-heading { flex-wrap: wrap; }
+.household-history .slip-head { align-items: center; }
+.household-history .slip-icon { background: var(--ok); color: var(--ink-inverse); }
 .household-added { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--ok-soft); color: var(--ok); font-weight: 600; }
 
 /* Household visit timeline */
@@ -1253,11 +1204,45 @@ textarea { resize: vertical; }
 
 /* U6: Home's lower half in the live-card language (icon, name, one line, amount chip) */
 .today-items { gap: var(--space-3); border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
-.triage-card.card, .triage-card + .triage-card { border: 1px solid #eadfcb; border-radius: 16px; background: #fffdf8; box-shadow: 0 6px 14px -10px rgba(92, 64, 20, 0.35); }
-.triage-link { min-height: 70px; border-radius: inherit; }
-.triage-card .tile-icon { width: 46px; height: 46px; background: #fff0d6; color: #c2700a; }
-.triage-card p { font-size: var(--text-sm); }
-.triage-card .triage-tag { padding: 3px 10px; background: #fde7b8; color: #8a4b07; font-size: var(--text-sm); font-weight: 700; }
-.triage-card .triage-tag--claimed { background: transparent; color: var(--ink-secondary, #5b6470); border: 1px solid currentColor; font-weight: 500; }
+/* One tint and solid tile per visit type, as on the orb's slips. */
+.triage-card--visit-ANC { --kind: var(--saffron-deep); --kind-soft: var(--action-soft); --kind-border: var(--action-border); }
+.triage-card--visit-HBNC { --kind: var(--teal); --kind-soft: var(--teal-soft); --kind-border: var(--teal-border); }
+.triage-card--visit-IMMUNISATION { --kind: var(--ok); --kind-soft: var(--ok-soft); --kind-border: var(--ok-border); }
+.triage-card--visit-FP_REFERRAL { --kind: var(--warn); --kind-soft: var(--warn-soft); --kind-border: var(--warn-border); }
+.triage-card--visit-OTHER { --kind: var(--brand); --kind-soft: var(--surface-card); --kind-border: var(--border-subtle); }
+.triage-card.card, .triage-card + .triage-card { position: relative; border: 1px solid var(--kind-border); border-radius: 16px; background: var(--kind-soft); box-shadow: var(--shadow-slip); }
+.triage-link { display: flex; align-items: center; gap: var(--space-3); min-height: 70px; padding: var(--space-2) var(--space-3); border-radius: inherit; }
+.triage-link:hover { box-shadow: inset 0 0 0 2px var(--kind-border); }
+.triage-card-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-2); align-items: center; min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.triage-card-body > * { grid-column: 1; }
+.triage-card-body > .triage-tags { grid-column: 2; grid-row: 1 / span 3; margin: 0; }
+.triage-card h3 { font-size: var(--text-md); }
+.triage-card p { font-size: var(--text-sm); line-height: 1.3; }
+.triage-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-2); margin-top: 2px; }
+.urgency-pill { padding: 1px var(--space-2); border-radius: var(--radius-pill); border: 1px solid transparent; font-size: var(--text-sm); font-weight: 600; white-space: nowrap; }
+.urgency-pill--overdue { background: var(--saffron-deep); color: var(--ink-inverse); }
+.urgency-pill--today { background: var(--surface-card); color: var(--ink-primary); border-color: var(--border-strong); }
+.urgency-pill--this_week { color: var(--ink-primary); border-color: var(--border-strong); }
+.urgency-pill--danger { background: var(--surface-card); color: var(--danger-ink); }
+.triage-link-icon { display: none; }
+.triage-card .tile-icon { width: 46px; height: 46px; border-radius: var(--radius-md); background: var(--kind); color: var(--ink-inverse); }
+.triage-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.triage-card .triage-tag { border-radius: var(--radius-pill); padding: 3px 10px; background: var(--surface-card); color: var(--warn); font-size: var(--text-sm); font-weight: 700; }
+.triage-card .triage-tag--claimed { background: transparent; color: var(--ink-secondary); border: 1px solid currentColor; font-weight: 500; }
+/* Danger: the one solid red card, bigger than the rest. */
+.triage-card.card.triage-card--danger { border: 0; border-radius: var(--radius-lg); background: linear-gradient(150deg, #c53a22, var(--danger-ink)); color: var(--ink-inverse); box-shadow: 0 14px 28px -12px rgba(138, 27, 18, 0.65); }
+.triage-card--danger .triage-link { min-height: 128px; padding: var(--space-4); align-items: flex-start; }
+.triage-card--danger .triage-link:hover { box-shadow: inset 0 0 0 2px var(--ink-inverse); }
+.triage-card--danger h3 { font-size: 1.7rem; font-weight: 700; }
+.triage-card.triage-card--danger .triage-observation { font-size: var(--text-md); font-weight: 600; }
+.triage-card--danger .triage-meta { margin-top: var(--space-2); }
+.triage-card--danger .tile-icon { width: 48px; height: 48px; color: var(--danger-ink); background: var(--surface-card); }
+.triage-card--danger .triage-link-icon { display: block; align-self: center; color: var(--ink-inverse); }
+/* Done: flat grey with a green tick. */
+.triage-card.card.triage-card--done { border-color: var(--border-subtle); background: var(--surface-subtle); box-shadow: none; color: var(--ink-secondary); }
+.triage-card--done .tile-icon { background: var(--ok-soft); color: var(--ok); }
+.triage-card--done .triage-tag { background: transparent; color: var(--ink-secondary); }
+.triage-group + .triage-group { margin-top: var(--space-3); }
+.triage-done { margin-top: var(--space-4); }
 .stat--ok { background: var(--surface-card); border-color: var(--border-subtle); }
 html { scroll-padding-bottom: var(--dock-height, 0px); }

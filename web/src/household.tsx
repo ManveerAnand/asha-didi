@@ -54,11 +54,15 @@ export function HouseholdScreen({ id, added, offline, reloadKey = 0, busy, onOpe
       <SkeletonList rows={3} />
     </>}
     {detail && household && <>
-      <article className="card household-profile">
+      <article className="slip slip--house household-profile">
         {added && <p className="household-added" role="status"><Icon name="check" /> {t("householdAdded")}</p>}
-        <span className="tile-icon"><Icon name="home" size={28} /></span>
-        <h1>{displayName(household, lang)}</h1>
-        {identification && <p>{identification}</p>}
+        <div className="slip-head">
+          <span className="slip-icon"><Icon name="home" size={22} /></span>
+          <div>
+            <h1 className="slip-name">{displayName(household, lang)}</h1>
+            {identification && <p>{identification}</p>}
+          </div>
+        </div>
         <div className="tags">
           <span className="tag">{categoryLabel(household.category, lang)}</span>
           {household.pregnancy_month !== null && <span className="tag">{t("householdMonths", { n: household.pregnancy_month })}</span>}
@@ -74,26 +78,39 @@ export function HouseholdScreen({ id, added, offline, reloadKey = 0, busy, onOpe
         </li>)}</ul>
         <a className="button button--danger" href="tel:108"><Icon name="phone" size={20} /> {t("dangerCall108")}</a>
       </section>}
-      <section className="card household-history household-recap">
-        {last && <>
-          <h2>{t("desktopLastVisit", { date: shortDate(last.visit_date) })}</h2>
-          <p><strong>{visitTypeMeta(last.visit_type).label}</strong></p>
-          <ReadingChips readings={last.readings} visitType={last.visit_type} />
-          {last.symptoms.length + last.services_given.length > 0 && <div className="tags">
-            {last.symptoms.map((code) => <span className="tag tag--symptom" key={code}>{symptomLabel(code)}</span>)}
-            {last.services_given.map((code) => <span className="tag" key={code}>{serviceLabel(code)}</span>)}
-          </div>}
-        </>}
-        <h2>{t("householdNextDue")}</h2>
-        {due ? <div className="household-due">
-          <Icon name={visitTypeMeta(due.kind).icon} />
-          <div>
-            <strong>{visitTypeMeta(due.kind).label}</strong>
-            {due.due_by && <time dateTime={due.due_by}>{shortDate(due.due_by)}</time>}
-            <p>{displayTodayReason(due, lang)}</p>
+      <div className="stack household-recap">
+        {last && <section className="slip slip--past">
+          <div className="slip-head">
+            <span className="slip-icon"><Icon name="undo" size={22} /></span>
+            <div>
+              <h2>{t("desktopLastVisit", { date: shortDate(last.visit_date) })}</h2>
+              <strong>{visitTypeMeta(last.visit_type).label}</strong>
+            </div>
           </div>
-        </div> : <p>{t("householdNoNextDue")}</p>}
-      </section>
+          {last.symptoms.length + last.services_given.length > 0 && <ul className="slip-chips">
+            {last.symptoms.map((code) => <li className="slip-chip slip-chip--symptom" key={code}>{symptomLabel(code)}</li>)}
+            {last.services_given.map((code) => <li className="slip-chip" key={code}><Icon name="check" size={16} />{serviceLabel(code)}</li>)}
+          </ul>}
+          <ReadingChips readings={last.readings} visitType={last.visit_type} />
+        </section>}
+        <section className="slip slip--due">
+          <div className="slip-head">
+            <span className="slip-icon"><Icon name="calendar" size={22} /></span>
+            <div>
+              <h2>{t("householdNextDue")}</h2>
+              {due ? <>
+                <strong className="slip-name">{visitTypeMeta(due.kind).label}</strong>
+                <span className="slip-meta">
+                  {due.due_by && <time dateTime={due.due_by}>{shortDate(due.due_by)}</time>}
+                  {due.urgency === "overdue" && <span className="slip-pill">{t("urgencyOverdue")}</span>}
+                </span>
+                {/* Same rule as the orb's slip: a reason that only repeats the visit's name adds nothing. */}
+                {!displayTodayReason(due, lang).toLowerCase().includes(visitTypeMeta(due.kind).label.toLowerCase()) && <p>{displayTodayReason(due, lang)}</p>}
+              </> : <p>{t("householdNoNextDue")}</p>}
+            </div>
+          </div>
+        </section>
+      </div>
       <div className="household-actions">
         <button type="button" className="button button--gold household-start" disabled={busy || offline} onClick={() => onStart(household)}>
           <Icon name="mic" size={24} /> {t("householdStartVisit")}
@@ -118,9 +135,12 @@ export function HouseholdScreen({ id, added, offline, reloadKey = 0, busy, onOpe
           </li>)}
         </ol> : <p>{t("householdNoHistory")}</p>}
       </section>}
-      <section className="card household-history">
+      <section className="passbook household-history">
         <div className="section-heading">
-          <h2>{t("householdIncentives")}</h2>
+          <div className="slip-head">
+            <span className="slip-icon"><Icon name="purse" size={22} /></span>
+            <h2>{t("householdIncentives")}</h2>
+          </div>
           {detail.open_claims.length > 0 && <RateSource />}
         </div>
         {detail.open_claims.length ? <ul className="household-items">
