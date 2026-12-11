@@ -61,7 +61,8 @@ body:has(.face) { background: var(--ink-stage); }
 .face .face-orb { display: grid; place-items: center; width: auto; height: auto; border-radius: 0; background: none; transition: translate 0.65s var(--ease-calm), opacity var(--dur-med), transform var(--dur-med) var(--ease-out); }
 .face .face-orb--ring { margin-block: -80px; opacity: 0; transform: scale(1.5); }
 .face .face-oval { overflow: visible; border: 0; background: none; animation: ring-open 0.5s var(--ease-out) backwards; }
-.face-oval video { border-radius: 50%; }
+.face-oval video { border-radius: 50%; background: var(--ink-stage); opacity: 0; transition: opacity 0.6s var(--ease-out); }
+.face-oval video.is-live { opacity: 1; }
 .face-ring { position: absolute; inset: -8px; width: calc(100% + 16px); height: calc(100% + 16px); overflow: visible; fill: none; stroke: var(--action); stroke-width: 2.4; }
 .face-ring ellipse:first-child { opacity: 0.28; }
 .face-ring-trace { stroke-linecap: round; stroke-dasharray: 100; animation: ring-trace 2s var(--ease-out) both; }

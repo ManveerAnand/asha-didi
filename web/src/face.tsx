@@ -16,6 +16,8 @@ import { cancelSpeech, listenOnce, speak, stopListening } from "./voice";
 
 const Supervisor = lazy(() => import("./supervisor").then((m) => ({ default: m.Supervisor })));
 
+const BLANK_POSTER = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
 export type Role = "asha" | "supervisor";
 const ROLES: readonly Role[] = ["asha", "supervisor"];
 const ROLE_KEY = "asha-didi:role";
@@ -293,11 +295,13 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
     {!started ? <IntroStory beat={beat} onWake={opening.wake} onCamera={() => { stopClip(); setStarted(true); }} /> : <>
       <h1 aria-live="polite">{title}</h1>
       <div className={`face-oval face-oval--${step}${step === "scanning" ? ` face-oval--${scanStage}` : ""}`} hidden={!!found || step === "denied" || asking}>
-        <video ref={video} muted playsInline aria-hidden="true" />
+        {/* A blank poster hides the WebView's grey play-button placeholder; the video fades in once frames arrive. */}
+        <video ref={video} muted playsInline aria-hidden="true" poster={BLANK_POSTER}
+          onPlaying={(event) => event.currentTarget.classList.add("is-live")} />
         <svg className="face-ring" viewBox="0 0 100 133" preserveAspectRatio="none" aria-hidden="true">
           <ellipse cx="50" cy="66.5" rx="48" ry="64.5" />
           <ellipse className="face-ring-trace" cx="50" cy="66.5" rx="48" ry="64.5" pathLength="100" />
-          {step === "scanning" && <ellipse className="face-ring-orbit" cx="50" cy="66.5" rx="48" ry="64.5" pathLength="100" />}
+          {scanning && <ellipse className="face-ring-orbit" cx="50" cy="66.5" rx="48" ry="64.5" pathLength="100" />}
         </svg>
         {step === "scanning" && <span className="face-dots" />}
       </div>
