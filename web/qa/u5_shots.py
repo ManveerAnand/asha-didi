@@ -136,10 +136,10 @@ async def signup(browser, options, size, spelling, role_words, role):
 async def tour(context, page, size):
     await page.wait_for_selector("dialog.tour", timeout=15_000)
     await page.locator(".tour-controls .button--gold").click()
-    for step in (1, 2):
+    for step in (1, 2, 3):  # 3 is the orb step
         await page.wait_for_selector(f".tour-step-number:has-text('{step}/')", timeout=20_000)
         await page.locator(".tour-controls .button--gold:enabled").click()
-    await page.wait_for_selector(".tour-step-number:has-text('3/')")
+    await page.wait_for_selector(".tour-step-number:has-text('4/')")
     await page.wait_for_selector(".tour-say", state="attached", timeout=15_000)
     line = await page.locator(".tour-say").inner_text()
     name = line.split("‘")[1].split(" ")[0]
@@ -162,7 +162,7 @@ async def tour(context, page, size):
     await page.wait_for_timeout(1300)
     await shot(page, f"17-tour-saved-{size}")
     await page.wait_for_selector(".stage", state="detached", timeout=30_000)
-    await page.wait_for_selector(".tour-step-number:has-text('5/')")
+    await page.wait_for_selector(".tour-step-number:has-text('6/')")
     await page.wait_for_timeout(1500)
     await shot(page, f"18-tour-back-to-mic-{size}")
 
