@@ -128,6 +128,7 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
   const [scanStage, setScanStage] = useState<ScanStage>("warming");
   const [found, setFound] = useState<{ role: Role; name: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const faceMissed = useRef(false);
 
   useEffect(() => {
     if (!started) return;
@@ -141,7 +142,7 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
           stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
         } catch {
           // Blocked, busy or missing: say so and offer one retry, then the role picker.
-          if (live) setStep(attempt ? "pick" : "denied");
+          if (live) { faceMissed.current = !!attempt; setStep(attempt ? "pick" : "denied"); }
           return;
         }
         const element = video.current;
@@ -160,10 +161,10 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
           if (!forced) setSignedIn(match);
           setFound(match);
           setStep("found");
-        } else setStep(match === "new" ? "new" : "pick");
+        } else { faceMissed.current = match !== "new"; setStep(match === "new" ? "new" : "pick"); }
       } catch {
         stopCamera();
-        if (live) setStep("pick");
+        if (live) { faceMissed.current = true; setStep("pick"); }
       }
     })();
     return () => { live = false; stopCamera(); };
@@ -225,7 +226,8 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
   useEffect(() => {
     if (step === "denied" && !fallback) void playClip("denied");
     if (fallback || typing || (step !== "new" && step !== "pick")) return;
-    void converse(step === "pick" ? undefined : named ? askRole : () => playClip("new-phone"));
+    // the picker reached because no face was seen says so and asks; one she chose herself just listens
+    void converse(step === "pick" ? (faceMissed.current ? () => playClip("who") : undefined) : named ? askRole : () => playClip("new-phone"));
     return () => { turn.current++; stopListening(); stopClip(); cancelSpeech(); };
   }, [step, named, typing]);
   // The greeting is spoken, and she moves on once it has been heard. Offline it is the caption alone.
