@@ -24,7 +24,7 @@ ANTARA = re.compile(r"antara|antra|अंतरा|अन्तरा", re.I)
 HBNC_ORDINAL_HI = {1: "पहले", 3: "तीसरे", 7: "सातवें", 14: "चौदहवें", 21: "इक्कीसवें", 28: "अट्ठाईसवें", 42: "बयालीसवें"}
 FULL_IMMUNISATION_DAY = 270  # MR-1 at 9 months closes the first-year series
 LINE_SELECT = """
-SELECT c.id, c.visit_id, c.household_id, h.name, h.name_hi, c.code, c.amount, c.status, c.note,
+SELECT c.id, c.visit_id, c.household_id, h.name, h.name_hi, c.code, c.amount, c.status, c.note, c.reply,
        c.condition, c.condition_hi, c.due_date, c.payable_on, c.created_at
 FROM claim_lines c JOIN households h ON h.id = c.household_id
 """

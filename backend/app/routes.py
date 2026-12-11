@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app import claims, danger, workspace
+from app import claims, danger, notices, workspace
 from app.db import connect, workspace as current_workspace
 from app.nlu.readings import OTHER
 from app.nlu.speech import save_confirmation as _save_confirmation
@@ -105,6 +105,16 @@ class SyncInput(BaseModel):
 
 class QueryInput(BaseModel):
     note: str = Field(min_length=1, max_length=500)
+
+
+class ReplyInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    text: str = Field(min_length=1, max_length=500)
+
+
+class NoticesReadInput(BaseModel):
+    ids: list[Annotated[int, Field(ge=1, le=2**62)]] = Field(max_length=500)
 
 
 class HouseholdInput(BaseModel):
@@ -894,6 +904,7 @@ def confirm_visit(db, fields, recorded_at, transcript="", client_id=None, force=
         household = record_delivery(db, household, visit)
     line_ids = claims.on_visit(db, visit, household, recorded_at.isoformat(timespec="seconds"))
     lines = [claims.get_line(db, line_id) for line_id in line_ids]
+    notices.visit_saved(db, visit_id, alerts, lines)
     saved_reply = _save_confirmation(visit_type, lines, last_reply=last_save_reply)
     text, speech = saved_reply["text"], saved_reply["speech"]
     return {
@@ -937,7 +948,8 @@ def mark_referral(visit_id: int):
     with connect(write=True) as db:
         db.execute("UPDATE visits SET referral_made = 1 WHERE id = ? AND referral_made = 0", (visit_id,))
         visit = visit_from(db, visit_id)
-        claims.hrp_visit(db, visit, datetime.now().isoformat(timespec="seconds"))
+        if line_id := claims.hrp_visit(db, visit, datetime.now().isoformat(timespec="seconds")):
+            notices.join_danger(db, visit_id, line_id)
         return visit
 
 
@@ -994,7 +1006,13 @@ def review_line(line_id, status, note=None):
             return line
         if line["status"] != "awaiting_anm":
             raise HTTPException(409, "claim line is not awaiting ANM review")
-        db.execute("UPDATE claim_lines SET status = ?, note = ? WHERE id = ?", (status, note, line_id))
+        if status == "queried":  # a new question drops the answer to the last one
+            db.execute("UPDATE claim_lines SET status = ?, note = ?, reply = NULL WHERE id = ?", (status, note, line_id))
+            notices.add(db, notices.ASHA, "query", line["visit_id"], [line_id], note)
+        else:
+            db.execute("UPDATE claim_lines SET status = ? WHERE id = ?", (status, line_id))
+            notices.add(db, notices.ASHA, "approved", line["visit_id"], [line_id])
+        notices.settle(db, notices.SUPERVISOR, line_id, "awaiting_anm")
         return claims.get_line(db, line_id)
 
 
@@ -1008,6 +1026,44 @@ def query_line(line_id: int, payload: QueryInput):
     return review_line(line_id, "queried", payload.note)
 
 
+@router.post("/claims/{line_id}/reply")
+def reply_to_query(line_id: int, payload: ReplyInput):
+    with connect(write=True) as db:
+        line = claims.get_line(db, line_id)
+        if line is None:
+            raise HTTPException(404, "claim line not found")
+        if line["status"] != "queried":
+            raise HTTPException(409, "claim line has no open question")
+        db.execute("UPDATE claim_lines SET status = 'awaiting_anm', reply = ? WHERE id = ?", (payload.text, line_id))
+        notices.add(db, notices.SUPERVISOR, "answered", line["visit_id"], [line_id], line["note"], payload.text)
+        notices.settle(db, notices.ASHA, line_id, "queried")
+        return claims.get_line(db, line_id)
+
+
+@router.get("/notices")
+def asha_notices():
+    with connect() as db:
+        return notices.feed(db, notices.ASHA)
+
+
+@router.post("/notices/read")
+def read_asha_notices(payload: NoticesReadInput):
+    with connect(write=True) as db:
+        return notices.mark_read(db, notices.ASHA, payload.ids)
+
+
+@router.get("/anm/notices", dependencies=[Depends(require_anm_pin)])
+def anm_notices():
+    with connect() as db:
+        return notices.feed(db, notices.SUPERVISOR)
+
+
+@router.post("/anm/notices/read", dependencies=[Depends(require_anm_pin)])
+def read_anm_notices(payload: NoticesReadInput):
+    with connect(write=True) as db:
+        return notices.mark_read(db, notices.SUPERVISOR, payload.ids)
+
+
 @router.get("/claim-form", response_class=HTMLResponse)
 def claim_form(month: str | None = None):
     month = month_or_current(month)
@@ -1018,7 +1074,7 @@ def claim_form(month: str | None = None):
     for line in summary["lines"]:
         values = (
             line["created_at"][:10], line["name"], line["code"],
-            f"₹{line['amount']:,}", line["status"].replace("_", " "), line["note"] or line["condition"] or "",
+            f"₹{line['amount']:,}", line["status"].replace("_", " "), " — ".join(filter(None, (line["note"], line["reply"]))) or line["condition"] or "",
         )
         rows.append("<tr>" + "".join(f"<td>{escape(value)}</td>" for value in values) + "</tr>")
     return f"""<!doctype html>
@@ -1096,7 +1152,7 @@ def delete_workspace(response: Response):
         workspace.delete(ws)
     else:
         with connect(write=True) as db:
-            for table in ("claim_lines", "alerts", "visits", "drafts", "households", "faces"):
+            for table in ("notices", "claim_lines", "alerts", "visits", "drafts", "households", "faces"):
                 db.execute(f"DELETE FROM {table}")
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sessions'").fetchone():
                 db.execute("DELETE FROM sessions")

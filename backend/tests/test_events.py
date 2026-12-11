@@ -53,7 +53,8 @@ def test_alert_household_and_claim_status_events(make_client):
                 if line["status"] == "awaiting_anm")
     before = changes(client)["cursor"]
     assert client.post(f"/api/anm/claims/{line['id']}/approve").status_code == 200
-    assert [(e["type"], e["id"]) for e in changes(client, before)["events"]] == [("claim", line["id"])]
+    events = changes(client, before)["events"]
+    assert [e["type"] for e in events] == ["claim", "notice"] and events[0]["id"] == line["id"]
 
 
 def test_stream_resumes_after_reconnect(make_client):
