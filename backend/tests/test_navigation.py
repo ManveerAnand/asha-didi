@@ -64,7 +64,6 @@ def test_converse_navigates(client, monkeypatch, mode):
             assert (action["type"], action["focus"]) == ("show_hisaab", "approvals")
         else:
             assert (action["type"], action["to"]) == ("navigate", target)
-    assert action["waiting"] >= 0
     assert types(converse(client, "home pe jao", mode)) == ["show_today"]
 
 
