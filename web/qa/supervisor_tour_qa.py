@@ -25,7 +25,11 @@ SIZES = [(390, 844), (1280, 720), (1440, 900), (1920, 1080)]
 SETUP = """
 localStorage.setItem('asha-didi:lang', 'hi');
 navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('none', 'NotFoundError'));
+window.__played = [];
+const play = HTMLMediaElement.prototype.play;
+HTMLMediaElement.prototype.play = function () { window.__played.push(this.src.split('/').pop()); return play.call(this); };
 """
+CLIPS = ["greet", "totals", "danger", "claim", "approved", "bulk", "live", "form", "finish"]
 STARTS = ["नमस्ते जी!", "सबसे पहले ये तीन रकम", "और जिस घर में ख़तरा", "अब एक सामान्य दावा", "और जब सारे सामान्य दावे",
           "इधर आशा के फ़ोन", "फिर महीने के आख़िर", "बस इतना ही जी"]
 # the card stays on screen and off the lit element
@@ -96,6 +100,7 @@ async def run(browser, width, height, errors):
     await check(0, "greeting")
     spoken.clear()  # the sign-in greeting speaks through the server; the tour must not
     await primary.click()
+    await expect(title).to_contain_text(STARTS[1], timeout=20_000)  # the greeting is spoken first
     await check(1, "totals")
     await primary.click()
     await check(2, "danger")
@@ -127,6 +132,9 @@ async def run(browser, width, height, errors):
     await page.keyboard.press("ArrowRight")
     await primary.click()
     await check(7, "finish")
+    played = await page.evaluate("window.__played")
+    missing = [name for name in CLIPS if f"sup-{name}.mp3" not in played]
+    assert not missing, f"{width}: not spoken: {missing}"
     await primary.click()
     await expect(tour).to_have_count(0)
     assert not await page.locator("[inert]").count(), "board left locked"
@@ -163,7 +171,7 @@ async def main():
         try:
             async with async_playwright() as p:
                 browser = await p.chromium.launch(**({"channel": "chrome", "headless": False} if OUT else {}),
-                                                  args=["--autoplay-policy=no-user-gesture-required"])
+                                                  args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
                 for width, height in SIZES:
                     await run(browser, width, height, errors)
                 await browser.close()

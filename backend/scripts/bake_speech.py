@@ -36,7 +36,7 @@ LANG = "hi-IN"
 TOUR_DIR = ROOT / "web" / "public" / "audio" / "tour"
 TOUR_SOURCE = ROOT / "web" / "src" / "voice" / "tour-audio.json"
 APP_DIR = ROOT / "backend" / "app"
-MAX_BUNDLE_BYTES = 8_000_000
+MAX_BUNDLE_BYTES = 10_000_000
 OFFLINE_DIR = ROOT / "web" / "public" / "audio" / "offline"
 OFFLINE_LINES = ROOT / "web" / "src" / "voice" / "offline-lines.json"
 MAX_OFFLINE_BYTES = 8_000_000
@@ -461,7 +461,7 @@ def main():
     print(f"Removed {len(orphans)} orphaned replies.", flush=True)
     total = sum(path.stat().st_size for folder in (TOUR_DIR, cache.BUNDLED_DIR) for path in folder.glob("*.mp3"))
     if total >= MAX_BUNDLE_BYTES:
-        raise SystemExit(f"Audio bundle exceeds the 8 MB limit ({total:,} bytes)")
+        raise SystemExit(f"Audio bundle exceeds the 10 MB limit ({total:,} bytes)")
     manifest = {"language": LANG, "model": sarvam.TTS_MODEL, "speaker": sarvam.TTS_SPEAKER,
                 "files": {name: f"{name}.mp3" for name in tour}, "speech": tour, "speech_keys": speech_keys}
     cache.write_audio(manifest_path, (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))

@@ -18,7 +18,17 @@
     "finish": "finish.mp3",
     "greet-morning": "greet-morning.mp3",
     "greet-day": "greet-day.mp3",
-    "greet-evening": "greet-evening.mp3"
+    "greet-evening": "greet-evening.mp3",
+    "sup-greet": "sup-greet.mp3",
+    "sup-totals": "sup-totals.mp3",
+    "sup-danger": "sup-danger.mp3",
+    "sup-claim": "sup-claim.mp3",
+    "sup-claim-none": "sup-claim-none.mp3",
+    "sup-approved": "sup-approved.mp3",
+    "sup-bulk": "sup-bulk.mp3",
+    "sup-live": "sup-live.mp3",
+    "sup-form": "sup-form.mp3",
+    "sup-finish": "sup-finish.mp3"
   },
   "speech": {
     "today": "सबसे पहले आज के घर देखिए। सबसे ज़रूरी घर मैं ऊपर रखती हूँ।",
@@ -36,7 +46,17 @@
     "finish": "बस इतना ही। अब आप बोलिए, मैं लिखूँगी।",
     "greet-morning": "सुप्रभात! मैं आशा दीदी हूँ। आइए, मैं आपको दिखाती हूँ।",
     "greet-day": "नमस्ते! मैं आशा दीदी हूँ। आइए, मैं आपको दिखाती हूँ।",
-    "greet-evening": "शुभ संध्या! मैं आशा दीदी हूँ। आइए, मैं आपको दिखाती हूँ।"
+    "greet-evening": "शुभ संध्या! मैं आशा दीदी हूँ। आइए, मैं आपको दिखाती हूँ।",
+    "sup-greet": "नमस्ते जी! यह आपका बोर्ड है। गाँव का हर दावा आपकी मंज़ूरी के लिए यहीं आता है।",
+    "sup-totals": "सबसे पहले ये तीन रकम देखिए। ‘मंज़ूर’ पर आपकी हाँ लग चुकी है, ‘मंज़ूरी बाकी’ को आपकी हाँ चाहिए, और ‘शर्त बाकी’ का पैसा तब बनेगा, जब आशा का अगला ज़रूरी काम पूरा हो जाएगा।",
+    "sup-danger": "और जिस घर में ख़तरा हो, वह हमेशा सबसे ऊपर मिलेगा, ताकि आपकी पहली नज़र उसी पर पड़े।",
+    "sup-claim": "अब एक सामान्य दावा आप ख़ुद निपटाइए। सब ठीक लगे तो ‘मंज़ूर करें’ दबाइए। कुछ खटके, तो ‘सवाल पूछें’ से आपका सवाल सीधे आशा के फ़ोन पर पहुँचता है।",
+    "sup-claim-none": "सामान्य दावा आते ही यहीं ‘मंज़ूर करें’ और ‘सवाल पूछें’ मिलेंगे। सवाल सीधे आशा के फ़ोन पर पहुँचता है।",
+    "sup-approved": "हो गया जी! वह रकम अब ‘मंज़ूर’ में जुड़ गई है।",
+    "sup-bulk": "और जब सारे सामान्य दावे ठीक हों, तो एक-एक करने की ज़रूरत नहीं। यह बटन सबको साथ में मंज़ूर करता है, पहले एक बार आपसे पूछकर।",
+    "sup-live": "इधर आशा के फ़ोन से जाँच सीधे आती है। उन्होंने गाँव में दर्ज की, और कुछ ही पल में आपके सामने।",
+    "sup-form": "फिर महीने के आख़िर में ‘दावा प्रपत्र’ खोलिए। फ़ॉर्म भरा हुआ मिलेगा, बस जमा करना है।",
+    "sup-finish": "बस इतना ही जी। अब यह बोर्ड आपका है।"
   },
   "speech_keys": {
     "today": "6607f3173688b9becab2af250229389778538a422392657e783fcb4a1f6ccaa1",
@@ -54,6 +74,16 @@
     "finish": "ff2dfc092f1487339d84d352fcf2523561280a09f407299120024823a4654e90",
     "greet-morning": "352f2f714ef22d13248b7743bdd69c1ca7aeb7b5d32fc9243f4a4de5426df41f",
     "greet-day": "2b70883de7538f66df012c8095732ae5a4aa756f023930614b0463b530275369",
-    "greet-evening": "87e387379ab9f02e5b9b92d40f6ebc9c146d9f75416a386eef2aab923bf6ee6d"
+    "greet-evening": "87e387379ab9f02e5b9b92d40f6ebc9c146d9f75416a386eef2aab923bf6ee6d",
+    "sup-greet": "de9d9091a84d755144be150262ffd78411bbb678694ee98890148285a3f150ef",
+    "sup-totals": "8e5b3564a19818054be49c5cdbbd67b8d044d3da227f30a13cd292e5f07ad6e1",
+    "sup-danger": "e1c9c7716388f535e9ee5f2f42ded87b08b482be20c04a5ce687c2e64030d97c",
+    "sup-claim": "abd9672787e0e9e79c76b476a8905dfe3860f53000c580cc319ef392ec134b5e",
+    "sup-claim-none": "d4adbb82e61b660eca180cf910c9bfed12bfb5f1eb023f0fa1d82567d6e57f2e",
+    "sup-approved": "dbd732f66a62b477c6bc6ffa13d47e427684cf3135c209d1e06cf810e2b79c8b",
+    "sup-bulk": "daa3aea11a3d0bf6263183e9e9624be366bdcf88fb4d9c26d9c4f609b6359e38",
+    "sup-live": "50bda48443c1e1999be9e1fd244c963e8a7dfa8ef5dcb74fc595b5159bf7b037",
+    "sup-form": "e23f6d797fee95ff5b0c3973faad514aacb7ce018c145fbac83c10dd7fbad245",
+    "sup-finish": "08363e0967355caa4bd2133e134bf1ebb08d07705d25fcb66bde12dfda461e95"
   }
 }
