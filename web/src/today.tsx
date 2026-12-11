@@ -3,7 +3,7 @@ import type { Today, TodayItem, Urgency } from "./api";
 import { displayName, displayTodayReason, getActiveLang, t, type StringKey } from "./i18n";
 import { Icon, money, Notice, RateSource, SkeletonList, visitTypeMeta } from "./ui";
 
-const groups: ReadonlyArray<Urgency> = ["danger", "today", "overdue", "this_week"];
+const groups: ReadonlyArray<Urgency> = ["danger", "overdue", "today", "this_week"];
 const pillLabel: Record<Urgency, StringKey> = {
   danger: "urgencyDanger", today: "urgencyToday", overdue: "urgencyOverdue", this_week: "urgencyThisWeek",
 };
@@ -54,10 +54,7 @@ function TriageCard({ item, date, entering, index, done, featured }: {
           <p className="triage-observation">{reason.split(" — ")[0]}</p>
           <p>{t("dangerActionFallback")}</p>
         </>}
-        <p className="triage-meta">
-          {!urgent && <span>{overdueDays > 0 ? t("overdueDays", { label: info.label, days: overdueDays }) : info.label}</span>}
-          {!done && <span className={`urgency-pill urgency-pill--${urgency}`}>{status}</span>}
-        </p>
+        {!urgent && <p className="triage-meta">{overdueDays > 0 ? t("overdueDays", { label: info.label, days: overdueDays }) : info.label}</p>}
         {!urgent && (item.rupees_at_stake ?? 0) > 0 && <div className="triage-tags">
           <span className="triage-tag num">{money(item.rupees_at_stake ?? 0)}</span>
         </div>}
@@ -118,7 +115,8 @@ export function TodayTriage({ today, offline, failed, busy, highlighted, confirm
       {groups.map((urgency) => {
         const members = todo.filter((item) => urgencyOf(item) === urgency);
         if (!members.length) return null;
-        return <section key={urgency} className="triage-group">
+        return <section key={urgency} className="triage-group" aria-labelledby={`triage-${urgency}`}>
+          <h3 id={`triage-${urgency}`} className={`triage-heading triage-heading--${urgency}`}>{t(pillLabel[urgency])} <span className="num">({members.length})</span></h3>
           <ul className="today-items">
             {members.map((item) => <TriageCard key={`${item.household_id}-${item.kind}`} item={item}
               date={today.date} entering={entering} index={items.indexOf(item)}
