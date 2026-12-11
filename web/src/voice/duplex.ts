@@ -1,4 +1,4 @@
-// Full-duplex voice prototype behind `?duplex=1`. Same exports as ./index so main.tsx only swaps the import.
+// Full-duplex voice, on by default (`?duplex=0` turns it off). Same exports as ./index so main.tsx only swaps the import.
 // One mic stream -> AudioWorklet -> 16 kHz PCM16 over /api/voice/stream. The server proxies Sarvam streaming
 // STT, runs the existing /converse brain turn and streams the reply's speech back.
 // Reconnects cleanly after Sarvam's 60 s idle close without losing the draft; falls back to classic (and
@@ -20,7 +20,7 @@ declare global {
   interface Window { __ashaDuplexLog: DuplexEvent[] }
 }
 
-const enabled = typeof location !== "undefined" && new URLSearchParams(location.search).get("duplex") === "1";
+const enabled = typeof location === "undefined" || new URLSearchParams(location.search).get("duplex") !== "0";
 const FRAME = 320; // 20 ms at 16 kHz
 const SEND_FRAMES = 5; // 100 ms per socket message
 const PREROLL_FRAMES = 15; // 300 ms kept so a barge-in's first syllable reaches STT
@@ -365,6 +365,13 @@ export function isHolding(): boolean {
 export async function startHold(opts: Omit<ListenOptions, "hold"> = {}): Promise<string> {
   if (bypass()) return classic.startHold(opts);
   duplexHoldActive = true;
+  // Open first: if duplex cannot start, the classic hold takes over so releasing the button still ends the turn.
+  try { await open(); } catch {
+    if (!duplexHoldActive) throw new Error("no-speech"); // released while the socket was opening
+    duplexHoldActive = false;
+    return classic.startHold(opts);
+  }
+  if (!duplexHoldActive) throw new Error("no-speech");
   try {
     return await listenOnce({ ...opts, hold: true });
   } finally {

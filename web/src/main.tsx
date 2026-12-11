@@ -39,7 +39,7 @@ import { AlertCard, Sheet, TranscriptForm } from "./visit";
 import { cacheNameClips, lastRecordedAudio, listenOffline, startHoldOffline, offlineRecognitionWorks, resetVoiceServerCache, speakOffline, voiceStatus, type VoiceMode } from "./voice";
 import { checkNativeMicPermission, requestNativeMicPermission } from "./voice/native-speech";
 import offlineLines from "./voice/offline-lines.json";
-// `?duplex=1` streams voice over one WebSocket; without the flag these are the classic ./voice functions.
+// Voice streams over one WebSocket by default; `?duplex=0` (or local/Gemini mode) uses the classic ./voice functions.
 import { bargedIn, cancelSpeech, converse, endHold, listenOnce, speak, startHold, stopListening } from "./voice/duplex";
 import { replyCards } from "./cards";
 import { LiveCard, liveFacts, type LivePhase } from "./live";
