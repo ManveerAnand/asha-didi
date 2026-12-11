@@ -534,6 +534,22 @@ html:has(.stage) { overflow: hidden; } /* the page behind must not scroll or fla
 .slip--due .slip-icon { background: var(--action); color: var(--ink-inverse); }
 .slip--due h3 { color: var(--warn); }
 .slip-pill { padding: 2px var(--space-2); border-radius: 999px; background: var(--action); color: var(--ink-inverse); font-size: var(--text-sm); font-weight: 600; }
+/* Today list in the orb: one tile colour per visit type. */
+.slip-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--ink-secondary); font-weight: 500; }
+.slip--visit-ANC { background: var(--action-soft); border-color: var(--action-border); }
+.slip--visit-ANC .slip-icon { background: var(--action); color: var(--ink-inverse); }
+.slip--visit-HBNC { background: var(--teal-soft); border-color: var(--teal-border); }
+.slip--visit-HBNC .slip-icon { background: var(--teal); color: var(--ink-inverse); }
+.slip--visit-IMMUNISATION { background: var(--ok-soft); border-color: var(--ok-border); }
+.slip--visit-IMMUNISATION .slip-icon { background: var(--ok); color: var(--ink-inverse); }
+.slip--visit-FP_REFERRAL { background: var(--warn-soft); border-color: var(--warn-border); }
+.slip--visit-FP_REFERRAL .slip-icon { background: var(--warn); color: var(--ink-inverse); }
+.slip--visit-OTHER .slip-icon { background: var(--brand); color: var(--ink-inverse); }
+.slip[class*="slip--visit-"] .slip-meta { color: var(--ink-primary); }
+.slip--danger .slip-icon { background: var(--ink-inverse); color: var(--danger); }
+.slip--danger .slip-meta { color: var(--ink-inverse); }
+.slip-pill--today { background: var(--surface-card); color: var(--ink-primary); border: 1px solid var(--border-subtle); }
+.slip-pill--danger { background: var(--ink-inverse); color: var(--danger-ink); }
 .slip-chips { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .slip-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px var(--space-2); border-radius: 999px;
   background: var(--ok-soft); color: var(--ok); border: 1px solid var(--ok-border); font-size: var(--text-sm); font-weight: 600; }

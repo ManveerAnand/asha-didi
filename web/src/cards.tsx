@@ -29,6 +29,8 @@ export function readingTiles(r: Readings = {}, visitType?: VisitType | null): Re
   return tiles;
 }
 
+const urgencyKey = { danger: "urgencyDanger", today: "urgencyToday", overdue: "urgencyOverdue", this_week: "urgencyThisWeek" } as const;
+
 export const riskWords: Record<Risk, StringKey> = { ok: "readingNormal", watch: "readingWatch", danger: "urgencyDangerWord" };
 
 export function ReadingChips({ readings, visitType, onEdit }: {
@@ -48,7 +50,7 @@ export function ReadingChips({ readings, visitType, onEdit }: {
   </div>;
 }
 
-type SlipKind = "danger" | "money" | "house" | "past" | "due";
+type SlipKind = "danger" | "money" | "house" | "past" | "due" | `visit-${VisitType}`;
 
 /** Icon tile + title row shared by the household recap slips, so each kind reads apart at a glance. */
 function SlipHead({ icon, title, sub }: { icon: IconName; title: ReactNode; sub?: ReactNode }) {
@@ -106,8 +108,13 @@ export function replyCards(actions: ConversationAction[], households: Household[
       if (!action.focus) money_("hisaabAwaiting", action.hisaab.awaiting_anm);
     } else if (action.type === "show_today") {
       for (const item of action.today.items.filter((item) => !item.done_today).slice(0, 4)) {
-        slips.push({ kind: urgencyOf(item) === "danger" ? "danger" : undefined,
-          body: <><strong className="slip-name">{displayName(item, lang)}</strong><p>{visitTypeMeta(item.kind).label}</p></> });
+        const urgency = urgencyOf(item);
+        const meta = visitTypeMeta(item.kind);
+        // Colour by visit type so the list scans at a glance; danger still takes the whole card red.
+        slips.push({ kind: urgency === "danger" ? "danger" : `visit-${item.kind}`,
+          body: <SlipHead icon={urgency === "danger" ? "warning" : meta.icon} title={<strong className="slip-name">{displayName(item, lang)}</strong>}
+            sub={<span className="slip-meta">{meta.label}
+              {urgency !== "this_week" && <span className={`slip-pill slip-pill--${urgency}`}>{t(urgencyKey[urgency])}</span>}</span>} /> });
       }
     } else if (action.type === "show_household" || action.type === "household_added") {
       const summary = action.household.summary_text && lang !== "hi" ? action.household.summary_text : formatHouseholdIdentity(action.household as HouseholdCard, lang);
