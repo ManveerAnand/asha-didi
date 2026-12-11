@@ -139,7 +139,9 @@ async def main():
                 await page.get_by_role("button", name="सेटिंग्स और भाषा").click()
                 await page.get_by_role("button", name="उपयोगकर्ता बदलें").click()
                 await long_press_orb(page)
-                await open_camera(page)
+                # Someone who has heard her already goes straight to the camera: no welcome speech, no ask button.
+                await expect(page.get_by_role("heading", name="कैमरे की तरफ़ देखिए")).to_be_visible(timeout=10_000)
+                assert await page.locator(".face .button--gold, .intro-hint, .intro-line").count() == 0, "switch user replayed the intro"
                 await expect(page.get_by_role("heading", name="नमस्ते सुशीला जी!")).to_be_visible(timeout=10_000)
                 await supervisor_home(page)
                 assert await page.evaluate(ROLE) == "supervisor"

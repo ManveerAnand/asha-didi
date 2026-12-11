@@ -106,12 +106,12 @@ function greetingAudio(text: string) {
 
 const greeted = () => { try { return sessionStorage.getItem(GREETED_KEY) === "1"; } catch { return true; } };
 
-function FaceScan({ onRole, fallback, onStranger }: { onRole: (role: Role) => void; fallback?: Role; onStranger?: () => void }) {
+function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: Role) => void; fallback?: Role; onStranger?: () => void; switched?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const orbBox = useRef<HTMLDivElement>(null);
-  // She says hello and shows what she does before asking for the camera; a tap skips. Only the quick scan of a
-  // device that already knows its person goes straight to the camera.
-  const [started, setStarted] = useState(!!fallback);
+  // She says hello and shows what she does before asking for the camera; a tap skips. The quick scan of a
+  // device that already knows its person, and "switch user" (who has heard it all), go straight to the camera.
+  const [started, setStarted] = useState(!!fallback || !!switched);
   const opening = useIntro(!started);
   const [, setLangTick] = useState(0);
   const [name, setName] = useState("");
@@ -348,10 +348,11 @@ export function RoleGate({ asha }: { asha: ReactNode }) {
   const [role, setRole] = useState(readRole);
   const [anmLink, setAnmLink] = useState(() => window.location.hash === "#/anm");
   const [quick, setQuick] = useState(() => !!role && !anmLink && !greeted() && !!signedInName(role));
+  const [switched, setSwitched] = useState(false); // Settings > switch user: scan now, no welcome speech
 
   useEffect(() => {
     const navigate = () => setAnmLink(window.location.hash === "#/anm");
-    const rescan = () => { setAnmLink(false); setQuick(false); setRole(null); };
+    const rescan = () => { setAnmLink(false); setQuick(false); setSwitched(true); setRole(null); };
     window.addEventListener("hashchange", navigate);
     window.addEventListener(SWITCH_EVENT, rescan);
     return () => {
@@ -365,7 +366,7 @@ export function RoleGate({ asha }: { asha: ReactNode }) {
   applyTextScale(readTextScale());
   if (!quick && (anmLink || role === "supervisor")) return <Suspense fallback={null}><Supervisor /></Suspense>;
   // keyed so a stranger on the quick path remounts into the full intro instead of keeping the scan's state
-  return <FaceScan key={quick ? "quick" : "full"} fallback={quick ? role ?? undefined : undefined}
+  return <FaceScan key={quick ? "quick" : "full"} fallback={quick ? role ?? undefined : undefined} switched={switched}
     onStranger={() => { setQuick(false); setRole(null); }} onRole={(next) => {
     write(ROLE_KEY, next);
     forget(NEXT_KEY);

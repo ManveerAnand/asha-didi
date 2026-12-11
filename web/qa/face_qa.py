@@ -125,7 +125,13 @@ async def rescan(page, face):
     await page.evaluate("face => localStorage.setItem('test-face', face)", face)
     await page.get_by_role("button", name="सेटिंग्स और भाषा").click()
     await page.get_by_role("button", name="उपयोगकर्ता बदलें").click()
-    await open_camera(page)
+    await no_intro(page)
+
+
+async def no_intro(page):
+    """Switch user goes straight to the camera: no welcome speech and no ask button."""
+    await expect(heading(page, SCANNING)).to_be_visible(timeout=30_000)
+    assert await page.locator(".face .button--gold, .intro-hint, .intro-line").count() == 0, "switch user replayed the intro"
 
 
 async def scan_seconds(page, expected):
@@ -255,7 +261,7 @@ async def main():
                 assert await page.evaluate(LOCAL_FACES) == []
                 assert await page.evaluate(SERVER_FACES) == []
                 await page.get_by_role("button", name="उपयोगकर्ता बदलें").click()
-                await open_camera(page)
+                await no_intro(page)
                 await expect(heading(page, NEW)).to_be_visible(timeout=15_000)
 
                 # Voice sign-up: the name greets them, and the next launch recognises them with a quick scan.
