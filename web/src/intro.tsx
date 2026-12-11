@@ -6,7 +6,7 @@ import "./intro.css";
 import { LiveCard, type Fact, type LivePhase } from "./live";
 import type { OrbLevel, OrbState } from "./orb";
 import { shortDate, visitTypeMeta } from "./ui";
-import { listenOnce, stopListening } from "./voice";
+import { watchForName } from "./wake";
 
 // ms from the wake. `at` = when the line starts, `ms` = the measured length of its clip; re-measure after a re-bake.
 const STORY = {
@@ -43,21 +43,17 @@ const ORB: Record<Beat, OrbState> = {
   idle: "idle", wake: "welcome", w1: "welcome", w2: "speaking", w3: "speaking", w4: "speaking", w5: "speaking", w6: "speaking", w7: "welcome", ask: "idle",
 };
 
-/** Calls `wake` when she hears her name. Only where the mic is already allowed; a tap always works. */
+/** Calls `wake` when she hears her name, for as long as the idle screen is up. True while she is really listening. A tap always works. */
 function useWakeWord(on: boolean, wake: () => void) {
+  const [listening, setListening] = useState(false);
+  const call = useRef(wake);
+  call.current = wake;
   useEffect(() => {
     if (!on) return;
-    let live = true;
-    void (async () => {
-      const mic = await navigator.permissions?.query({ name: "microphone" as PermissionName }).catch(() => null);
-      // shortcut: three turns, because each may be a paid transcription; an on-device wake word would listen for ever
-      for (let turn = 0; live && mic?.state === "granted" && turn < 3; turn++) {
-        const heard = await listenOnce({ onPartial: (text) => { if (/didi|दीदी/i.test(text)) stopListening(); } }).catch(() => "");
-        if (live && /didi|दीदी/i.test(heard)) return wake();
-      }
-    })();
-    return () => { live = false; stopListening(); };
+    const stop = watchForName(() => call.current(), setListening);
+    return () => { stop(); setListening(false); };
   }, [on]);
+  return listening;
 }
 
 /** Runs the timeline once she is woken. `skip` jumps to the camera ask. */
@@ -90,11 +86,11 @@ export function useIntro(on: boolean) {
   }, [talking]);
 
   const wake = () => { if (!run) setRun(1); };
-  useWakeWord(on && !run, wake);
+  const listening = useWakeWord(on && !run, wake);
   // The browser held the sound back: the tap that allows it starts the story again.
   const replay = () => { setMuted(false); setRun(run + 1); };
   const skip = () => { stop(); setBeat("ask"); void playClip("w7"); };
-  return { beat, level, orb: ORB[beat], muted, replay, wake, skip };
+  return { beat, level, orb: ORB[beat], muted, listening, replay, wake, skip };
 }
 
 /** A line that writes itself word by word, at the pace of its clip. Every word is in the DOM from the start. */
@@ -145,8 +141,8 @@ function StoryCard({ beat }: { beat: Line }) {
 
 const CAPTION = { w1: "introW1", w2: "introW2", w3: "introW3", w4: "introW4", w5: "introW5", w6: "introW6", w7: "introW7" } as const;
 
-export function IntroStory({ beat, onWake, onCamera }: { beat: Beat; onWake: () => void; onCamera: () => void }) {
-  if (beat === "idle") return <button type="button" className="text-button intro-hint" onClick={onWake}>{t("introWake")}</button>;
+export function IntroStory({ beat, listening, onWake, onCamera }: { beat: Beat; listening: boolean; onWake: () => void; onCamera: () => void }) {
+  if (beat === "idle") return <button type="button" className={`text-button intro-hint${listening ? " intro-hint--listening" : ""}`} onClick={onWake}>{t(listening ? "introWakeSay" : "introWake")}</button>;
   if (beat === "w7" || beat === "ask") return <>
     {beat === "w7" && <StoryCard beat={beat} />}
     <div className="intro-say">

@@ -293,7 +293,7 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
       <LivingOrb state={orb.state} size={orb.size} level={hearing ? orbLevel : opening.level}
         paused={step === "scanning"} /* hidden then: the GPU and CPU belong to face matching */ />
     </div>
-    {!started ? <IntroStory beat={beat} onWake={opening.wake} onCamera={() => { stopClip(); setStarted(true); }} /> : <>
+    {!started ? <IntroStory beat={beat} listening={opening.listening} onWake={opening.wake} onCamera={() => { stopClip(); setStarted(true); }} /> : <>
       <h1 aria-live="polite">{title}</h1>
       <div className={`face-oval face-oval--${step}${step === "scanning" ? ` face-oval--${scanStage}` : ""}`} hidden={!!found || step === "denied" || asking}>
         {/* A blank poster hides the WebView's grey play-button placeholder; the video fades in once frames arrive. */}
