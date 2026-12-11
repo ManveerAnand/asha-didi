@@ -102,6 +102,15 @@ export function Hisaab({ data, households, failed, onRetry, onSpeak, busy, appro
             <strong>{lookupHouseholdName(line.household_id, line.name, households, lang)}</strong>
             <p>{claimLabel(line.code)}</p>
             <Status status={line.status} />
+            {line.status === "queried" && <div className="claim-query">
+              {line.note && <p><strong>{t("noticeQuestionLabel")}</strong><br />{line.note}</p>}
+              <button type="button" className="button button--outline" onClick={() => window.dispatchEvent(new CustomEvent("asha:answer", {
+                detail: { id: line.id, name: lookupHouseholdName(line.household_id, line.name, households, lang), amount: line.amount, note: line.note, label: claimLabel(line.code) },
+              }))}>
+                <Icon name="edit" size={18} /> {t("noticeAnswerCta")}
+              </button>
+            </div>}
+            {line.reply && line.status === "awaiting_anm" && <p className="claim-reply">{t("noticeRepliedLabel", { text: line.reply })}</p>}
           </div>
           <strong className="line-amount num">{money(line.amount)}</strong>
         </li>)}
