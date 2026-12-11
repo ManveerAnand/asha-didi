@@ -86,6 +86,7 @@ export function Notices({ online, quiet, hidden, onChanged }: {
   const [open, setOpen] = useState<View | null>(null);
   const [banner, setBanner] = useState<Banner | null>(null);
   const [readHere, setReadHere] = useState<Set<number>>(new Set());
+  const [newIds, setNewIds] = useState<Set<number>>(new Set());
   const [answered, setAnswered] = useState<Record<number, string>>({});
   const [permission, setPermission] = useState<Permission>("granted");
   const seen = useRef(new Set(feed.items.map((item) => item.id))); // what this screen already knew: never a banner
@@ -124,12 +125,16 @@ export function Notices({ online, quiet, hidden, onChanged }: {
     if (!quietRef.current) setBanner(tell(fresh)); // she may have started a visit while we asked
   }, [tell]);
 
-  const pull = useCallback(async (raise: boolean) => {
-    if (!navigator.onLine) return;
+  const flushReads = useCallback(async () => {
     const ids = [...unsentReads.current];
     try {
-      if (ids.length) { await api.readNotices(ids); ids.forEach((id) => unsentReads.current.delete(id)); }
+      if (ids.length && navigator.onLine) { await api.readNotices(ids); ids.forEach((id) => unsentReads.current.delete(id)); }
     } catch { /* the next pull tries again */ }
+  }, []);
+
+  const pull = useCallback(async (raise: boolean) => {
+    if (!navigator.onLine) return;
+    await flushReads();
     try {
       const next = await api.notices();
       setFailed(false);
@@ -197,16 +202,19 @@ export function Notices({ online, quiet, hidden, onChanged }: {
     return () => window.clearTimeout(timer);
   }, [banner]);
   useEffect(() => { if (quietNow) setBanner(null); }, [quietNow]); // a visit starting takes the banner away at once
+  // Opening the list reads what is in it, but the new lines keep their dot while it stays open.
   useEffect(() => {
-    if (open?.view !== "list") return;
+    if (open?.view !== "list") { if (!open) setNewIds(new Set()); return; }
     const ids = feed.items.filter((item) => !item.read && !readHere.has(item.id)).map((item) => item.id);
-    if (ids.length) {
-      setReadHere((now) => new Set([...now, ...ids]));
-      ids.forEach((id) => unsentReads.current.add(id));
-      void pull(false);
-    }
-    void plugin()?.state().then((state) => setPermission(state.permission)).catch(() => {});
-  }, [open?.view]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!ids.length) return;
+    setNewIds((now) => new Set([...now, ...ids]));
+    setReadHere((now) => new Set([...now, ...ids]));
+    ids.forEach((id) => unsentReads.current.add(id));
+    void flushReads();
+  }, [open, feed]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (open?.view === "list") void plugin()?.state().then((state) => setPermission(state.permission)).catch(() => {});
+  }, [open?.view]);
 
   function sent(item: Target, text: string) {
     setAnswered((now) => ({ ...now, [item.id]: text }));
@@ -234,7 +242,7 @@ export function Notices({ online, quiet, hidden, onChanged }: {
         {!online && <p className="notice-note" role="status">{t("noticeOffline")}</p>}
         {failed && online && <Notice onRetry={() => void pull(false)}>{t("noticeLoadFailed")}</Notice>}
         {rows.length ? <ul className="notice-list">
-          {rows.map((row) => <Row key={row[0].id} items={row} answered={answered} fresh={(item) => !item.read && !readHere.has(item.id)}
+          {rows.map((row) => <Row key={row[0].id} items={row} answered={answered} fresh={(item) => newIds.has(item.id)}
             onAnswer={(item) => setOpen({ view: "answer", target: targetOf(item) })} />)}
         </ul> : <p className="notice-empty">{t("noticeEmpty")}</p>}
         {permission === "prompt" && <button type="button" className="button button--outline notice-phone"
