@@ -131,9 +131,9 @@ export function VoiceDock({ phase, waiting, partial, spoken, prompt, message, of
     };
   }, []);
 
-  const caption = listening ? (partial || t("voiceListening")) : speaking ? spoken : processing ? t("voiceThinking") : hint;
+  const caption = listening ? (partial || t("voiceIdle")) : speaking ? spoken : processing ? t("voiceThinking") : hint;
   const micStateText = listening
-    ? t("voiceListening")
+    ? t("offlineStopMic")
     : processing
       ? t("voiceThinking")
       : speaking

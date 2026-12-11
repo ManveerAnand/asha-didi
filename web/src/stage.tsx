@@ -158,7 +158,7 @@ export function Stage({ view, heard, caption, speech, cards, keepCards, live, as
   // The orb is big until there is something to read, then it makes room: up on a phone, left on a PC.
   const full = !!live || slips.length > 0;
   const showFooter = !!footer && (view === "cards" || !!ask);
-  return <section ref={stage} className={`stage stage--${view}${full ? " stage--full" : ""}${live ? " stage--live" : ""}`} aria-label={t("voiceListening")}
+  return <section ref={stage} className={`stage stage--${view}${full ? " stage--full" : ""}${live ? " stage--live" : ""}`} aria-label={t("desktopVoiceAria")}
     onPointerDown={() => { pressed.current = true; }}
     onClick={(event) => { if (pressed.current && !(event.target as Element).closest(KEEP)) onClose(); }}
     // Android's long press lands here, under the held finger, and would cancel the hold.

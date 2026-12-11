@@ -375,7 +375,6 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
       {index < 0 && <p>{t("tourWelcomeBody")}</p>}
       {index === 3 && practiceName && <p>{t("tourPracticeNote")}</p>}
       {index === 3 && sampleMissing && <p role="status">{t("tourPracticeMissing")}</p>}
-      {index === 3 && phase === "listening" && <p role="status">{t("voiceListening")}</p>}
       {(index === 3 || index === 4) && message && <p role="status">{message}</p>}
       {index === 3 && practiceName && !tryBox && phase !== "listening" && phase !== "opening" &&
         <button className="button button--outline tour-example" type="button" disabled={busy} onClick={onSample}>

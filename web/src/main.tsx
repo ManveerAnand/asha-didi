@@ -1350,7 +1350,7 @@ function App() {
   const viewingInfo = page === "home" || page === "hisaab" || page === "household";
   const suspendedDraft = viewingInfo ? pendingDraft(panels) : undefined;
   const pendingLine = t("offlineQueuedLine", { count: queueCount });
-  const voice = page === "anm" || desktop ? null : <VoiceDock phase={openingMic ? "idle" : phase} waiting={!openingMic && busy}
+  const voice = page === "anm" || desktop ? null : <VoiceDock phase={openingMic || stage ? "idle" : phase} waiting={!openingMic && busy}
     partial={partial} spoken={spokenCaption} prompt={online ? prompt : ""}
     message={openingMic ? t("voiceOpening") : voiceMessage || (online ? "" : t("voiceOfflineHint"))}
     offline={!online} failure={!openingMic && !sheet ? failure : null}
