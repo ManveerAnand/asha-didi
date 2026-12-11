@@ -52,6 +52,22 @@ def settle(db, audience, line_id, open_status):
     )
 
 
+def visit_of(db, line):
+    """The visit that earned a claim. A claim line keeps the visit that opened it, even when a later one completes it."""
+    row = db.execute(
+        "SELECT visit_id FROM notices WHERE audience = ? AND kind IN ('danger', 'approval') "
+        "AND EXISTS (SELECT 1 FROM json_each(line_ids) WHERE value = ?) ORDER BY id DESC LIMIT 1",
+        (SUPERVISOR, line["id"]),
+    ).fetchone()
+    if row is None and line["code"] == "HBNC" and line["payable_on"]:  # day 45 pays for all the visits: show the last
+        row = db.execute(
+            "SELECT id AS visit_id FROM visits WHERE household_id = ? AND visit_type = 'HBNC' AND visit_date <= ? "
+            "ORDER BY visit_date DESC, id DESC LIMIT 1",
+            (line["household_id"], line["payable_on"]),
+        ).fetchone()
+    return row["visit_id"] if row else line["visit_id"]
+
+
 def unread(db, audience):
     return db.execute("SELECT COUNT(*) FROM notices WHERE audience = ? AND read = 0", (audience,)).fetchone()[0]
 

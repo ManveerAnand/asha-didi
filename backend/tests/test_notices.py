@@ -213,3 +213,33 @@ def test_single_file_erase_clears_notices(client, monkeypatch, tmp_path):
     assert client.delete("/api/workspace").status_code == 200
     with connect() as db:
         assert db.execute("SELECT COUNT(*) FROM notices").fetchone()[0] == 0
+
+
+def test_visit_report_holds_what_the_supervisor_needs(client, monkeypatch):
+    earlier = client.get("/api/households/7").json()["recent_visits"]  # seeded ANC visits
+    saved = save(client, household_id=7, symptoms=["bleeding"], services=["referral_slip"])
+    visit_id = saved["visit"]["id"]
+    report = client.get(f"/api/anm/visits/{visit_id}").json()
+    assert report["visit"] == saved["visit"] and report["household"]["husband_name"] == "Deepak"
+    assert [alert["rule_id"] for alert in report["alerts"]] == [alert["rule_id"] for alert in saved["alerts"]]
+    assert [line["id"] for line in report["lines"]] == [line["id"] for line in saved["claim_lines"]]
+    assert [visit["id"] for visit in report["earlier"]][:3] == [visit["id"] for visit in earlier] and visit_id not in earlier
+    assert client.get("/api/anm/visits/999999").status_code == 404
+    urgent = next(item for item in client.get("/api/today").json()["items"] if item["household_id"] == 7)
+    assert urgent["visit_id"] == visit_id
+    monkeypatch.setenv("ANM_PIN", "4321")
+    assert client.get(f"/api/anm/visits/{visit_id}").status_code == 401
+
+
+def test_claim_completed_by_a_later_visit_opens_that_visit(client):
+    """Pooja's referral line keeps its first visit, but the service visit is what the supervisor approves."""
+    saved = save(client, household_id=4, visit_type="FP_REFERRAL", services=["fp_service_done"])
+    [line] = saved["claim_lines"]
+    service = saved["visit"]["id"]
+    assert line["visit_id"] != service
+    listed = next(item for item in client.get("/api/anm/claims").json()["lines"] if item["id"] == line["id"])
+    assert listed["visit"]["id"] == service
+    assert [item["id"] for item in client.get(f"/api/anm/visits/{service}").json()["lines"]] == [line["id"]]
+    assert client.get(f"/api/anm/visits/{line['visit_id']}").json()["lines"] == []
+    ask(client, line["id"])
+    assert feed(client, "")["items"][0]["visit_id"] == service

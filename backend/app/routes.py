@@ -618,6 +618,8 @@ def today():
         if due:
             done_today = household_id in done_ids
             item = today_item(household, *due[:5], done_today, claimed, *due[5:])
+            if household_id in red_alerts:
+                item["visit_id"] = red_alerts[household_id][0]["visit_id"]  # opens its report on the supervisor's board
             item["last_visit_date"] = day if done_today else latest_by_household.get(household_id)
             items.append(item)
 
@@ -989,11 +991,30 @@ def anm_claims(month: str | None = None):
     with connect(write=True) as db:
         claims.refresh(db, date.today())
         lines = claims.month_lines(db, month_or_current(month))
+        result = []
+        for line in lines:
+            visit_id = notices.visit_of(db, line)
+            result.append({**line, "visit": visit_from(db, visit_id), "alerts": alerts_from(db, visit_id)})
+        return {"lines": result}
+
+
+@router.get("/anm/visits/{visit_id}", dependencies=[Depends(require_anm_pin)])
+def anm_visit(visit_id: int):
+    """One visit as the supervisor reviews it: its claims of any month, its alerts and the home's earlier visits."""
+    with connect() as db:
+        visit = visit_from(db, visit_id)
+        household_id = visit["household_id"]
+        lines = [dict(row) for row in db.execute(claims.LINE_SELECT + " WHERE c.household_id = ? ORDER BY c.id", (household_id,))]
+        earlier = db.execute(
+            "SELECT id FROM visits WHERE household_id = ? AND (visit_date, id) < (?, ?) ORDER BY visit_date DESC, id DESC LIMIT 5",
+            (household_id, visit["visit_date"], visit_id),
+        ).fetchall()
         return {
-            "lines": [
-                {**line, "visit": visit_from(db, line["visit_id"]), "alerts": alerts_from(db, line["visit_id"])}
-                for line in lines
-            ]
+            "visit": visit,
+            "household": household_card(db.execute("SELECT * FROM households WHERE id = ?", (household_id,)).fetchone()),
+            "alerts": alerts_from(db, visit_id),
+            "lines": [line for line in lines if notices.visit_of(db, line) == visit_id],
+            "earlier": [visit_from(db, row["id"]) for row in earlier],
         }
 
 
@@ -1008,10 +1029,10 @@ def review_line(line_id, status, note=None):
             raise HTTPException(409, "claim line is not awaiting ANM review")
         if status == "queried":  # a new question drops the answer to the last one
             db.execute("UPDATE claim_lines SET status = ?, note = ?, reply = NULL WHERE id = ?", (status, note, line_id))
-            notices.add(db, notices.ASHA, "query", line["visit_id"], [line_id], note)
+            notices.add(db, notices.ASHA, "query", notices.visit_of(db, line), [line_id], note)
         else:
             db.execute("UPDATE claim_lines SET status = ? WHERE id = ?", (status, line_id))
-            notices.add(db, notices.ASHA, "approved", line["visit_id"], [line_id])
+            notices.add(db, notices.ASHA, "approved", notices.visit_of(db, line), [line_id])
         notices.settle(db, notices.SUPERVISOR, line_id, "awaiting_anm")
         return claims.get_line(db, line_id)
 
@@ -1035,7 +1056,7 @@ def reply_to_query(line_id: int, payload: ReplyInput):
         if line["status"] != "queried":
             raise HTTPException(409, "claim line has no open question")
         db.execute("UPDATE claim_lines SET status = 'awaiting_anm', reply = ? WHERE id = ?", (payload.text, line_id))
-        notices.add(db, notices.SUPERVISOR, "answered", line["visit_id"], [line_id], line["note"], payload.text)
+        notices.add(db, notices.SUPERVISOR, "answered", notices.visit_of(db, line), [line_id], line["note"], payload.text)
         notices.settle(db, notices.ASHA, line_id, "queried")
         return claims.get_line(db, line_id)
 

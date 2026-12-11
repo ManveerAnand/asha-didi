@@ -131,6 +131,7 @@ GET  /api/anm/claims?month= → {"lines":[Line + "visit":Visit + "alerts":[Alert
 POST /api/anm/claims/{line_id}/approve → Line
 POST /api/anm/claims/{line_id}/query {"note"} → Line
 POST /api/claims/{line_id}/reply {"text"} → Line   (1-500 chars; only from `queried`, else 409)
+GET  /api/anm/visits/{visit_id} → {"visit":Visit,"household":Household,"alerts":[Alert],"lines":[Line],"earlier":[Visit]}
 GET  /api/notices, /api/anm/notices → {"unread":int,"items":[Notice]}   (ASHA side, supervisor side; max 50)
 POST /api/notices/read, /api/anm/notices/read {"ids":[int]} → {"unread":int}
 GET  /api/claim-form?month= → text/html printable monthly claim form (SAMPLE rates)
