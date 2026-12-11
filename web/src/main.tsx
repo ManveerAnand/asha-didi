@@ -1233,6 +1233,8 @@ function App() {
   const micHold = useHold({
     canHold: !busy && phase !== "transcribing" && (!tourOpen || tourStep === 3 || tourStep === 4) && !listening.current,
     onTap: () => tapMic(), onHoldStart: holdMicStart, onHoldEnd: holdMicEnd,
+    // A short press becomes a tap turn: drop the empty hold quietly and keep listening until she stops talking.
+    onShortHold: () => { stopVoice(); tapMic(); },
   });
 
   async function allowNativeMic() {

@@ -15,13 +15,16 @@ export const readReplyMode = (): ReplyMode => { try { return localStorage.getIte
 export const saveReplyMode = (mode: ReplyMode) => { try { localStorage.setItem(MODE_KEY, mode); } catch { /* storage unavailable */ } };
 
 const HOLD_MS = 250;
+// A press let go this soon after the hold began is a tap: too short to have said anything.
+const SHORT_HOLD_MS = 700;
 
 /** One button, two gestures: a tap toggles listening, a press and hold is push-to-talk. */
-export function useHold({ canHold, onTap, onHoldStart, onHoldEnd }: {
-  canHold: boolean; onTap: () => void; onHoldStart: () => void; onHoldEnd: () => void;
+export function useHold({ canHold, onTap, onHoldStart, onHoldEnd, onShortHold }: {
+  canHold: boolean; onTap: () => void; onHoldStart: () => void; onHoldEnd: () => void; onShortHold: () => void;
 }) {
   const timer = useRef<number>();
   const held = useRef(false);
+  const heldAt = useRef(0);
   const swallowClick = useRef(false);
   const release = () => {
     window.clearTimeout(timer.current);
@@ -30,14 +33,15 @@ export function useHold({ canHold, onTap, onHoldStart, onHoldEnd }: {
     // The click that follows this pointerup must not toggle listening again.
     swallowClick.current = true;
     window.setTimeout(() => { swallowClick.current = false; }, 50);
-    onHoldEnd();
+    if (performance.now() - heldAt.current < SHORT_HOLD_MS) onShortHold();
+    else onHoldEnd();
   };
   return {
     onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => {
       if (!canHold || event.button !== 0) return;
       // The stage rises over the button; capture keeps the release coming here.
       try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* synthetic events */ }
-      timer.current = window.setTimeout(() => { held.current = true; onHoldStart(); }, HOLD_MS);
+      timer.current = window.setTimeout(() => { held.current = true; heldAt.current = performance.now(); onHoldStart(); }, HOLD_MS);
     },
     onPointerUp: release,
     // The system can take the pointer away; what she has said so far is still a turn, so it ends like a release.

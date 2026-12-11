@@ -1,6 +1,7 @@
 // On-device face matching: tiny face detector, tiny landmarks and a 128-number descriptor.
 // Only descriptors are kept (this device and /api/faces). No image is ever stored or uploaded.
 import type { Role } from "./face";
+import { diag } from "./voice/debug";
 
 export const MATCH_THRESHOLD = 0.5; // Euclidean distance; qa/face_match_test.ts holds the evidence.
 export const ENROL_FRAMES = 5;
@@ -121,15 +122,19 @@ export async function scanFace(video: HTMLVideoElement, alive: () => boolean): P
   const inTime = <T>(work: Promise<T>) => Promise.race([work,
     new Promise<null>((resolve) => setTimeout(() => resolve(null), Math.max(0, deadline - performance.now())))]);
   const samples: number[][] = [];
+  let nearest = Infinity;
   while (alive() && samples.length < ENROL_FRAMES && performance.now() < deadline) {
     const descriptor = video.readyState < 2 ? null : await inTime(readDescriptor(video));
     if (descriptor) {
-      const match = matchFace(descriptor, await inTime(faces) ?? []);
-      if (match) return match;
+      const known = await inTime(faces) ?? [];
+      for (const face of known) nearest = Math.min(nearest, faceDistance(descriptor, face.descriptor));
+      const match = matchFace(descriptor, known);
+      if (match) { diag("face:scan", { result: "match", nearest: +nearest.toFixed(3) }); return match; }
       samples.push(descriptor);
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
+  diag("face:scan", { result: samples.length ? "new" : "none", frames: samples.length, nearest: +nearest.toFixed(3) });
   if (!samples.length || !alive()) return null;
   unknown = samples;
   return "new";

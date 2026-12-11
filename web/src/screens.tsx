@@ -3,6 +3,10 @@ import type { Today } from "./api";
 import { formatShortDateCompact, getActiveLang, t } from "./i18n";
 import { ProgressRing, TodayTriage, todayProgress } from "./today";
 import { Icon, money, shortDate, useCountUp } from "./ui";
+import { signedInName } from "./face-match";
+
+// The signed-in ASHA by face or voice sign-up; the demo profile when the role was picked without a name.
+const ashaName = () => signedInName("asha") ?? (getActiveLang() === "hi" ? "सुनीता" : "Sunita");
 import type { useHold } from "./stage";
 import { MicFace, type VoicePhase } from "./mic";
 
@@ -28,7 +32,7 @@ export function Header({ desktop, onHome, onSettings, today, earned }: {
       <div className="desktop-header-content">
         {brand}
         <p className="desktop-greeting">
-          <strong>{t("greetLine", { salutation })}</strong>, {formatShortDateCompact(date, lang)}, {t("villageName")}
+          <strong>{t("greetLine", { salutation, name: ashaName() })}</strong>, {formatShortDateCompact(date, lang)}, {t("villageName")}
         </p>
         <div className="desktop-totals" data-tour="header-totals">
           <a className="desktop-earnings" data-tour="earnings" href="#/hisaab"
@@ -67,7 +71,7 @@ export function Home({ today, updatedAt, earned, stuck, highlighted, offline, fa
       <section className="greeting">
         <div className="greeting-top">
           <div>
-            <h1>{t("greetLine", { salutation })}</h1>
+            <h1>{t("greetLine", { salutation, name: ashaName() })}</h1>
             <p className="greeting-date">{today ? `${shortDate(today.date)}, ` : ""}{t("appSubtitle")}</p>
           </div>
         </div>

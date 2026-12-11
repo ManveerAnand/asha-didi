@@ -79,7 +79,8 @@ export const profileLongPress = {
 
 const roleName = (role: Role) => t(role === "asha" ? "profileAsha" : "profileSupervisor");
 const roleLabel = (role: Role) => t(role === "asha" ? "navAsha" : "navAnm");
-const greeting = (role: Role, name: string, lang?: Lang) => t(role === "asha" ? "greetAsha" : "greetSupervisor", { name }, lang);
+// With no name it is a plain "नमस्ते दीदी!".
+const greeting = (role: Role, name: string, lang?: Lang) => t(role === "asha" ? "greetAsha" : "greetSupervisor", { name }, lang).replace(/\s{2,}/g, " ");
 // The two seeded people have a baked greeting.
 const greetingClip = ({ role, name }: { role: Role; name: string }) => (role === "asha" && /^(sunita|सुनीता)$/i.test(name) ? "sunita"
   : role === "supervisor" && /^(sushila|सुशीला)$/i.test(name) ? "sushila" : null);
@@ -172,8 +173,12 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
   }
 
   // A later launch never stops at a question: an unknown face or a blocked camera keeps the last role.
+  // She still gets a welcome instead of a jump cut: by name when no face was seen (her phone, her name),
+  // without a name when the face was a stranger's.
   useEffect(() => {
-    if (fallback && (step === "pick" || step === "new" || step === "denied")) finish(fallback);
+    if (fallback && (step === "pick" || step === "new" || step === "denied")) {
+      setFound({ role: fallback, name: step === "new" ? "" : signedInName(fallback) ?? "" });
+    }
   }, [step]);
 
   async function listen() {
@@ -213,7 +218,8 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
       if (spelled) takeName(spelled);
     }
   }
-  const askRole = () => speak(t(judge ? "faceRoleOffer" : "faceRoleAsk", undefined, "hi")).catch(() => {});
+  // Her name comes first, so a misheard name is caught here and spelled out again.
+  const askRole = () => speak(`${name.trim()} जी, ${t(judge ? "faceRoleOffer" : "faceRoleAsk", undefined, "hi")}`).catch(() => {});
   useEffect(() => {
     if (step === "denied" && !fallback) void playClip("denied");
     if (fallback || typing || (step !== "new" && step !== "pick")) return;
