@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 import { workspaceId } from "./api";
 import { apiUrl } from "./api-base";
 
-export type Change = { type: "visit" | "alert" | "claim" | "household" | "reset"; id: number | null; at: string };
+export type Change = { type: "visit" | "alert" | "claim" | "household" | "notice" | "reset"; id: number | null; at: string };
 
 const HELLO_MS = 2_500;
 const POLL_MS = 1_000;

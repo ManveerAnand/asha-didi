@@ -65,7 +65,6 @@ export function Supervisor() {
       </a>
       <span className="supervisor-user">{t("faceUserName", { name: signedInName("supervisor") ?? t("profileSupervisor") })}</span>
       <nav className="supervisor-nav" aria-label={t("navViewLabel")}>
-        <a href="#/anm" aria-current="page">{t("supervisorClaims")}</a>
         <a href={api.claimForm()} target="_blank" rel="noreferrer" data-tour="claim-form">{t("anmFormButton")}</a>
       </nav>
       <button className="header-icon-btn" type="button" aria-label={t("settingsLabel")} onClick={() => setSettings(true)}>

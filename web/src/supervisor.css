@@ -13,7 +13,7 @@
 
 /* Kind colours come from the .triage-card--visit-* classes the cards carry (styles.css), as on the ASHA home list. */
 .anm-row {
-  display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3);
+  position: relative; display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3);
   padding: var(--space-3); border: 1px solid var(--kind-border, var(--border-subtle)); border-radius: 16px; background: var(--kind-soft, var(--surface-card)); box-shadow: var(--shadow-slip); overflow-wrap: anywhere;
 }
 .anm-ic { display: grid; place-items: center; width: 46px; height: 46px; border-radius: var(--radius-md); background: var(--kind, var(--brand)); color: var(--ink-inverse); }
@@ -31,14 +31,15 @@
 /* Approved: settled. Plain card, no shadow, the kind shows only as a soft tile. */
 .anm-row--settled { background: var(--surface-card); border-color: var(--border-subtle); box-shadow: none; }
 .anm-row--settled .anm-ic { background: var(--kind-soft); color: var(--kind); border: 1px solid var(--kind-border); }
-.anm-live .anm-row { animation: anm-arrive 0.55s var(--ease-out) backwards; }
+.inbox-list .anm-row { animation: anm-arrive 0.55s var(--ease-out) backwards; }
 @keyframes anm-arrive { from { opacity: 0; transform: translateY(-12px); } }
 
 .anm-group .anm-bulk { width: auto; justify-self: start; }
 
 @media (min-width: 1024px) {
-  .anm-board { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
-  .anm-live { position: sticky; top: var(--space-4); }
+  .anm-board { grid-template-columns: minmax(0, 1fr) var(--side); align-items: start; }
+  .anm-live { position: sticky; top: var(--space-4); max-height: calc(100dvh - 2 * var(--space-4)); grid-template-rows: auto minmax(0, 1fr); }
+  .anm-live .inbox-list { overflow: auto; overscroll-behavior: contain; margin: -4px; padding: 4px; }
   .anm-queue .anm-row { grid-template-columns: 46px minmax(0, 1fr) auto auto; }
   .anm-queue .anm-row > .claim-actions { grid-column: 4; grid-row: 1; }
   .anm-queue .anm-row > .claim-actions .anm-actions { grid-template-columns: auto auto; }
@@ -49,3 +50,72 @@
   .anm-stats { grid-template-columns: 1fr 1fr; }
   .anm-stat--awaiting_anm { grid-column: 1 / -1; order: -1; }
 }
+
+/* The whole card opens its report; the buttons on it stay above that layer. */
+.card-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.card-open::after { content: ""; position: absolute; inset: 0; border-radius: 16px; }
+.card-open:focus-visible { outline: none; }
+.card-open:focus-visible::after { outline: var(--focus-ring); outline-offset: 2px; }
+.anm-row:has(.card-open:hover) { border-color: var(--border-strong); }
+.anm-row > .claim-actions, .anm-row > .query-form { position: relative; z-index: 1; }
+.anm-row--open { outline: 3px solid var(--brand); outline-offset: 1px; }
+
+/* Inbox */
+.inbox-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--touch-min); }
+.inbox-head h2:focus { outline: none; }
+.inbox-list { display: grid; align-content: start; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.inbox-empty { color: var(--ink-secondary); }
+.inbox-tag { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs); font-weight: 700; color: var(--kind); }
+.inbox-tag--answered { color: var(--teal); }
+.inbox-tag--danger { color: var(--danger-ink); }
+.anm-row--danger .inbox-tag { color: inherit; }
+.anm-row--settled .inbox-tag { color: var(--ink-secondary); font-weight: 500; }
+.inbox-list .anm-row--settled h3, .inbox-list .anm-row--settled .anm-chip { font-weight: 500; }
+.inbox-dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.inbox-reply { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface-card); color: var(--ink-primary); font-size: var(--text-sm); }
+.inbox-new { justify-self: start; min-height: var(--touch-min); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-pill); background: var(--brand); color: var(--ink-inverse); font: inherit; font-weight: 600; cursor: pointer; }
+.inbox-new:hover { background: var(--brand-hover); }
+.sheet-body > .inbox-new { margin-bottom: var(--space-3); }
+.inbox-entry { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 56px; padding: var(--space-2) var(--space-4); border: 1px solid var(--brand-border); border-radius: 16px; background: var(--brand-soft); color: var(--ink-primary); font: inherit; font-weight: 600; cursor: pointer; }
+.inbox-entry strong { margin-inline-start: auto; }
+.inbox-entry--danger { border-color: #b3372f; background: #b3372f; color: var(--ink-inverse); }
+
+/* Visit report: a drawer over the inbox column on desktop, the app's sheet on a phone */
+.app--anm { --side: 360px; }
+.report-panel {
+  position: fixed; z-index: 5; top: 0; bottom: 0; right: 0; display: flex; flex-direction: column; overflow: auto; overscroll-behavior: contain;
+  width: calc(var(--side) + max(var(--space-6), (100% - 1520px) / 2 + var(--space-6)) + 12px);
+  background: var(--surface-page); border-inline-start: 1px solid var(--border-subtle); box-shadow: var(--shadow-popover); animation: report-in var(--dur-med) var(--ease-out);
+}
+@keyframes report-in { from { opacity: 0; transform: translateX(24px); } }
+.sheet-body:has(> .report) { display: flex; flex: 1; flex-direction: column; padding-bottom: 0; }
+.report { display: grid; flex: 1; align-content: start; gap: var(--space-4); padding-bottom: var(--space-4); overflow-wrap: anywhere; }
+.report-who { color: var(--ink-secondary); }
+.report-section { display: grid; gap: var(--space-2); }
+.report-section h3 { font-size: var(--text-sm); font-weight: 600; color: var(--ink-secondary); }
+.report-section ul, .report-section ol { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.report-section .tag { gap: 4px; }
+.report-claims li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-card); }
+.report-claims li > :first-child { flex: 1; min-width: 0; font-weight: 600; }
+.report-claims label { display: flex; align-items: center; gap: var(--space-2); min-height: var(--touch-min); cursor: pointer; }
+.report-claims input { width: 22px; height: 22px; flex: none; accent-color: var(--brand); }
+.report-claims strong { font-size: var(--text-lg); }
+.report-danger { padding: var(--space-3); border-radius: var(--radius-md); background: #b3372f; color: var(--ink-inverse); }
+.report-danger h3 { color: inherit; }
+.report-missing { padding: var(--space-3); border: 1px solid var(--warn-border); border-radius: var(--radius-md); background: var(--warn-soft); }
+.report-missing h3 { color: var(--warn); }
+.report-missing li { font-weight: 600; }
+.report blockquote { margin: 0; padding: var(--space-3); border-inline-start: 4px solid var(--brand-border); border-radius: var(--radius-sm); background: var(--surface-card); }
+.report-earlier li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--border-subtle); color: var(--ink-secondary); }
+.report-earlier li strong { font-weight: 500; }
+.report-earlier .is-same { color: var(--ink-primary); }
+.report-earlier .is-same strong { font-weight: 700; }
+.report-same { margin-inline-start: var(--space-2); padding: 1px 8px; border-radius: var(--radius-pill); background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+.report-talk { display: grid; gap: var(--space-1); margin: 0; padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-card); border: 1px solid var(--border-subtle); }
+.report-talk dt { font-size: var(--text-xs); font-weight: 600; color: var(--ink-secondary); }
+.report-talk dd { margin: 0 0 var(--space-1); }
+.report-flash { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-md); background: var(--ok-soft); color: var(--ok); font-weight: 600; }
+.report .inbox-new { justify-self: start; }
+.report-actions { position: sticky; bottom: 0; display: grid; gap: var(--space-2); margin-inline: calc(-1 * var(--space-4)); padding: var(--space-3) var(--space-4) max(var(--space-3), env(safe-area-inset-bottom)); border-top: 1px solid var(--border-subtle); background: var(--surface-card); box-shadow: var(--shadow-bar); }
+@media (min-width: 1280px) { .app--anm { --side: 400px; } }
+@media (prefers-reduced-motion: reduce) { .report-panel, .inbox-list .anm-row { animation: none; } }

@@ -44,6 +44,7 @@ export type Urgency = "danger" | "today" | "overdue" | "this_week";
 
 export interface TodayItem {
   household_id: number;
+  visit_id?: number; // the danger visit, on urgent homes
   name: string;
   name_hi: string;
   reason_text: string;
@@ -134,6 +135,7 @@ export interface Line {
   amount: number;
   status: ClaimStatus;
   note: string | null;
+  reply?: string | null;
   condition?: string | null;
   due_date?: string | null;
   payable_on?: string | null;
