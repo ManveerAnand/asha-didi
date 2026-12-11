@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(OfflineSpeechPlugin.class);
+        registerPlugin(NoticePlugin.class);
         super.onCreate(savedInstanceState);
 
         // Android 15+ draws apps under the status bar. Keep every screen below it, on an ink band with white icons.
