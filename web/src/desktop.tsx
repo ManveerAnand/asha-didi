@@ -1,5 +1,5 @@
 import { useState, type Ref } from "react";
-import type { HisaabData, Today, TodayItem } from "./api";
+import type { HisaabData, Household, Today, TodayItem } from "./api";
 import { displayName, displayTodayReason, getActiveLang, lookupHouseholdName, sampleAt, t } from "./i18n";
 import { ProgressRing, todayProgress, urgencyOf } from "./today";
 import { Icon, money, Notice, shortDate, useCountUp, visitTypeMeta } from "./ui";
@@ -8,8 +8,8 @@ import type { useHold } from "./stage";
 
 const exampleIndices = [0, 2, 4, 6, 7] as const;
 
-export function DesktopHome({ today, featured, hisaab, earned, offline, busy, onStart }: {
-  today: Today | null; featured?: TodayItem; hisaab: HisaabData | null; earned: number | null;
+export function DesktopHome({ today, featured, hisaab, households, earned, offline, busy, onStart }: {
+  today: Today | null; households: Household[]; featured?: TodayItem; hisaab: HisaabData | null; earned: number | null;
   offline: boolean; busy: boolean; onStart: (item: TodayItem) => void;
 }) {
   const lang = getActiveLang();
@@ -43,7 +43,7 @@ export function DesktopHome({ today, featured, hisaab, earned, offline, busy, on
           <span className="desktop-passbook-stuck">{t("desktopStatStuck")} <strong className="num">{money(hisaab.pending_followup_total)}</strong></span>
           <ul>
             {hisaab.pending_followup.slice(0, 3).map((line) => <li key={line.id}>
-              <span>{lookupHouseholdName(line.household_id, line.name, [], lang)}</span><strong className="num">{money(line.amount)}</strong>
+              <span>{lookupHouseholdName(line.household_id, line.name, households, lang)}</span><strong className="num">{money(line.amount)}</strong>
             </li>)}
           </ul>
         </>}

@@ -1492,7 +1492,7 @@ function App() {
           {undoBanner}
           {offlineAlertCard}
           {heard && <div className="desktop-context"><Icon name="mic" size={20} /><div><strong>{t("voiceHeardLabel")}</strong><p>{heard}</p></div></div>}
-          {page === "home" && <Suspense fallback={null}><DesktopHome today={today} featured={featured} hisaab={hisaab} earned={earned} offline={!online} busy={busy}
+          {page === "home" && <Suspense fallback={null}><DesktopHome today={today} featured={featured} hisaab={hisaab} households={households} earned={earned} offline={!online} busy={busy}
             onStart={(item) => { stopVoice(); setScreen("household", item.household_id); }} /></Suspense>}
           {surface}
           {quickActions}
