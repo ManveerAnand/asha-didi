@@ -5,6 +5,7 @@
   "files": {
     "today": "today.mp3",
     "household": "household.mp3",
+    "orb-intro": "orb-intro.mp3",
     "orb": "orb.mp3",
     "orb-neelam": "orb-neelam.mp3",
     "orb-kavita": "orb-kavita.mp3",
@@ -22,6 +23,7 @@
   "speech": {
     "today": "सबसे पहले आज के घर देखिए। सबसे ज़रूरी घर मैं ऊपर रखती हूँ।",
     "household": "अब किसी एक घर पर टैप कीजिए। उसकी पूरी बात मैं दिखाती हूँ।",
+    "orb-intro": "माइक दबाकर रखिए और बोलिए। आप जो बताएँगी, वो मैं सामने कार्ड पर लिखती जाऊँगी। कुछ पूछना हो, तो बस पूछिए, जैसे: हिसाब दिखाओ।",
     "orb": "फिर माइक दबाइए और बोलिए: ललिता के यहाँ गई, बी पी चेक किया।",
     "orb-neelam": "फिर माइक दबाइए और बोलिए: नीलम के यहाँ गई, बी पी चेक किया।",
     "orb-kavita": "फिर माइक दबाइए और बोलिए: कविता के यहाँ गई, बी पी चेक किया।",
@@ -39,6 +41,7 @@
   "speech_keys": {
     "today": "6607f3173688b9becab2af250229389778538a422392657e783fcb4a1f6ccaa1",
     "household": "73af83955e2c59a453d497d8137956ca2e2e628a7524fd26c3c6b3e2b2c5cf34",
+    "orb-intro": "b3c45828c7eb99a34351d639e2ed0eabb134f39d153d8e4ccdf92d6b8e06905f",
     "orb": "30bc37f677666fe3e6a6c5f7ac6a9b572a794fb9ff0093db6f3513f610f4651f",
     "orb-neelam": "d40279b8c802c2354b7fffe24e4517316eec8d42557c8c98ccabb4d274ac7a41",
     "orb-kavita": "d99351181a864dbcb224aea71e344e236991910a895fe3ef93c3c16722267aa9",

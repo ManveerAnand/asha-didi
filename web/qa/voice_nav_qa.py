@@ -20,6 +20,11 @@ SEEN = "localStorage.setItem('asha-didi:tour-seen', '1');"
 # Counts the sound that really reaches the speaker from a streamed (Gemini) reply.
 PLAYED = """
 window.__played = 0;
+window.__clips = [];
+const play = HTMLMediaElement.prototype.play;
+HTMLMediaElement.prototype.play = function (...args) {
+  return play.apply(this, args).then(() => { window.__clips.push(this.src); });
+};
 const start = AudioBufferSourceNode.prototype.start;
 AudioBufferSourceNode.prototype.start = function (...args) {
   window.__played += this.buffer?.duration ?? 0;
@@ -187,9 +192,11 @@ async def tour(browser, errors):
     await step(2)
     await forward.click()
     await step(3)
-    await expect(card.locator("h2")).to_contain_text("मैं बड़ी होकर सुनूँगी")
+    await expect(card.locator("h2")).to_contain_text("वो मैं सामने कार्ड पर लिखती जाऊँगी")
     await expect(page.locator(".tour-spotlight")).to_be_visible()
     await shot(page, "tour-orb-step")
+    played = await page.evaluate("window.__clips")
+    assert any(src.endswith("/audio/tour/orb-intro.mp3") for src in played), played  # the baked line, not a live voice
     await forward.click()
     await step(4)
     await page.locator(".tour-controls .button--outline", has_text="पीछे").click()
