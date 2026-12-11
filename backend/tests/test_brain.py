@@ -997,6 +997,24 @@ def test_referral_requires_spoken_completed_action(client, monkeypatch, configur
         assert "रेफ़र किया" not in reply["reply"]["speech"]
 
 
+def test_model_cannot_invent_high_bp_from_a_normal_reading(client, monkeypatch):
+    requests = mock_provider(monkeypatch, [
+        ("upsert_draft", {"fields": {"beneficiary_id": 6, "visit_type": "ANC", "pregnancy_month": 4,
+                                    "readings": {"bp_sys": 130}, "symptoms": ["high_bp"]}}),
+        "ठीक है।", "ठीक है।",
+    ])
+    reply = turn(client, "ललिता जी के यहाँ से आई हूँ, चौथा महीना चल रहा, बीपी एक सौ तीस निकला, सब ठीक लगा")
+    assert requests, "the model path must run for this check to mean anything"
+    fields = action(reply, "show_draft")["draft"]["fields"]
+    assert "high_bp" not in fields["symptoms"]
+
+
+def test_spoken_bp_in_words_keeps_both_numbers(client):
+    reply = turn(client, "ललिता के घर गई, चार महीने, बीपी एक सौ तीस बटा पचासी")
+    readings = action(reply, "show_draft")["draft"]["fields"]["readings"]
+    assert readings == {"bp_sys": 130, "bp_dia": 85}
+
+
 def test_preexisting_unconfirmed_draft_cannot_save_an_invented_referral(client):
     first = turn(client, "Lalita Devi paanch mahine, BP check kiya")
     draft = action(first, "show_draft")["draft"]

@@ -13,8 +13,8 @@ _HB_WORDS = r"hb|hemoglobin|haemoglobin|himoglobin|एचबी|हीमोग�
 _SEP = r"[^\d]{0,24}?"
 
 TEMPERATURE = re.compile(rf"(?:(?:{_TEMP_WORDS}){_SEP}{_NUM}|{_NUM}\s*(?:(?:ka|ki|ke|का|की|के)\s+)?(?:{_TEMP_WORDS}))", re.I)
-BP = re.compile(rf"(?:{_BP_WORDS}){_SEP}(\d{{2,3}})(?:\s*(?:/|by|bai|बाय|पर|over|से|-)\s*(\d{{2,3}}))?", re.I)
-BARE_BP = re.compile(r"(?<!\d)(\d{2,3})\s*(?:/|by|bai|बाय|पर|over|से|-)\s*(\d{2,3})(?!\d)", re.I)
+BP = re.compile(rf"(?:{_BP_WORDS}){_SEP}(\d{{2,3}})(?:\s*(?:/|by|bai|bata|batta|bate|बाय|बटा|बटे|पर|over|से|-)\s*(\d{{2,3}}))?", re.I)
+BARE_BP = re.compile(r"(?<!\d)(\d{2,3})\s*(?:/|by|bai|bata|batta|bate|बाय|बटा|बटे|पर|over|से|-)\s*(\d{2,3})(?!\d)", re.I)
 WEIGHT = re.compile(rf"{_NUM}\s*(?:{_WEIGHT_UNITS})(?![a-z])", re.I)
 HB = re.compile(rf"(?:{_HB_WORDS}){_SEP}{_NUM}", re.I)
 
@@ -42,8 +42,8 @@ _POINT_WORDS = {"point", "पॉइंट", "दशमलव"}
 _READING_CUES = frozenset(
     "bp by bai over bukhar bukhaar fever temperature temp taapmaan tapman taap degree digri "
     "kg kilo kilogram wajan vajan wazan vazan weight hb hemoglobin haemoglobin himoglobin "
-    "saans sans saas breath rr pad pads baar bar "
-    "बीपी बाय पर से बुखार तापमान ताप डिग्री किलो केजी किलोग्राम वजन वज़न एचबी हीमोग्लोबिन हिमोग्लोबिन "
+    "saans sans saas breath rr pad pads baar bar bata batta bate "
+    "बीपी बाय बटा बटे पर से बुखार तापमान ताप डिग्री किलो केजी किलोग्राम वजन वज़न एचबी हीमोग्लोबिन हिमोग्लोबिन "
     "साँस सांस सास पैड बार".split()
 )
 _SPLIT_TOKENS = re.compile(r"[^\s,;.!?।॥/:-]+|[\s,;.!?।॥/:-]+")

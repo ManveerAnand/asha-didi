@@ -680,6 +680,10 @@ class Turn:
         implied = reading_symptoms(fields.get("readings") or {}, fields.get("visit_type"))
         if implied:
             fields = {**fields, "symptoms": list(dict.fromkeys([*fields.get("symptoms", ()), *implied]))}
+        # Safety: high BP comes only from a reading at 140/90 or above, or the ASHA's own words, never from the model.
+        if "high_bp" in fields.get("symptoms", ()) and "high_bp" not in implied and not any(
+                "high_bp" in correct_spoken_draft(EMPTY_FIELDS, said, [])["fields"]["symptoms"] for said in narrated):
+            fields = {**fields, "symptoms": [code for code in fields["symptoms"] if code != "high_bp"]}
         result = {**result, "fields": fields}
         if fields.get("beneficiary_id") is not None:
             self.state["last_household_id"] = fields["beneficiary_id"]
