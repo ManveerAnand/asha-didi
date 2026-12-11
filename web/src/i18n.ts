@@ -150,6 +150,7 @@ const hi = {
   statusDotWeek: "इस हफ़्ते",
   statusDotDone: "हो गया",
   overdueDays: "{label}, {days} दिन देर",
+  alreadyClaimed: "पैसा जुड़ चुका",
   dangerActionFallback: "पिछली जाँच देखिए",
   featuredTag: "सबसे पहले",
 
@@ -576,6 +577,7 @@ const hinglish: Record<StringKey, string> = {
   statusDotWeek: "Is hafte",
   statusDotDone: "Ho gaya",
   overdueDays: "{label}, {days} din der",
+  alreadyClaimed: "Paisa jud chuka",
   dangerActionFallback: "Pichhli jaanch dekhiye",
   featuredTag: "Sabse pehle",
 
@@ -1000,6 +1002,7 @@ const en: Record<StringKey, string> = {
   statusDotWeek: "This week",
   statusDotDone: "Done",
   overdueDays: "{label}, {days} days overdue",
+  alreadyClaimed: "Already claimed",
   dangerActionFallback: "Review previous visit",
   featuredTag: "First priority",
 

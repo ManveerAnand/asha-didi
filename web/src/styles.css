@@ -1226,5 +1226,6 @@ textarea { resize: vertical; }
 .triage-card .tile-icon { width: 46px; height: 46px; background: #fff0d6; color: #c2700a; }
 .triage-card p { font-size: var(--text-sm); }
 .triage-card .triage-tag { padding: 3px 10px; background: #fde7b8; color: #8a4b07; font-size: var(--text-sm); font-weight: 700; }
+.triage-card .triage-tag--claimed { background: transparent; color: var(--ink-secondary, #5b6470); border: 1px solid currentColor; font-weight: 500; }
 .stat--ok { background: var(--surface-card); border-color: var(--border-subtle); }
 html { scroll-padding-bottom: var(--dock-height, 0px); }

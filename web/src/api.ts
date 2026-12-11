@@ -56,6 +56,7 @@ export interface TodayItem {
   action_text?: string;
   due_by?: string;
   rupees_at_stake?: number;
+  already_claimed?: boolean;
   done_today?: boolean;
   last_visit_date?: string | null;
 }

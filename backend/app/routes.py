@@ -475,6 +475,7 @@ def today_item(household, kind, urgency, due_by, text, speech, done_today, claim
         "why_text": text,
         "why_speech": speech,
         "rupees_at_stake": 0 if once else claims.rate(code),
+        "already_claimed": once,
         "due_by": due_by.isoformat(),
         "done_today": done_today,
     }

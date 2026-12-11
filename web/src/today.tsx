@@ -64,6 +64,10 @@ function TriageCard({ item, date, entering, index, done, featured, statusKey }: 
         {!urgent && (item.rupees_at_stake ?? 0) > 0 && <div className="triage-tags">
           <span className="triage-tag num">{money(item.rupees_at_stake ?? 0)}</span>
         </div>}
+        {/* A once-only payment already claimed: say so, or the missing amount looks like a bug. */}
+        {!urgent && item.already_claimed && <div className="triage-tags">
+          <span className="triage-tag triage-tag--claimed">{t("alreadyClaimed")}</span>
+        </div>}
       </div>
       <span className="triage-link-icon"><Icon name="arrow" size={20} /></span>
     </a>
