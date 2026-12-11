@@ -108,16 +108,21 @@ let unknown: number[][] = [];
  * Watches the live video until a known face (returned), up to ENROL_FRAMES of an unknown one ("new"),
  * or the timeout with no face at all (null).
  */
-export async function scanFace(video: HTMLVideoElement, alive: () => boolean): Promise<KnownFace | "new" | null> {
+export type ScanStage = "warming" | "looking" | "seen";
+
+export async function scanFace(video: HTMLVideoElement, alive: () => boolean,
+  onStage: (stage: ScanStage) => void = () => {}): Promise<KnownFace | "new" | null> {
   unknown = [];
   const faces = knownFaces();
   // The scan's 6 s mean "nobody is here", so they start only once the models can actually look.
   let ready = false;
+  onStage("warming");
   const warming = warmFaceModels().then(() => { ready = true; });
   const limit = performance.now() + MODEL_TIMEOUT_MS;
   while (!ready && alive() && performance.now() < limit) {
     await Promise.race([warming, new Promise((resolve) => setTimeout(resolve, 100))]);
   }
+  onStage("looking");
   const deadline = performance.now() + SCAN_TIMEOUT_MS;
   const inTime = <T>(work: Promise<T>) => Promise.race([work,
     new Promise<null>((resolve) => setTimeout(() => resolve(null), Math.max(0, deadline - performance.now())))]);
@@ -126,6 +131,7 @@ export async function scanFace(video: HTMLVideoElement, alive: () => boolean): P
   while (alive() && samples.length < ENROL_FRAMES && performance.now() < deadline) {
     const descriptor = video.readyState < 2 ? null : await inTime(readDescriptor(video));
     if (descriptor) {
+      onStage("seen");
       const known = await inTime(faces) ?? [];
       for (const face of known) nearest = Math.min(nearest, faceDistance(descriptor, face.descriptor));
       const match = matchFace(descriptor, known);

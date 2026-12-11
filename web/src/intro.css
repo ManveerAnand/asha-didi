@@ -99,3 +99,19 @@ body:has(.face) { background: var(--ink-stage); }
 .face .face-choice--asha { color: #fba04a; }
 .face .face-choice--supervisor { color: #2dd4bf; }
 @keyframes face-in { from { opacity: 0; transform: translateY(14px); } }
+
+/* Scan wait: a light runs slowly round the oval and a status line says what is happening,
+   so a long model load on a slow phone never looks frozen. */
+.face-ring-orbit { stroke: #fff; stroke-width: 3.4; stroke-linecap: round; stroke-dasharray: 16 84; opacity: 0.85;
+  filter: drop-shadow(0 0 3px var(--action)); animation: face-orbit 2.8s linear infinite; }
+.face-oval--seen .face-ring { stroke: var(--ok); transition: stroke 0.6s; }
+.face-oval--seen .face-ring-orbit { filter: drop-shadow(0 0 4px var(--ok)); animation-duration: 1.6s; }
+.face-oval--warming video { filter: saturate(0.6) brightness(0.85); transition: filter 0.8s; }
+.face-status { margin: 0; font-size: var(--text-md); font-weight: 600; opacity: 0.9; animation: face-status-in 0.6s var(--ease-calm); }
+.face-status::after { content: ""; display: inline-block; width: 1.2em; text-align: start; animation: face-ellipsis 1.6s steps(4, end) infinite; }
+@keyframes face-orbit { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes face-status-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes face-ellipsis { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+@media (prefers-reduced-motion: reduce) {
+  .face-ring-orbit, .face-status::after { animation: none; }
+}

@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type R
 import { apiUrl } from "./api-base";
 import { bornFromOrb, Threads } from "./born";
 import { isGeminiMode, isLocalOnlyMode } from "./engine";
-import { enrolFace, loadFaceModels, scanFace, setSignedIn, signedInName } from "./face-match";
+import { enrolFace, loadFaceModels, scanFace, setSignedIn, signedInName, type ScanStage } from "./face-match";
 import "./face.css";
 import { getActiveLang, readSavedLang, setActiveLang, t, type Lang } from "./i18n";
 import { flyOrb, IntroStory, LangSwitch, playClip, stopClip, useIntro } from "./intro";
@@ -123,6 +123,7 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
   // Load the face models while she talks, so the first scan does not spend its 6 s loading them.
   useEffect(() => { void loadFaceModels().catch(() => {}); }, []);
   const [step, setStep] = useState<"camera" | "scanning" | "denied" | "pick" | "new" | "found">("camera");
+  const [scanStage, setScanStage] = useState<ScanStage>("warming");
   const [found, setFound] = useState<{ role: Role; name: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -147,7 +148,7 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
         await element.play();
         setStep("scanning");
         const started = performance.now();
-        const result = await scanFace(element, () => live && !forcedProfile());
+        const result = await scanFace(element, () => live && !forcedProfile(), (stage) => { if (live) setScanStage(stage); });
         await new Promise((resolve) => window.setTimeout(resolve, MIN_SCAN_MS - (performance.now() - started)));
         stopCamera();
         if (!live) return;
@@ -291,14 +292,19 @@ function FaceScan({ onRole, fallback }: { onRole: (role: Role) => void; fallback
     </div>
     {!started ? <IntroStory beat={beat} onWake={opening.wake} onCamera={() => { stopClip(); setStarted(true); }} /> : <>
       <h1 aria-live="polite">{title}</h1>
-      <div className={`face-oval face-oval--${step}`} hidden={!!found || step === "denied" || asking}>
+      <div className={`face-oval face-oval--${step}${step === "scanning" ? ` face-oval--${scanStage}` : ""}`} hidden={!!found || step === "denied" || asking}>
         <video ref={video} muted playsInline aria-hidden="true" />
         <svg className="face-ring" viewBox="0 0 100 133" preserveAspectRatio="none" aria-hidden="true">
           <ellipse cx="50" cy="66.5" rx="48" ry="64.5" />
           <ellipse className="face-ring-trace" cx="50" cy="66.5" rx="48" ry="64.5" pathLength="100" />
+          {step === "scanning" && <ellipse className="face-ring-orbit" cx="50" cy="66.5" rx="48" ry="64.5" pathLength="100" />}
         </svg>
         {step === "scanning" && <span className="face-dots" />}
       </div>
+      {/* The wait is the models loading on a slow phone: always say what is happening. */}
+      {scanning && <p className="face-status" key={step === "scanning" ? scanStage : "camera"} aria-live="polite">
+        {t(step === "camera" ? "faceStageCamera" : scanStage === "warming" ? "faceStageWarming" : scanStage === "looking" ? "faceStageLooking" : "faceStageSeen")}
+      </p>}
       {found && <div ref={bornFromOrb} className={`born fact-chip face-chip face-result face-result--${found.role}`} style={{ "--wait": "250ms" } as CSSProperties}>
         <span className="tick"><Icon name="check" size={15} /></span>
         <span><strong>{found.name}</strong><small>{roleLabel(found.role)}</small></span>
