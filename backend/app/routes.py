@@ -9,7 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app import bounds, claims, danger, notices, workspace
+from app import age_estimate as ages, bounds, claims, danger, notices, workspace
+from app.age_estimate import age_estimate
 from app.db import connect, workspace as current_workspace
 from app.nlu.readings import OTHER
 from app.nlu.speech import save_confirmation as _save_confirmation
@@ -167,6 +168,7 @@ def household_card(row):
     if household["landmark"]:
         parts.append(household["landmark"])
     household["summary_text"] = " · ".join(parts) or household["name"]
+    household["age_estimate"] = age_estimate(household)
     return household
 
 
@@ -312,14 +314,16 @@ def add_household(data: HouseholdInput | dict):
         household_id = db.execute(
             """
             INSERT INTO households (name, name_hi, aliases, category, pregnancy_month, child_dob,
-                                    phone_last4, husband_name, father_name, tola, landmark, age, delivery_type)
-            VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?)
+                                    phone_last4, husband_name, father_name, tola, landmark, age, delivery_type,
+                                    pregnancy_noted_on)
+            VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 household.name, name_hi, json.dumps(aliases, ensure_ascii=False), household.category,
                 household.pregnancy_month, household.child_dob.isoformat() if household.child_dob else None, household.husband_name,
                 household.father_name, household.tola, household.landmark, household.age,
                 "institutional" if household.category == "newborn" else None,
+                date.today().isoformat() if household.pregnancy_month is not None else None,
             ),
         ).lastrowid
         row = db.execute("SELECT * FROM households WHERE id = ?", (household_id,)).fetchone()
@@ -709,7 +713,26 @@ def _known_codes(fields):
     return fields
 
 
-def prepare_draft(fields, households, *, candidates=None, missing=None, low_confidence=None, source="rules"):
+def age_checks(fields, households, prior_fields):
+    """A spoken month or age far from what the register projects is asked about once; the same value again is accepted."""
+    household = next((h for h in households if h["id"] == fields.get("beneficiary_id")), None)
+    prior = prior_fields or {}
+    for key, visit_type in (("pregnancy_month", "ANC"), ("child_age_days", "HBNC")):
+        value = fields.get(key)
+        if household and fields.get("visit_type") == visit_type and value is not None and value != prior.get(key):
+            if entry := ages.contradiction(household, key, value):
+                return [entry]
+    return []
+
+
+def with_checks(marked, missing, fields, households, prior_fields):
+    """A misheard number first, then the age question (if any), then what else is missing."""
+    rest = [key for key in missing if not key.startswith((bounds.MISHEARD, ages.CHECK))]
+    return marked + age_checks(fields, households, prior_fields) + rest
+
+
+def prepare_draft(fields, households, *, candidates=None, missing=None, low_confidence=None, source="rules",
+                  prior_fields=None):
     fields, misheard, unusual = bounds.screen(_known_codes(fields))
     try:
         fields = DraftFieldsInput.model_validate(fields).model_dump()
@@ -742,8 +765,7 @@ def prepare_draft(fields, households, *, candidates=None, missing=None, low_conf
         elif fields["visit_type"] == "HBNC" and fields["child_age_days"] is None:
             missing.append("child_age_days")
     # A dropped number blocks the save until she says it again; stale ones from an earlier turn go.
-    missing = [bounds.MISHEARD + key for key in misheard[:1]] + [
-        key for key in missing if not key.startswith(bounds.MISHEARD)]
+    missing = with_checks([bounds.MISHEARD + key for key in misheard[:1]], missing, fields, households, prior_fields)
     return {
         "fields": fields,
         "candidates": candidates or [],
@@ -754,14 +776,14 @@ def prepare_draft(fields, households, *, candidates=None, missing=None, low_conf
     }
 
 
-def screen_result(result):
+def screen_result(result, households=(), prior_fields=None):
     """The same range check for a draft result built without prepare_draft (the rules brain's own extractions)."""
     fields, misheard, unusual = bounds.screen(_known_codes(result["fields"]))
-    if not misheard and not unusual:
-        return {**result, "fields": fields}
     marked = [key for key in result["missing"] if key.startswith(bounds.MISHEARD)]
-    missing = (marked or [bounds.MISHEARD + key for key in misheard[:1]]) + [
-        key for key in result["missing"] if not key.startswith(bounds.MISHEARD)]
+    missing = with_checks(marked or [bounds.MISHEARD + key for key in misheard[:1]], result["missing"],
+                          fields, households, prior_fields)
+    if missing == result["missing"] and not misheard and not unusual:
+        return {**result, "fields": fields}
     unusual = list(dict.fromkeys([*result.get("unusual", ()), *unusual]))
     return {**result, "fields": fields, "missing": missing, **({"unusual": unusual} if unusual else {})}
 
@@ -812,7 +834,7 @@ def update_draft(draft_id, fields=None, *, utterance=None, **metadata):
                 "source": draft["source"],
                 **metadata,
             }
-        result = prepare_draft(fields, all_households, **metadata)
+        result = prepare_draft(fields, all_households, prior_fields=draft["fields"], **metadata)
         draft = draft_details({**draft, **result}, all_households)
         db.execute(
             "UPDATE drafts SET fields = ?, candidates = ?, missing = ?, low_confidence = ?, source = ? WHERE draft_id = ?",
@@ -906,6 +928,18 @@ def confirm_visit(db, fields, recorded_at, transcript="", client_id=None, force=
         elapsed = (visit_date - date.fromisoformat(household["child_dob"])).days
         age = elapsed if elapsed >= 0 else None
     services = fields["services_given"]
+    stated = fields.get("pregnancy_month") if visit_type == "ANC" and household["category"] == "pregnant" else None
+    if stated is not None:
+        # Confirming the projected month keeps its extra days, so the next projection does not lose them.
+        projection = ages.pregnancy_projection(dict(household), visit_date)
+        extra = projection[1] if projection and projection[0] == stated else 0
+        db.execute("UPDATE households SET pregnancy_month = ?, pregnancy_noted_on = ?, pregnancy_noted_days = ? WHERE id = ?",
+                   (stated, day, extra, household_id))
+    if fields.get("child_age_days") is not None and visit_type in ("HBNC", "IMMUNISATION"):
+        # A first age said at a visit becomes her birth date; from then on the age comes from it.
+        if db.execute("UPDATE households SET child_dob = ? WHERE id = ? AND child_dob IS NULL AND category IN ('newborn', 'child')",
+                      ((visit_date - timedelta(days=fields["child_age_days"])).isoformat(), household_id)).rowcount:
+            household = db.execute("SELECT * FROM households WHERE id = ?", (household_id,)).fetchone()
     visit_id = db.execute(
         """
         INSERT INTO visits (household_id, visit_type, pregnancy_month, child_age_days, symptoms,

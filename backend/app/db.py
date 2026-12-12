@@ -31,7 +31,9 @@ CREATE TABLE IF NOT EXISTS households (
     landmark TEXT,
     age INTEGER,
     vaccine_due_date TEXT,
-    delivery_type TEXT
+    delivery_type TEXT,
+    pregnancy_noted_on TEXT,
+    pregnancy_noted_days INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS visits (
     id INTEGER PRIMARY KEY,
@@ -169,10 +171,14 @@ def create_tables():
         db.executescript(SCHEMA)
         db.execute("BEGIN IMMEDIATE")
         columns = {row["name"] for row in db.execute("PRAGMA table_info(households)")}
-        for name in ("husband_name", "father_name", "tola", "landmark", "age", "vaccine_due_date", "delivery_type"):
+        for name in ("husband_name", "father_name", "tola", "landmark", "age", "vaccine_due_date", "delivery_type",
+                     "pregnancy_noted_on", "pregnancy_noted_days"):
             if name not in columns:
-                column_type = "INTEGER" if name == "age" else "TEXT"
+                column_type = {"age": "INTEGER", "pregnancy_noted_days": "INTEGER NOT NULL DEFAULT 0"}.get(name, "TEXT")
                 db.execute(f"ALTER TABLE households ADD COLUMN {name} {column_type}")
+        # A month already on record counts as said the day this column first appears.
+        db.execute("UPDATE households SET pregnancy_noted_on = date('now', 'localtime') "
+                   "WHERE pregnancy_month IS NOT NULL AND pregnancy_noted_on IS NULL")
         visit_columns = {row["name"] for row in db.execute("PRAGMA table_info(visits)")}
         for name, default in (("readings", "{}"), ("other", "[]")):
             if name not in visit_columns:

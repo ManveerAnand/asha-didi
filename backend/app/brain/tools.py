@@ -7,6 +7,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 
 from app import routes
+from app.age_estimate import register_month
 from app.nlu import lexicon as lex
 from app.nlu.extract import (VISIT_TYPES, _CATEGORY_VISIT, _beneficiary, _household_age, _name_token, _quantity,
                              apply_correction, spoken_child_days)
@@ -278,7 +279,7 @@ def recap_line(detail):
     elif due:
         now = date.fromisoformat(due["due_by"]) <= today
         day, day_hi = when(due["due_by"])
-        month = household["pregnancy_month"]
+        month = register_month(household)
         if due["kind"] == "ANC" and now and month in _MONTH_ORDINALS:
             ordinal, ordinal_hi = _MONTH_ORDINALS[month]
             lines.append(pair(f"{ordinal.capitalize()} mahina hai, jaanch baaki hai.",
@@ -351,7 +352,7 @@ def identity_query(transcript):
 
 def fill_register_ages(fields, household):
     if fields["visit_type"] == "ANC" and fields["pregnancy_month"] is None:
-        fields["pregnancy_month"] = household["pregnancy_month"]
+        fields["pregnancy_month"] = register_month(household)
     if fields["visit_type"] in ("HBNC", "IMMUNISATION") and fields["child_age_days"] is None:
         fields["child_age_days"] = _household_age(household)
 
@@ -672,7 +673,7 @@ class Turn:
         return True
 
     def stage_draft(self, result, *, first_question=None):
-        result = routes.screen_result(result)
+        result = routes.screen_result(result, self.households, self.draft and self.draft['fields'])
         prior_draft = self.draft
         narrated = (self.state.get("draft_utterances") or [self.draft["transcript"]]) if self.draft else []
         narrated = [*narrated, self.transcript][-12:]
@@ -775,7 +776,7 @@ class Turn:
         name, name_hi = household["name"], household["name_hi"]
         reply = pair(f"{name} ka ghar khol diya.", f"{name_hi} का घर खोल दिया।")
         if purpose == "month":
-            month = household["pregnancy_month"]
+            month = register_month(household)
             if month is None:
                 reply = pair(f"{name} ka mahina register mein darj nahi hai.",
                              f"{name_hi} का महीना रजिस्टर में दर्ज नहीं है।")

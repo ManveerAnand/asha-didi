@@ -231,7 +231,7 @@ def test_keyless_correction_save_and_work_questions(client):
     assert action(result, "confirmed")["result"]["alerts"][0]["rule_id"] == "ANC-02"
 
     month = turn(client, "Sunita ka kaun sa mahina chal raha hai?")
-    assert "saat (7)" in month["reply"]["text"]
+    assert "aath (8)" in month["reply"]["text"]  # the saved visit said eight
     assert action(month, "show_household")
     assert action(turn(client, "mera hisaab"), "show_hisaab")["hisaab"]["earned"] == 1975
     assert action(turn(client, "kal kahan jaana hai"), "show_today")

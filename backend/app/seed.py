@@ -91,14 +91,14 @@ def seed_if_empty(profile=None):
                 """
                 INSERT INTO households (id, name, name_hi, aliases, category, pregnancy_month, child_dob,
                                         phone_last4, vaccine_due, husband_name, father_name, tola, landmark, age,
-                                        vaccine_due_date, delivery_type)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                        vaccine_due_date, delivery_type, pregnancy_noted_on)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     household_id, name, name_hi, json.dumps(aliases, ensure_ascii=False),
                     category, month, dob.isoformat() if dob else None,
                     str(4100 + household_id), vaccine_due, *card, vaccine_date.isoformat() if vaccine_date else None,
-                    "institutional" if category == "newborn" else None,
+                    "institutional" if category == "newborn" else None, None,
                 ),
             )
 
@@ -118,6 +118,9 @@ def seed_if_empty(profile=None):
                     json.dumps(readings or {}),
                 ),
             ).lastrowid
+            if visit_type == "ANC":  # her month was said at her latest visit
+                db.execute("UPDATE households SET pregnancy_noted_on = MAX(COALESCE(pregnancy_noted_on, ''), ?) WHERE id = ?",
+                           (recorded_date.isoformat(), household_id))
             visit = {
                 "id": visit_id, "household_id": household_id, "visit_type": visit_type,
                 "visit_date": recorded_date.isoformat(), "child_age_days": child_age, "other": [],
@@ -177,6 +180,8 @@ def seed_if_empty(profile=None):
                     visit_type, household_id, max(today.replace(day=1), today - timedelta(days=days_ago)), services,
                     ["high_bp", "swelling"] if danger_seed else (), transcript, approve=(index + profile.get("offset", 0)) % 2 == 0,
                 )
+        db.execute("UPDATE households SET pregnancy_noted_on = ? WHERE pregnancy_month IS NOT NULL AND pregnancy_noted_on IS NULL",
+                   (today.isoformat(),))  # no visit yet: her month is as of today
         if "pending" in profile:  # each ASHA leaves a different amount waiting on the supervisor
             waiting = [row[0] for row in db.execute("SELECT id FROM claim_lines WHERE status = 'awaiting_anm' ORDER BY id")]
             db.executemany("UPDATE claim_lines SET status = 'approved' WHERE id = ?",

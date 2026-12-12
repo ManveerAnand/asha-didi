@@ -5,6 +5,7 @@ from datetime import date
 
 from fastapi import HTTPException
 
+from app.age_estimate import CHECK
 from app.nlu import lexicon as lex
 from app.nlu.extract import _CATEGORY_VISIT, _result, apply_correction, extract
 from app.nlu.intent import classify, is_no_symptoms
@@ -341,7 +342,9 @@ def rules_turn(turn, intent=None, *, skip_pending=False):
         ids = {h["id"] for h in result["candidates"]} or {result["fields"]["beneficiary_id"]}
         if turn.guard_draft_identity([h for h in turn.households if h["id"] in ids]):
             return
-        if result["fields"] != turn.draft["fields"] or result["candidates"] or symptoms_in(tokens)[1]:
+        asked_age = turn.draft["missing"][:1] and turn.draft["missing"][0].startswith(CHECK)  # her haan or the same number again accepts it
+        if (result["fields"] != turn.draft["fields"] or result["candidates"] or symptoms_in(tokens)[1]
+                or (asked_age and intent != "no")):
             turn.stage_draft(result)
         elif more_to_say:  # nothing new yet: keep listening, don't push her to save
             turn.say(pair("Ji, boliye. Main sun rahi hoon.", "जी, बोलिए। मैं सुन रही हूँ।"), expect_reply=True)

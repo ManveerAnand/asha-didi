@@ -2,6 +2,8 @@ import os
 from datetime import date
 from difflib import SequenceMatcher
 
+from app.age_estimate import register_month
+
 from . import lexicon as lex
 from .numbers import DAY_UNITS, MONTH_UNITS, parse_number
 from .readings import MOTHER, merge_readings, other_in, readings_in
@@ -306,7 +308,7 @@ def extract(transcript: str, households: list[dict]) -> dict:
         "beneficiary_id": household["id"] if household else None,
         "beneficiary_name": household["name"] if household else None,
         "visit_type": visit_type,
-        "pregnancy_month": (household.get("pregnancy_month") if household and not month_mentioned else month)
+        "pregnancy_month": (register_month(household) if household and not month_mentioned else month)
         if visit_type == "ANC" else None,
         "child_age_days": (spoken_child_days(words, days, days_mentioned)
                            if days_mentioned or month_mentioned or not household else _household_age(household))

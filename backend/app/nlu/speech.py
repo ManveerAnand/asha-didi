@@ -3,6 +3,8 @@ short correction confirmations, save confirmations, and honest non-understanding
 
 Mirrored in web/src/nlu/speech.ts and checked by backend/tests/test_nlu_parity.py.
 """
+from app import age_estimate as ages
+
 from .numbers import number_words_hi, number_words_roman
 from .readings import OTHER, other_labels, reading_labels, reading_symptoms
 
@@ -992,15 +994,25 @@ def readback(
     hbnc_lead_sentence: tuple[str, str] | None = None
 
     if visit_type == "ANC" and month is not None:
-        m_ro = f"{number_words_roman(month)} ({month})"
-        m_hi = number_words_hi(month)
+        span_ro, span_hi = f"{number_words_roman(month)} ({month}) mahine", f"{number_words_hi(month)} महीने"
+        tail_ro = tail_hi = ""
+        projection = ages.pregnancy_projection(household) if household else None
+        if projection and projection[2] and projection[0] == month:
+            # The month is the register's projection, not something she said: say so, so her haan confirms it.
+            extra = projection[1]
+            said = household["pregnancy_month"]
+            if extra:
+                span_ro, span_hi = f"{span_ro} {number_words_roman(extra)} ({extra}) din", f"{span_hi} {number_words_hi(extra)} दिन"
+            span_ro, span_hi = f"lagbhag {span_ro}", f"लगभग {span_hi}"
+            tail_ro = f", pichhli baar {number_words_roman(said)} ({said}) mahine bataya tha"
+            tail_hi = f", पिछली बार {number_words_hi(said)} महीने बताया था"
         if not mentioned and has_name:
             mentioned = True
-            rest_clauses.append((f"{ref_ro} {m_ro} mahine se garbhvati hain", f"{ref_hi} {m_hi} महीने से गर्भवती हैं"))
+            rest_clauses.append((f"{ref_ro} {span_ro} se garbhvati hain{tail_ro}", f"{ref_hi} {span_hi} से गर्भवती हैं{tail_hi}"))
         elif has_name:
-            rest_clauses.append((f"wo {m_ro} mahine ki garbhvati hain", f"वो {m_hi} महीने की गर्भवती हैं"))
+            rest_clauses.append((f"wo {span_ro} ki garbhvati hain{tail_ro}", f"वो {span_hi} की गर्भवती हैं{tail_hi}"))
         else:
-            rest_clauses.append((f"{m_ro} mahine ki garbhvati hain", f"{m_hi} महीने की गर्भवती हैं"))
+            rest_clauses.append((f"{span_ro} ki garbhvati hain{tail_ro}", f"{span_hi} की गर्भवती हैं{tail_hi}"))
     elif visit_type == "HBNC" and days is not None:
         if days in _DAY_ORDINALS:
             ord_ro, ord_hi = _DAY_ORDINALS[days]
@@ -1363,6 +1375,8 @@ def question_for(
     if missing[0].startswith("misheard:"):
         from app.bounds import misheard_question
         return misheard_question(missing[0].split(":", 1)[1])
+    if missing[0].startswith(ages.CHECK):
+        return ages.check_question(missing[0])
     variants = _QUESTION_VARIANTS.get(missing[0])
     if not variants:
         return None
