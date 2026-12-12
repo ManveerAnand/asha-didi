@@ -90,18 +90,18 @@ async function idb<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => 
 
 const server = async () => (await import("./api.ts")).api;
 
-/** This device's faces; the server copy only if the device has none and nobody asked to delete them. */
+/** This device's faces plus the workspace's server copy (faces enrolled on other devices), unless deleted here. */
 export async function knownFaces(): Promise<KnownFace[]> {
   const local = await idb<KnownFace[]>("readonly", (store) => store.getAll()).catch(() => []);
-  if (local.length) return local;
+  let remote: KnownFace[] = [];
   try {
-    if (localStorage.getItem(FORGOTTEN_KEY)) return [];
-    // An unreachable server must not stall the scan: after 3 s this phone simply knows no faces.
-    const late = new Promise<KnownFace[]>((resolve) => window.setTimeout(() => resolve([]), SERVER_FACES_MS));
-    return await Promise.race([server().then((api) => api.faces()), late]);
-  } catch {
-    return [];
-  }
+    if (!localStorage.getItem(FORGOTTEN_KEY)) {
+      // An unreachable server must not stall the scan: after 3 s only this device's faces count.
+      const late = new Promise<KnownFace[]>((resolve) => window.setTimeout(() => resolve([]), SERVER_FACES_MS));
+      remote = await Promise.race([server().then((api) => api.faces()), late]);
+    }
+  } catch { /* offline: local faces only */ }
+  return [...local, ...remote];
 }
 
 // Descriptors of the last unrecognised face, held in memory until enrolFace or the next scan.
