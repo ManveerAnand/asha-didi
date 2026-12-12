@@ -81,6 +81,10 @@ function ratio(a: string, b: string): number {
 type Score = [number, number, number];
 const greater = (a: Score, b: Score) => a[0] !== b[0] ? a[0] > b[0] : a[1] !== b[1] ? a[1] > b[1] : a[2] > b[2];
 
+// A first name followed by one of these, when the register has another surname, is someone else: "Kavita Sharma" is not Kavita Kumari.
+// Devi and Kumari are left out on purpose: they are used for the same woman interchangeably.
+const SURNAMES = new Set("sharma verma varma singh yadav gupta mishra pandey tiwari tripathi dubey shukla khatoon begum bano prasad paswan mahto manjhi kumar jha thakur sah sahu choudhary chaudhary rai sinha srivastava patel das mandal ansari khan".split(" ").map(nameToken));
+
 function beneficiary(words: Words, households: NluHousehold[], visitType: string | null): [NluHousehold[], boolean] {
   const roman = words.map(nameToken);
   const ranked: [Score, NluHousehold][] = [];
@@ -91,6 +95,8 @@ function beneficiary(words: Words, households: NluHousehold[], visitType: string
     for (const variant of [...fullNames, ...fullNames.map((name) => name.slice(0, 1)),
       ...(household.aliases ?? []).map((alias) => lex.tokenize(alias).map(nameToken))]) variantMap.set(variant.join(" "), variant);
     const variants = [...variantMap.values()];
+    const own = new Set(fullNames.flat());
+    const otherSurname = (end: number, width: number) => width === 1 && end < roman.length && SURNAMES.has(roman[end]) && !own.has(roman[end]);
     const exact = lex.uniq(variants.filter((variant) => variant.length).flatMap((variant) => {
       const spans: Span[] = [];
       for (let i = 0; i <= roman.length - variant.length; i++) {
@@ -100,14 +106,14 @@ function beneficiary(words: Words, households: NluHousehold[], visitType: string
     }));
     for (const [i, end] of exact) {
       if (exact.some(([left, right]) => left <= i && end <= right && (left !== i || right !== end))) continue;
-      if (lex.affirmed(words, [i, end], exact) && greater([end - i, 2, 1], score)) score = [end - i, 2, 1];
+      if (lex.affirmed(words, [i, end], exact) && !otherSurname(end, end - i) && greater([end - i, 2, 1], score)) score = [end - i, 2, 1];
     }
     for (const variant of variants) {
       const width = variant.length;
       if (!width || width < score[0] || (width === score[0] && score[1] === 2)) continue;
       for (let i = 0; i <= roman.length - width; i++) {
         const span: Span = [i, i + width];
-        if (lex.hasSpan(exact, span) || !lex.affirmed(words, span, exact)) continue;
+        if (lex.hasSpan(exact, span) || !lex.affirmed(words, span, exact) || otherSurname(i + width, width)) continue;
         const ratios: number[] = [];
         for (let j = 0; j < width; j++) {
           const token = roman[i + j], expected = variant[j];

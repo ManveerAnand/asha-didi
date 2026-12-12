@@ -26,10 +26,10 @@ export const ROMAN = (
 const VALUES = new Map<string, number>();
 for (const words of [HINDI, ROMAN]) words.forEach((word, n) => VALUES.set(word.normalize("NFKC"), n));
 const EXTRA: Record<number, string> = {
-  0: "zero जीरो", 1: "aik एगो एगो", 2: "du dui दू दुई", 3: "tin तिन तीनों",
-  4: "char चारि", 5: "panch panchh पांच पाँचे", 6: "chah che chhah chha छ छः",
-  7: "sat", 8: "ath", 9: "nav nao nava नव", 10: "dus", 11: "gyaarah giyarah igarah एगारह",
-  12: "barah", 13: "tera", 14: "chouda chauda", 15: "pandara पन्द्रह पंदरह", 16: "sola",
+  0: "zero जीरो", 1: "aik एगो एगो one", 2: "du dui दू दुई two", 3: "tin तिन तीनों three",
+  4: "char चारि four", 5: "panch panchh पांच पाँचे five", 6: "chah che chhah chha छ छः six",
+  7: "sat seven", 8: "ath eight", 9: "nav nao nava नव nine", 10: "dus ten", 11: "gyaarah giyarah igarah एगारह eleven",
+  12: "barah twelve", 13: "tera", 14: "chouda chauda", 15: "pandara पन्द्रह पंदरह", 16: "sola",
   17: "satra सतरह", 18: "attharah athara", 19: "unnis unis उनिस", 20: "bis",
   21: "ikkis ekees एकीस", 22: "bais baais", 23: "teees तेइस", 24: "chaubis choubis",
   25: "pachis pacchis", 26: "chabbis chhabbis", 27: "sattais satais सताईस",
@@ -46,15 +46,15 @@ for (const [word, value] of VALUES) {
 
 const ORDINALS = new Map<string, number>();
 [
-  "pehla pahla pehle pahle pehli पहला पहले पहली",
-  "doosra dusra doosre dusre doosri दूसरा दूसरे दूसरी",
-  "teesra tisra teesre tisre teesri तीसरा तीसरे तीसरी",
-  "chautha chauthaa chauthe chauthi चौथा चौथे चौथी",
-  "paanchvan paanchva paanchwan panchvan panchva paanchve पांचवां पाँचवां पांचवाँ पाँचवाँ पांचवें पाँचवें पांचवीं पाँचवीं",
-  "chhatha chhata chhathaa chhattha chhathe chhathi छठा छठे छठी",
-  "saatvan satvan saatva satva saatwan saatwaan saatve saatven सातवां सातवाँ सातवें सातवीं",
-  "aathvan athvan aathva aathwan aathwaan aathve aathven आठवां आठवाँ आठवें आठवीं",
-  "nauvan nauva nauwan nauwaan nauve nauven navan नौवां नौवाँ नौवें नौवीं",
+  "pehla pahla pehle pahle pehli पहला पहले पहली first",
+  "doosra dusra doosre dusre doosri दूसरा दूसरे दूसरी second",
+  "teesra tisra teesre tisre teesri तीसरा तीसरे तीसरी third",
+  "chautha chauthaa chauthe chauthi चौथा चौथे चौथी fourth",
+  "paanchvan paanchva paanchwan panchvan panchva paanchve पांचवां पाँचवां पांचवाँ पाँचवाँ पांचवें पाँचवें पांचवीं पाँचवीं fifth",
+  "chhatha chhata chhathaa chhattha chhathe chhathi छठा छठे छठी sixth",
+  "saatvan satvan saatva satva saatwan saatwaan saatve saatven सातवां सातवाँ सातवें सातवीं seventh",
+  "aathvan athvan aathva aathwan aathwaan aathve aathven आठवां आठवाँ आठवें आठवीं eighth",
+  "nauvan nauva nauwan nauwaan nauve nauven navan नौवां नौवाँ नौवें नौवीं ninth",
 ].forEach((forms, i) => forms.split(" ").forEach((word) => ORDINALS.set(normalizeToken(word), i + 1)));
 
 const ORDINAL_STEMS = new Map<string, number>();

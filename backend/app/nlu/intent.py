@@ -59,7 +59,7 @@ _FIELD_WORDS = lex.normalized_set(
 _CONTRAST = lex.normalized_set("lekin magar par but lakini लेकिन मगर पर परंतु परन्तु")
 _WHERE = lex.normalized_set("kahan kahaan kaha kidhar kis kiske kiska kin kaun where कहाँ कहां किधर किस किसके किसका किनके कौन")
 _DESTINATION = lex.normalized_set("jana jaana jaai jaaye jaye jaun jaaun go janae visit जाना जाए जाऊं जाएँ जाएब विजिट")
-_EARNINGS = lex.normalized_set("rupaye rupye rupiya rupee rupees paisa paise kamai rakam earned payment incentive रुपये रुपया रुपए पैसा पैसे कमाई रकम पेमेंट")
+_EARNINGS = lex.normalized_set("rupaye rupye rupiya rupee rupees paisa paise kamai rakam earned earn earning earnings money income salary payment incentive रुपये रुपया रुपए पैसा पैसे कमाई रकम पेमेंट")
 # "Paisa kahan atka hai", "pending kyun hai": money held back by an unmet claim condition.
 _STUCK = lex.normalized_set("atka atki atke atak atkal atkel अटका अटकी अटके अटक अटकल")
 _PENDING = lex.normalized_set("pending पेंडिंग baaki baki bacha बाकी बचा")
@@ -71,7 +71,10 @@ _TODAY_LIST = (
     "kahan jana hai|kahaan jana hai|today list|आज कहाँ जाना|आज कहां जाना|आज किधर जाना|आज किस घर जाना|"
     "आज कौन से घर|कहाँ जाना है|कहां जाना है|लिस्ट बताओ|आज की लिस्ट|आज की सूची|आज कहाँ जाएँ|"
     "आज कहाँ जाएं|आज कहाँ जाए|aaj ke ghar|आज कहाँ जाएब|aaj kahan jaai|aaj kis ghar jaai|"
-    "आज कहाँ जाया के बा|आज कहां जाया के बा|aaj kahan jaya ke ba"
+    "आज कहाँ जाया के बा|आज कहां जाया के बा|aaj kahan jaya ke ba|"
+    "what do i have to do today|what should i do today|where do i go today|where should i go today|"
+    "which houses today|my visits today|today's visits|todays visits|visits for today|"
+    "aaj kya kaam hai|aaj ka kaam|आज क्या काम है|आज का काम"
 )
 _VISIT_CUES = "|".join((
     lex.PREGNANCY, lex.NEWBORN, lex.IMMUNISATION, lex.FP_CONTEXT, lex.OTHER, lex.REFERRAL_DONE,
@@ -220,7 +223,8 @@ def classify(transcript: str, *, draft_open: bool = False) -> str:
     if core and core[0] in _ASSENT and _CONTRAST.intersection(core[1:-1]):
         return "log_visit"
     if asks_stuck_money(transcript) or (tokens & _EARNINGS and tokens & _AMOUNT) or lex.contains(
-        words, "hisaab|hisab|kitna kamaya|earnings|हिसाब|कितना कमाया",
+        words, "hisaab|hisab|kitna kamaya|earnings|हिसाब|कितना कमाया|my income|my earnings|my money|my payment|"
+        "meri kamai|mera paisa|mere paise|मेरी कमाई|मेरा पैसा|मेरे पैसे",
     ):
         return "hisaab"
     if (tokens & _WHERE and tokens & _DESTINATION) or lex.contains(words, _TODAY_LIST):

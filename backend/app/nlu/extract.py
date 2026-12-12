@@ -42,6 +42,11 @@ def _name_token(word: str) -> str:
     return lex.normalize_token("".join(fragments))
 
 
+# A first name followed by one of these, when the register has another surname, is someone else: "Kavita Sharma" is not Kavita Kumari.
+# Devi and Kumari are left out on purpose: they are used for the same woman interchangeably.
+_SURNAMES = frozenset(_name_token(word) for word in "sharma verma varma singh yadav gupta mishra pandey tiwari tripathi dubey shukla khatoon begum bano prasad paswan mahto manjhi kumar jha thakur sah sahu choudhary chaudhary rai sinha srivastava patel das mandal ansari khan".split())
+
+
 def _beneficiary(words: tuple[str, ...], households: list[dict], visit_type: str | None) -> tuple[list[dict], bool]:
     roman = tuple(map(_name_token, words))
     ranked = []
@@ -52,6 +57,11 @@ def _beneficiary(words: tuple[str, ...], households: list[dict], visit_type: str
         variants = set(full_names)
         variants.update(name[:1] for name in full_names)
         variants.update(tuple(map(_name_token, lex.tokenize(alias))) for alias in household.get("aliases") or [])
+        own = {token for name in full_names for token in name}
+
+        def other_surname(end: int, width: int) -> bool:
+            return width == 1 and end < len(roman) and roman[end] in _SURNAMES and roman[end] not in own
+
         exact = {
             (i, i + len(variant))
             for variant in variants if variant
@@ -61,7 +71,7 @@ def _beneficiary(words: tuple[str, ...], households: list[dict], visit_type: str
         for i, end in exact:
             if any(left <= i and end <= right and (left, right) != (i, end) for left, right in exact):
                 continue
-            if lex.affirmed(words, (i, end), exact):
+            if lex.affirmed(words, (i, end), exact) and not other_surname(end, end - i):
                 score = max(score, (end - i, 2, 1.0))
         for variant in variants:
             width = len(variant)
@@ -69,7 +79,7 @@ def _beneficiary(words: tuple[str, ...], households: list[dict], visit_type: str
                 continue
             for i in range(len(roman) - width + 1):
                 span = (i, i + width)
-                if span in exact or not lex.affirmed(words, span, exact):
+                if span in exact or not lex.affirmed(words, span, exact) or other_surname(i + width, width):
                     continue
                 ratios = []
                 for token, expected in zip(roman[i:i + width], variant):

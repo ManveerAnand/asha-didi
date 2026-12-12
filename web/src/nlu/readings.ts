@@ -15,8 +15,8 @@ const HB_WORDS = "hb|hemoglobin|haemoglobin|himoglobin|एचबी|हीमो
 const SEP = String.raw`[^\d]{0,24}?`;
 
 const TEMPERATURE = new RegExp(`(?:(?:${TEMP_WORDS})${SEP}${NUM}|${NUM}\\s*(?:(?:ka|ki|ke|का|की|के)\\s+)?(?:${TEMP_WORDS}))`, "giu");
-const BP = new RegExp(`(?:${BP_WORDS})${SEP}(\\d{2,3})(?:\\s*(?:/|by|bai|बाय|पर|over|से|-)\\s*(\\d{2,3}))?`, "giu");
-const BARE_BP = /(?<!\d)(\d{2,3})\s*(?:\/|by|bai|बाय|पर|over|से|-)\s*(\d{2,3})(?!\d)/iu;
+const BP = new RegExp(`(?:${BP_WORDS})${SEP}(\\d{2,3})(?:\\s*(?:/|by|bai|bata|batta|bate|बाय|बटा|बटे|पर|over|से|aur|और|-)\\s*(\\d{2,3}))?`, "giu");
+const BARE_BP = /(?<!\d)(\d{2,3})\s*(?:\/|by|bai|bata|batta|bate|बाय|बटा|बटे|पर|over|से|-)\s*(\d{2,3})(?!\d)/iu;
 const WEIGHT = new RegExp(`${NUM}\\s*(?:${WEIGHT_UNITS})(?![a-z])`, "giu");
 const HB = new RegExp(`(?:${HB_WORDS})${SEP}${NUM}`, "giu");
 
@@ -44,8 +44,8 @@ const POINT_WORDS = new Set(["point", "पॉइंट", "दशमलव"]);
 const READING_CUES = new Set((
   "bp by bai over bukhar bukhaar fever temperature temp taapmaan tapman taap degree digri "
   + "kg kilo kilogram wajan vajan wazan vazan weight hb hemoglobin haemoglobin himoglobin "
-  + "saans sans saas breath rr pad pads baar bar "
-  + "बीपी बाय पर से बुखार तापमान ताप डिग्री किलो केजी किलोग्राम वजन वज़न एचबी हीमोग्लोबिन हिमोग्लोबिन "
+  + "saans sans saas breath rr pad pads baar bar bata batta bate "
+  + "बीपी बाय बटा बटे पर से बुखार तापमान ताप डिग्री किलो केजी किलोग्राम वजन वज़न एचबी हीमोग्लोबिन हिमोग्लोबिन "
   + "साँस सांस सास पैड बार"
 ).split(" "));
 const SPLIT_TOKENS = /[^\s,;.!?।॥/:-]+|[\s,;.!?।॥/:-]+/gu;
@@ -161,8 +161,9 @@ export function readingsIn(transcript: string): Readings {
   }
   for (const match of text.matchAll(BP)) {
     const high = Number(match[1]);
-    const low = match[2] ? Number(match[2]) : null;
-    if (high >= 70 && high <= 250 && (low === null || (low >= 40 && low < high))) {
+    let low = match[2] ? Number(match[2]) : null;
+    if (low !== null && !(low >= 40 && low < high)) low = null; // "BP 130 aur 28 hafte": keep the top number
+    if (high >= 70 && high <= 250) {
       found.bp_sys = high;
       if (low !== null) found.bp_dia = low;
       else delete found.bp_dia;

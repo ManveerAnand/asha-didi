@@ -24,7 +24,9 @@ _QUICK = lex.normalized_set("jaldi jalde जल्दी फटाफट fatafat
 _FAST = lex.normalized_set("tez tej tezi तेज तेज़ तेजी fast")
 _LINKS = lex.normalized_set(
     "me mein se par ki ka ke ko bhi bahut bilkul thoda abhi ho chal hai lag men aaj kal zyada jyada ab hua hui hue "
-    "में से पर की का के को भी बहुत बिल्कुल थोड़ा अभी हो चल है लग एकदम बहुतै आज कल ज्यादा ज़्यादा अब हुआ हुई हुए"
+    "में से पर की का के को भी बहुत बिल्कुल थोड़ा अभी हो चल है लग एकदम बहुतै आज कल ज्यादा ज़्यादा अब हुआ हुई हुए "
+    # how bad it is sits between the body part and the complaint: "sir mein bahut tez dard"
+    "tez tej taiz bhayankar zor jor zordar jordar severe bad very तेज तेज़ भयंकर ज़ोर जोर ज़ोरदार जोरदार"
 )
 _LIST_LINKS = lex.normalized_set("aur or and ya tatha bhi na naa और या तथा भी ना न")
 _NEGATORS = lex.normalized_set(" ".join(lex.NEGATIONS))

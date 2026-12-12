@@ -13,7 +13,7 @@ _HB_WORDS = r"hb|hemoglobin|haemoglobin|himoglobin|एचबी|हीमोग�
 _SEP = r"[^\d]{0,24}?"
 
 TEMPERATURE = re.compile(rf"(?:(?:{_TEMP_WORDS}){_SEP}{_NUM}|{_NUM}\s*(?:(?:ka|ki|ke|का|की|के)\s+)?(?:{_TEMP_WORDS}))", re.I)
-BP = re.compile(rf"(?:{_BP_WORDS}){_SEP}(\d{{2,3}})(?:\s*(?:/|by|bai|bata|batta|bate|बाय|बटा|बटे|पर|over|से|-)\s*(\d{{2,3}}))?", re.I)
+BP = re.compile(rf"(?:{_BP_WORDS}){_SEP}(\d{{2,3}})(?:\s*(?:/|by|bai|bata|batta|bate|बाय|बटा|बटे|पर|over|से|aur|और|-)\s*(\d{{2,3}}))?", re.I)
 BARE_BP = re.compile(r"(?<!\d)(\d{2,3})\s*(?:/|by|bai|bata|batta|bate|बाय|बटा|बटे|पर|over|से|-)\s*(\d{2,3})(?!\d)", re.I)
 WEIGHT = re.compile(rf"{_NUM}\s*(?:{_WEIGHT_UNITS})(?![a-z])", re.I)
 HB = re.compile(rf"(?:{_HB_WORDS}){_SEP}{_NUM}", re.I)
@@ -169,7 +169,9 @@ def readings_in(transcript: str) -> dict:
     for match in BP.finditer(text):
         high = int(match.group(1))
         low = int(match.group(2)) if match.group(2) else None
-        if 70 <= high <= 250 and (low is None or 40 <= low < high):
+        if low is not None and not 40 <= low < high:
+            low = None  # "BP 130 aur 28 hafte": keep the top number, drop the stray one
+        if 70 <= high <= 250:
             found["bp_sys"] = high
             if low is not None:
                 found["bp_dia"] = low

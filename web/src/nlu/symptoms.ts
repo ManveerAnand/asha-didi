@@ -22,7 +22,9 @@ const QUICK = lex.normalizedSet("jaldi jalde जल्दी फटाफट fat
 const FAST = lex.normalizedSet("tez tej tezi तेज तेज़ तेजी fast");
 const LINKS = lex.normalizedSet(
   "me mein se par ki ka ke ko bhi bahut bilkul thoda abhi ho chal hai lag men aaj kal zyada jyada ab hua hui hue "
-  + "में से पर की का के को भी बहुत बिल्कुल थोड़ा अभी हो चल है लग एकदम बहुतै आज कल ज्यादा ज़्यादा अब हुआ हुई हुए",
+  + "में से पर की का के को भी बहुत बिल्कुल थोड़ा अभी हो चल है लग एकदम बहुतै आज कल ज्यादा ज़्यादा अब हुआ हुई हुए "
+  // how bad it is sits between the body part and the complaint: "sir mein bahut tez dard"
+  + "tez tej taiz bhayankar zor jor zordar jordar severe bad very तेज तेज़ भयंकर ज़ोर जोर ज़ोरदार जोरदार",
 );
 const LIST_LINKS = lex.normalizedSet("aur or and ya tatha bhi na naa और या तथा भी ना न");
 const NEGATORS = lex.normalizedSet([...lex.NEGATIONS].join(" "));
