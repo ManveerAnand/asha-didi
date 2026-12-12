@@ -13,6 +13,7 @@ import { hearMic, orbLevel } from "./speech-meter";
 import { shortDate, visitTypeMeta } from "./ui";
 import { cancelSpeech, listenOnce, speak, stopListening } from "./voice";
 import { afterName, watchForName } from "./wake";
+import { diag } from "./voice/debug";
 
 // ms the measured length of each story clip; re-measure after a re-bake. The story plays only when someone asks to see how she works.
 const STORY = {
@@ -127,6 +128,7 @@ export function useIntro(on: boolean, onCamera: () => void) {
   /** One thing she heard: what she does about it, and whether the visit goes on. */
   async function handle(text: string, mine: number, first: boolean): Promise<"on" | "rest" | "camera"> {
     const topic = aboutTopic(text);
+    diag("intro:heard", { text: text.slice(0, 80), topic: topic ?? "-", first });
     if (topic === "sleep") return "rest";
     if (isShow(text)) {
       await story(mine);

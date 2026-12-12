@@ -2,6 +2,7 @@
 // never Sarvam, Gemini, /api/stt or the duplex socket. The tap on the idle screen always works without any of this.
 import { isNativeApp } from "./api-base.ts";
 import { normalizedSet, normalizeToken } from "./nlu/lexicon.ts";
+import { diag } from "./voice/debug.ts";
 import { checkNativeMicPermission, nativeListen, requestNativeMicPermission } from "./voice/native-speech.ts";
 
 // Recognisers write the name many ways: दीदी, दिदी, दी दी, डीडी; didi, deedi, dedi, di di. "आशा दी" is her name cut short.
@@ -103,7 +104,7 @@ export function watchForName(onWake: (heard: string) => void, onListening: (on: 
       const control = new AbortController();
       abortSession = () => control.abort();
       nativeListen({ signal: control.signal, setStop: () => {}, onReady: () => listening(true) }, heard, { lang: "hi-IN", preferOffline: offline, quiet: true })
-        .then((text) => { heard(text, true); again(mine, started); }, (error: Error) => again(mine, started, error.message));
+        .then((text) => { if (text) diag("wake:heard", { text: text.slice(0, 80), name: isWakeWord(text) }); heard(text, true); again(mine, started); }, (error: Error) => again(mine, started, error.message));
     } else if (Browser) {
       const recognition = new Browser();
       Object.assign(recognition, { lang: "hi-IN", continuous: true, interimResults: true, maxAlternatives: 3 });
