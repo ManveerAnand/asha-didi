@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import time
+import ssl
 from datetime import date, timedelta
 from types import SimpleNamespace
 
@@ -479,7 +480,7 @@ def test_gemini_rate_limit_or_timeout_tries_sarvam_once(client, monkeypatch, fir
     assert all(request.extensions["timeout"]["read"] <= 4 for request, _ in requests)
 
 
-@pytest.mark.parametrize("first", [500, 502, 503, 403, 404, httpx.ConnectError("connection reset")])
+@pytest.mark.parametrize("first", [500, 502, 503, 403, 404, httpx.ConnectError("connection reset"), ssl.SSLError(1, "bad record mac")])
 def test_provider_fails_over_on_5xx_403_404_and_http_error(client, monkeypatch, first):
     requests = mock_provider(monkeypatch, [
         first, ("upsert_draft", {"fields": {"beneficiary_id": 6, "visit_type": "ANC", "pregnancy_month": 5}}),

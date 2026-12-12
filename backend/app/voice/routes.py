@@ -87,7 +87,7 @@ async def _sarvam_tts(text: str, lang: str) -> bytes:
         except sarvam.SarvamQuotaError as exc:
             if sarvam.active_key() is None:
                 raise HTTPException(402, _NO_CREDITS_TTS) from exc
-        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
+        except (httpx.HTTPError, OSError, ValueError, KeyError, IndexError, TypeError) as exc:
             raise HTTPException(502, {"error": "speech synthesis unavailable", "code": "tts_unavailable"}) from exc
 
 
@@ -211,7 +211,7 @@ async def speech_to_text(audio: Annotated[UploadFile, File()], engine: Annotated
             if sarvam.active_key() is None:
                 raise HTTPException(402, _NO_CREDITS_STT) from exc
             continue
-        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
+        except (httpx.HTTPError, OSError, ValueError, KeyError, IndexError, TypeError) as exc:
             raise HTTPException(502, _STT_UNAVAILABLE) from exc
 
 

@@ -98,7 +98,7 @@ async def server_transcript(payload):
             return await sarvam.transcribe(key, audio, f"offline.{extension}", kind) or None
         except sarvam.SarvamQuotaError:
             continue
-        except (sarvam.SarvamBudgetError, httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+        except (sarvam.SarvamBudgetError, httpx.HTTPError, OSError, ValueError, KeyError, IndexError, TypeError):
             return None
     return None
 

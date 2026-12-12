@@ -338,6 +338,6 @@ async def transcribe(audio: bytes, content_type: str, prompt: str = STT_PROMPT) 
             response.raise_for_status()
             parts = (response.json()["candidates"][0].get("content") or {}).get("parts") or []
             return "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
-        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
+        except (httpx.HTTPError, OSError, ValueError, KeyError, IndexError, TypeError) as exc:
             raise GeminiError(type(exc).__name__) from None
     raise GeminiError("no key available")

@@ -217,6 +217,10 @@ class Session:
         except ValidationError:
             await self.send({"type": "turn", "turn": turn_id, "status": 422, "error": "invalid request"})
             return
+        except Exception:  # never leave the phone waiting on a turn that died
+            logger.exception("duplex turn failed")
+            await self.send({"type": "turn", "turn": turn_id, "status": 500, "error": "turn failed"})
+            return
         finally:
             if token is not None:
                 current_workspace.reset(token)

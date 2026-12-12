@@ -321,7 +321,7 @@ async def provider_turn(make_turn, providers, budget, visit_statement):
             if status in (403, 404, 429) or status >= 500:
                 continue
             return None
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, OSError) as exc:  # OSError: raw ssl.SSLError can escape httpx mid-read
             budget.fallback_reason = f"{name}_{type(exc).__name__}"
             continue
         except (AttributeError, ValueError, KeyError, TypeError, IndexError) as exc:

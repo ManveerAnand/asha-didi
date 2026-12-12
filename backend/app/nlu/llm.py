@@ -78,5 +78,5 @@ def extract_fields(transcript: str, households: list[dict]) -> dict | None:
         candidate = response.json()["candidates"][0]
         content = "".join(part.get("text", "") for part in candidate["content"]["parts"] if not part.get("thought"))
         return _validate(json.loads(content), households)
-    except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError, AttributeError):
+    except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError):
         return None
