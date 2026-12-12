@@ -341,16 +341,14 @@ async def main():
         server = start_server(temp)
         try:
             async with async_playwright() as p:
-                browser = await p.chromium.launch(channel="chrome", headless=False, args=[
-                    "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
-                    "--autoplay-policy=no-user-gesture-required",
-                ])
-                await both_modes(browser, errors, temp)
-                await cancels(browser, errors)
-                await own_draft(browser, errors, temp)
-                await guided(browser, errors, temp)
-                await extras(browser, errors, temp)
-                await browser.close()
+                # A fresh Chrome per group: one long-lived headed Chrome crashes ("Target crashed") after dozens of contexts.
+                for group in (both_modes, cancels, own_draft, guided, extras):
+                    browser = await p.chromium.launch(channel="chrome", headless=False, args=[
+                        "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
+                        "--autoplay-policy=no-user-gesture-required",
+                    ])
+                    await (group(browser, errors) if group is cancels else group(browser, errors, temp))
+                    await browser.close()
         finally:
             server.terminate()
             server.wait(timeout=10)
