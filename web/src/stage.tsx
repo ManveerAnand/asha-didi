@@ -132,7 +132,7 @@ function shrinkToMic(stage: HTMLElement) {
 // A tap on any of these stays in orb mode; a tap anywhere else leaves it.
 const KEEP = "button, a, input, .slip, .card, .fact, .live-paper, .live-visit";
 
-export function Stage({ view, heard, caption, speech, cards, keepCards, live, ask, footer, hint, handover, mode, onMode, onClose, hold }: {
+export function Stage({ view, heard, caption, speech, cards, keepCards, live, ask, footer, hint, handover, mode, onMode, onClose, hold, muted, onMute }: {
   view: StageView; heard: string; caption: string; speech: string; cards: ReactNode[]; footer?: ReactNode;
   /** The live cards take the middle of the stage while a visit is being written; `ask` is the readback question. */
   live?: ReactNode; ask?: string;
@@ -141,6 +141,8 @@ export function Stage({ view, heard, caption, speech, cards, keepCards, live, as
   /** An opened house's recap stays up while Didi listens for the visit. */
   keepCards?: boolean;
   mode: ReplyMode; onMode: (mode: ReplyMode) => void; onClose: () => void; hold: ReturnType<typeof useHold>;
+  /** Muted: she still speaks, but does not listen until the mic is pressed. */
+  muted: boolean; onMute: () => void;
 }) {
   const stage = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -163,6 +165,9 @@ export function Stage({ view, heard, caption, speech, cards, keepCards, live, as
     onContextMenu={(event) => event.preventDefault()}>
     <button type="button" className="stage-mode" onClick={() => onMode(visual ? "voice" : "visual")} aria-pressed={visual}
       aria-label={t("replySilentToggle")}><Icon name={visual ? "mute" : "speaker"} /></button>
+    <button type="button" className="stage-mode stage-mic" onClick={onMute} aria-pressed={muted}
+      aria-label={t("micMuteToggle")}><Icon name={muted ? "micOff" : "mic"} /></button>
+    {muted && <p className="stage-muted" role="status">{t("micMutedNote")}</p>}
     <button type="button" className="stage-close icon-button" onClick={onClose} aria-label={t("sheetCloseAria")}><Icon name="close" /></button>
     {live && <Threads orb=".stage-orb" chips=".stage .live--orbit .fact.is-born > .fact-chip" />}
     <div className="stage-orb-wrap">

@@ -22,6 +22,10 @@ import { Header, Home, VoiceDock } from "./screens";
 import { urgencyOf } from "./today";
 import { applyTextScale, Icon, Notice, readTextScale, shortDate } from "./ui";
 import { RoleGate } from "./face";
+import { playClip, stopClip, useWakeWord } from "./intro";
+import { LivingOrb } from "./orb";
+import { aboutAnswer, aboutTopic, wakeLine, type Spoken } from "./nlu/about.ts";
+import { afterName } from "./wake";
 
 const ConversationCards = lazy(() => import("./conversation").then((m) => ({ default: m.ConversationCards })));
 const GuidedTour = lazy(() => import("./tour").then((m) => ({ default: m.GuidedTour })));
@@ -216,6 +220,9 @@ function App() {
   const pageAfterHold = useRef<(() => void) | null>(null);
   const [panels, setPanels] = useState<ConversationPanel[]>([]);
   const [expectReply, setExpectReply] = useState(false);
+  const [asleep, setAsleep] = useState(false); // told to rest: a sleeping orb until she hears her name
+  const [micMuted, setMicMutedState] = useState(false); // orb mode: she speaks, but does not listen
+  const micMutedRef = useRef(false);
   const [phase, setPhase] = useState<VoicePhase | "opening">("idle");
   const [partial, setPartial] = useState("");
   const [spokenCaption, setSpokenCaption] = useState("");
@@ -306,6 +313,7 @@ function App() {
     listening.current?.controller.abort();
     listening.current = undefined;
     cancelSpeech();
+    stopClip();
     setPhase("idle");
     setHighlighted(false);
     setPartial("");
@@ -746,7 +754,63 @@ function App() {
     if (epoch !== voiceEpoch.current) return;
     setSpokenCaption("");
     setPhase("idle");
-    if (listenAfter && (!navigator.onLine || isLocalOnlyMode()) && offlineRecognitionWorks()) void captureOffline();
+    if (listenAfter && !micMutedRef.current && (!navigator.onLine || isLocalOnlyMode()) && offlineRecognitionWorks()) void captureOffline();
+  }
+
+  /** A baked line of hers (about, thanks, greeting) played from its clip, with the same captions as sayOffline. */
+  async function sayBaked({ line, clip }: Spoken) {
+    const epoch = stopVoice();
+    const visible = displaySpoken(line, langRef.current);
+    setLastReply(visible);
+    if (replyModeRef.current === "visual") return;
+    setSpokenCaption(visible);
+    setPhase("speaking");
+    await playClip(clip);
+    if (epoch !== voiceEpoch.current) return;
+    setSpokenCaption("");
+    setPhase("idle");
+    if (stageOpen.current && !micMutedRef.current && offlineRecognitionWorks()) void captureOffline();
+  }
+
+  /** Rest: nothing is said, nothing is heard but her name. */
+  function goToSleep() {
+    endExample();
+    stopVoice();
+    setStage(null);
+    setSheet(null);
+    setAsleep(true);
+  }
+
+  /** Her name, or a tap: a short yes, then the same hands-free listening as orb mode. What followed her name is her first turn. */
+  async function wakeUp(heard = "") {
+    setAsleep(false);
+    const after = afterName(heard);
+    if (after.split(/\s+/).length >= 2) return submit(after);
+    setStage({ actions: [], replied: false, text: "", speech: "" });
+    await playClip(wakeLine().clip);
+    if (online && !isLocalOnlyMode()) void capture(true);
+    else void captureOffline();
+  }
+  const asleepHearing = useWakeWord(asleep, (heard) => void wakeUp(heard));
+
+  function setMicMuted(muted: boolean) {
+    micMutedRef.current = muted;
+    setMicMutedState(muted);
+    if (!muted || !listening.current) return;
+    listening.current.controller.abort();
+    listening.current = undefined;
+    stopListening();
+    setPhase("idle");
+    setPartial("");
+  }
+  useEffect(() => { if (!stage && micMutedRef.current) setMicMuted(false); }, [stage]);
+  /** The orb's mic button: mute stops listening; unmuting while she is quiet picks the listening up again. */
+  function toggleMute() {
+    const next = !micMuted;
+    setMicMuted(next);
+    if (next || phase !== "idle" || busy) return; // while she speaks, say() listens by itself afterwards
+    if (online && !isLocalOnlyMode()) void capture(true);
+    else void captureOffline();
   }
 
   function openOfflineForm(form: OfflineForm | null) {
@@ -861,6 +925,20 @@ function App() {
         void sayOffline(ask, false);
         return;
       }
+    }
+    // after screens and reports: "supervisor wala dikhao" is a request, not a question about her
+    const about = aboutTopic(transcript, households);
+    if (about === "sleep") return goToSleep();
+    if (about && !pending) {
+      const answer = aboutAnswer(about);
+      if (answer.card) {
+        setSheet(null); // the typing sheet would close orb mode again
+        setLastHeard(""); // the card stays up while she listens for the next question
+        const text = displaySpoken(answer.line, langRef.current);
+        setStage({ actions: [{ type: "show_about", topic: about, card: answer.card.card, points: answer.card.points }], replied: true, text, speech: answer.line.speech });
+      }
+      void sayBaked(answer);
+      return;
     }
     if (!pending) {
       if (/\b(hisaab|hisab|earning|earnings|kamai|paise)\b|हिसाब|कमाई|पैसे/iu.test(transcript)) {
@@ -1014,7 +1092,7 @@ function App() {
   }, [confirmedHousehold, desktop, page, today]);
 
   async function capture(auto: boolean, hold = false) {
-    if (example.current) return; // the mic stays closed until she presses it herself
+    if (example.current || (auto && micMutedRef.current)) return; // the mic stays closed until she presses it herself
     if (tourOpen && tourStage.current !== 3 && tourStage.current !== 4) return;
     const epoch = stopVoice();
     const controller = new AbortController();
@@ -1166,6 +1244,9 @@ function App() {
           nextPage = "home";
           nextPanels = [];
           break;
+        case "sleep":
+          goToSleep();
+          break;
       }
     }
     if (infoPage !== null && nextPanels?.some((panel) => panel.type === "show_draft")) nextPage = infoPage;
@@ -1307,10 +1388,13 @@ function App() {
       setPrompt(expect && !response.silent ? nextPrompt(response, langRef.current) : "");
       const readToday = applyReply(response);
       const quiet = response.silent || !response.reply.speech.trim();
-      setStage((open) => open && {
+      // an answer about herself comes with a card, so it opens orb mode when it is not open
+      const about = response.actions.some((action) => action.type === "show_about");
+      if (about) setLastHeard(""); // the card stays up while she listens for the next question
+      setStage((open) => open || about ? {
         actions: response.actions, replied: true,
         text: quiet ? "" : displaySpoken(response.reply, langRef.current), speech: quiet ? "" : response.reply.speech,
-      });
+      } : open);
       if (quiet) {
         // Stay completely quiet (fillers, side-talk, half-sentence, or "ruko"/"chup").
         if (expect && navigator.onLine && !isLocalOnlyMode() && replyModeRef.current === "voice") void capture(true);
@@ -1375,6 +1459,7 @@ function App() {
 
   function tapMic(hold = false) {
     endExample({ press: hold ? "hold" : "tap" });
+    setMicMuted(false); // her own press is the wish to talk
     if (listening.current) {
       listening.current.stopped = true;
       setPhase("transcribing");
@@ -1635,7 +1720,7 @@ function App() {
 
   const stageView: StageView = phase === "listening" || phase === "opening" ? "listening"
     : phase === "speaking" ? "speaking"
-      : busy || phase === "transcribing" || !stage?.replied ? "thinking" : "cards";
+      : busy || phase === "transcribing" || (!stage?.replied && !micMuted) ? "thinking" : "cards";
   // Live cards: the on-device extractor reads her words as they arrive; the server's draft replaces it once it replies.
   const confirmedTurn = stage?.actions.find((action) => action.type === "confirmed");
   const draftTurn = stage?.actions.find((action) => action.type === "show_draft");
@@ -1661,10 +1746,10 @@ function App() {
   useEffect(() => {
     if (!stage) return;
     if (sheet || failure) { setStage(null); return; }
-    if (orbShows || phase !== "idle" || busy || playing) return;
+    if (orbShows || phase !== "idle" || busy || playing || micMuted) return;
     const timer = window.setTimeout(() => setStage(null), 8_000);
     return () => window.clearTimeout(timer);
-  }, [stage, orbShows, phase, busy, sheet, failure, playing]);
+  }, [stage, orbShows, phase, busy, sheet, failure, playing, micMuted]);
 
   function landed() {
     if (confirmedTurn?.result.alerts.length) setStage((open) => open && { ...open, landed: true });
@@ -1758,9 +1843,16 @@ function App() {
       speech={stage.speech} cards={replyCards(stage.actions, households)} footer={showLive && livePhase === "sealed" ? undefined : stageFooter}
       live={showLive && <LiveCard facts={facts} phase={livePhase} date={today ? shortDate(today.date) : ""} visits={today?.items ?? []} onLanded={landed} />}
       ask={showLive && livePhase === "card" ? t("liveAsk") : undefined} mode={replyMode}
-      keepCards={stage.replied && stage.actions.some((action) => action.type === "show_household")}
+      keepCards={stage.replied && stage.actions.some((action) => action.type === "show_household" || action.type === "show_about")}
       hint={playing ? t("examplePlaying") : undefined} handover={handover}
-      onMode={chooseReplyMode} onClose={closeStage} hold={micHold} />}
+      onMode={chooseReplyMode} onClose={closeStage} hold={micHold} muted={micMuted} onMute={toggleMute} />}
+    {asleep && <main className="face face--intro face--asleep face--sleeping" onPointerUp={(event) => {
+      if (!(event.target as Element).closest("button")) void wakeUp();
+    }}>
+      <div className="face-orb" aria-hidden="true"><LivingOrb state="idle" size={desktop ? 440 : 320} /></div>
+      <button type="button" className={`text-button intro-hint${asleepHearing ? " intro-hint--listening" : ""}`} onClick={() => void wakeUp()}>
+        {t(asleepHearing ? "introWakeSay" : "introWake")}</button>
+    </main>}
     {playing && exampleStep === "cue" && <GestureCue mode={playing.mode} />}
     <Suspense fallback={null}><Notices online={online} hidden={page === "anm"} lines={hisaab?.lines} onChanged={() => void loadHisaab()}
       quiet={phase !== "idle" || busy || !!stage || page === "draft" || !!pendingDraft(panels) || offlineDanger.length > 0 || tourOpen || !!sheet || !!offlineTurn} /></Suspense>

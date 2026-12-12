@@ -433,6 +433,8 @@ html:has(.stage) { overflow: hidden; } /* the page behind must not scroll or fla
 }
 .stage-close.icon-button { right: var(--space-3); }
 .stage-mode { left: var(--space-3); }
+.stage-mic { left: calc(var(--space-3) + var(--touch-min) + var(--space-2)); }
+.stage-muted { position: absolute; z-index: 2; top: max(var(--space-3), env(safe-area-inset-top)); left: calc(var(--space-3) + 2 * var(--touch-min) + var(--space-3)); display: flex; align-items: center; height: var(--touch-min); margin: 0; color: var(--on-stage); font-size: var(--text-sm); font-weight: 600; opacity: 0.8; }
 .stage-mode[aria-pressed="true"] { background: var(--on-stage); color: var(--ink-stage); }
 .stage-words { flex: none; max-height: 24dvh; overflow-y: auto; overflow-wrap: anywhere; scrollbar-width: none; text-align: center; }
 .stage-caption { font-size: calc(1.7rem * var(--user-text-scale)); font-weight: 700; line-height: 1.45; }
