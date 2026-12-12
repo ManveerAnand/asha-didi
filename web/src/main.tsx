@@ -15,6 +15,7 @@ import {
 } from "./i18n";
 import { namesNobody, navTarget, openRequest, reportRequest } from "./nlu/nav.ts";
 import { pauseKind } from "./nlu/pause.ts";
+import { isOpenQuestion, isYesNo } from "./quick-reply.ts";
 import { ExampleHandover, ExampleList, ExampleStart, GestureCue, playSentence, readExampleMode, saveExampleMode, type ExampleMode } from "./examples";
 import { draftFrom, type OfflineDraft } from "./nlu/speech.ts";
 import { numberWordsHi } from "./nlu/numbers.ts";
@@ -1607,20 +1608,23 @@ function App() {
     }
   };
   const quickReply = expectReply && online && !panels.some((panel) => panel.type === "show_draft" || panel.type === "disambiguate" || panel.type === "duplicate");
-  const openQuestion = /\b(kaun|kaunsa|kis|kise|kiske|kiska|kiski|kitne|kitna|kitni|kahan|kab|kaise|naam)\b|कौन|किस|कितन|कहाँ|कब|कैसे|नाम/iu.test(prompt);
-  const houseChoices = openQuestion && /ghar|kiske|naam|घर|नाम|किसके/iu.test(prompt) ? (today?.items ?? []).filter((item) => !item.done_today).slice(0, 6) : [];
-  const quickActions = quickReply && <div className="card stack quick-reply">
-    {prompt && <p>{prompt}</p>}
-    {openQuestion ? <>
+  // Haan / Nahi only for a true yes/no question; anything that asks who, which or what is answered by voice or by picking a house.
+  const yesNo = isYesNo(prompt);
+  const houseChoices = !yesNo && isOpenQuestion(prompt) && /ghar|kiske|kisse|kisko|naam|घर|नाम|किस/iu.test(prompt)
+    ? (today?.items ?? []).filter((item) => !item.done_today).slice(0, 6) : [];
+  const quickCard = quickReply && prompt !== ""; // the card says the prompt, so the voice dock below stays quiet
+  const quickActions = quickCard && <div className="card stack quick-reply">
+    <p>{prompt}</p>
+    {yesNo ? <div className="answer-actions">
+      <button type="button" className="button button--gold" disabled={busy} onClick={() => submit("haan")}><Icon name="check" /> {t("quickYes")}</button>
+      <button type="button" className="button button--outline" disabled={busy} onClick={() => submit("nahi")}>{t("quickNo")}</button>
+    </div> : <>
       {houseChoices.length > 0 && <div className="house-choices">
         {houseChoices.map((item) => <button key={item.household_id} type="button" className="button button--outline" disabled={busy}
           onClick={() => submit(item.name)}>{displayName(item, lang)}</button>)}
       </div>}
       <p className="quick-hint"><Icon name="mic" size={18} /> {houseChoices.length > 0 ? t("quickHintSpeakOrPick") : t("quickHintSpeak")}</p>
-    </> : <div className="answer-actions">
-      <button type="button" className="button button--gold" disabled={busy} onClick={() => submit("haan")}><Icon name="check" /> {t("quickYes")}</button>
-      <button type="button" className="button button--outline" disabled={busy} onClick={() => submit("nahi")}>{t("quickNo")}</button>
-    </div>}
+    </>}
   </div>;
 
   const handoverShown = !!playing && exampleStep === "turn" && !busy && phase === "idle";
@@ -1634,7 +1638,7 @@ function App() {
   const suspendedDraft = viewingInfo ? pendingDraft(panels) : undefined;
   const pendingLine = t("offlineQueuedLine", { count: queueCount });
   const voice = page === "anm" || desktop ? null : <VoiceDock phase={openingMic || stage ? "idle" : phase} waiting={!openingMic && busy}
-    partial={partial} spoken={spokenCaption} prompt={online ? prompt : ""}
+    partial={partial} spoken={quickCard && spokenCaption.trim() === prompt.trim() ? "" : spokenCaption} prompt={online && !quickCard ? prompt : ""}
     message={openingMic ? t("voiceOpening") : voiceMessage || (online ? "" : t("voiceOfflineHint"))}
     offline={!online} failure={!openingMic && !sheet ? failure : null}
     hold={micHold} onSamples={() => openSheet("samples")} onType={() => {
