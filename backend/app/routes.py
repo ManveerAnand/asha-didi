@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app import age_estimate as ages, bounds, claims, danger, notices, workspace
+from app import age_estimate as ages, bounds, claims, danger, notices, schedule, workspace
 from app.age_estimate import age_estimate
 from app.db import connect, workspace as current_workspace
 from app.nlu.readings import OTHER
@@ -270,6 +270,7 @@ def household_detail(household_id: int):
         claimed = claimed_codes(db, household_id)
         visits = [summarize_visit(visit_from(db, visit["id"])) for visit in recent_visits]
         open_claims = [dict(line) for line in lines]
+        visit_schedule = schedule.for_household(db, household, current_date, lambda id: summarize_visit(visit_from(db, id)))
         cutoff = alert_cutoff()
         active = [alert for alert in alerts if alert["created_at"] >= cutoff]
         if active:
@@ -283,6 +284,7 @@ def household_detail(household_id: int):
         "recent_visits": visits,
         "open_claims": open_claims,
         "open_alerts": [household_alert(alert) for alert in alerts],
+        "schedule": visit_schedule,
         "next_due": today_item(household, *next_due[:5], False, claimed, *next_due[5:]) if next_due else None,
     }
 

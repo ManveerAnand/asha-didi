@@ -1,0 +1,90 @@
+{
+  "_note": "Visit checklists for the household schedule strip (app/schedule.py). Every item carries 'ref', the page it was read from; an item with no source is not allowed. HBNC visit DAYS live in incentives.json (HBNC.schedule_days). A visit with no sourced items has an empty checklist.",
+  "hbnc": {
+    "doc": "MoHFW, Home Based Newborn Care Operational Guidelines (revised 2014)",
+    "url": "https://dshm.delhi.gov.in/%28S%28m5rtk2psiutcyqjfe431yqvo%29%29/pdf/guideline/Revised_HBNC_Operational_Guidelines_2014_English.pdf",
+    "day_hi": {"1": "पहला दिन", "3": "तीसरा दिन", "7": "सातवाँ दिन", "14": "चौदहवाँ दिन", "21": "इक्कीसवाँ दिन", "28": "अट्ठाईसवाँ दिन", "42": "बयालीसवाँ दिन"},
+    "first_visit": [
+      {"text": "Pehla doodh kab aur kaise piya, poochhen", "speech": "पहला दूध कब और कैसे पिया, पूछिए।", "ref": "Annexure 1b, p.17"},
+      {"text": "Janam ka wazan tolen aur MCP card mein likhein", "speech": "जन्म का वज़न तौलिए और एम सी पी कार्ड में लिखिए।", "ref": "Annexure 1b, p.18; payment condition (i), p.12"},
+      {"text": "Naabhi se khoon to nahi aa raha, dekhen", "speech": "नाभि से खून तो नहीं आ रहा, देखिए।", "ref": "Annexure 1b, p.18"},
+      {"text": "Nahlaen nahin, garam kapde mein lapet kar maa ke paas rakhen", "speech": "नहलाइए नहीं, गर्म कपड़े में लपेटकर माँ के पास रखिए।", "ref": "Annexure 1b, p.18"},
+      {"text": "Naabhi saaf aur sukhi rakhen", "speech": "नाभि साफ़ और सूखी रखिए।", "ref": "Annexure 1b, p.18"},
+      {"text": "Maa ko zyada khoon, behoshi ya daure hon to turant hospital", "speech": "माँ को ज़्यादा खून, बेहोशी या दौरे हों तो तुरंत अस्पताल भेजिए।", "ref": "Annexure 1b, p.17"}
+    ],
+    "every_visit": [
+      {"text": "Saabun se haath dhoyen, phir bachche ko chhuen", "speech": "साबुन से हाथ धोइए, फिर बच्चे को छूइए।", "ref": "Annexure 1c, p.20"},
+      {"text": "Bachche ka wazan tolen (2.5 kg se kam ho to extra garmi aur baar baar doodh)", "speech": "बच्चे का वज़न तौलिए। ढाई किलो से कम हो तो ज़्यादा गर्मी और बार बार दूध।", "ref": "Annexure 1c, p.20"},
+      {"text": "Bachche ka temperature naapen (97°F se kam ya 99°F se upar to dhyan dein)", "speech": "बच्चे का तापमान नापिए। 97 डिग्री फ़ारेनहाइट से कम या 99 से ऊपर हो तो ध्यान दीजिए।", "ref": "Annexure 1c, p.21"},
+      {"text": "Din mein kam se kam 7-8 baar doodh pilaya ja raha hai?", "speech": "दिन में कम से कम सात आठ बार दूध पिलाया जा रहा है?", "ref": "Annexure 1c, p.19"},
+      {"text": "Bachcha garam kapde mein, maa ke paas hai?", "speech": "बच्चा गर्म कपड़े में, माँ के पास है?", "ref": "Annexure 1c, p.19"},
+      {"text": "Peshab 6 baar se kam ya lagataar rona to har 2 ghante doodh pilayen", "speech": "पेशाब छह बार से कम या लगातार रोना हो तो हर दो घंटे में दूध पिलाइए।", "ref": "Annexure 1c, p.19"},
+      {"text": "Aankhon mein sujan ya peep, aur aankh ya tvacha peeli to nahi", "speech": "आँखों में सूजन या पीप, और आँख या त्वचा पीली तो नहीं, देखिए।", "ref": "Annexure 1c, pp.20-21"},
+      {"text": "Sepsis ke sign: badan dhila, doodh kam, kamzor rona, pet phoola, chhaati dhasna, saans 60 se zyada, naabhi mein peep", "speech": "सेप्सिस के निशान देखिए। बदन ढीला, दूध कम, कमज़ोर रोना, पेट फूला, छाती धँसना, साँस साठ से ज़्यादा, नाभि में पीप।", "ref": "Annexure 1c, p.22"},
+      {"text": "BCG, OPV aur Hep B (0) lag gaye?", "speech": "बीसीजी, ओपीवी और हेपेटाइटिस बी लग गए?", "ref": "Annexure 1c, p.21"},
+      {"text": "Maa se poochhen: din mein 4 baar poora khaana? 5 se zyada pad badle to refer", "speech": "माँ से पूछिए। दिन में चार बार पूरा खाना खाया? पाँच से ज़्यादा पैड बदले हों तो रेफ़र कीजिए।", "ref": "Annexure 1c, p.19"},
+      {"text": "Maa ka temperature naapen; badbudaar discharge ke saath bukhaar ya ajeeb baatein ya daure to refer", "speech": "माँ का तापमान नापिए। बदबूदार डिस्चार्ज के साथ बुखार, या अजीब बातें या दौरे हों तो रेफ़र कीजिए।", "ref": "Annexure 1c, p.19"},
+      {"text": "Maa ke nipple phate ya breast mein sujan to nahi", "speech": "माँ के निप्पल फटे या स्तन में सूजन तो नहीं, देखिए।", "ref": "Annexure 1c, pp.19-20"}
+    ],
+    "last_visit": [
+      {"text": "Wazan, BCG, OPV, Penta-1 MCP card mein likhe hain?", "speech": "वज़न, बीसीजी, ओपीवी और पेंटा एक एम सी पी कार्ड में लिखे हैं?", "ref": "Payment conditions (i)-(ii), p.12"},
+      {"text": "Janam ka panjikaran ho gaya?", "speech": "जन्म का पंजीकरण हो गया?", "ref": "Payment condition (iii), p.12"}
+    ]
+  },
+  "anc": {
+    "doc": "NHSRC (MoHFW), Training Manual on Care During Pregnancy and Childbirth for CHO at AB-HWC (2021)",
+    "url": "https://nhsrcindia.org/sites/default/files/2021-12/Care%20During%20Pregnancy%20and%20Childbirth%20Training%20Manual%20for%20CHO%20at%20AB-HWC.pdf",
+    "every_contact": [
+      {"text": "BP naapen aur wazan tolen, MCP card mein likhein", "speech": "बी पी नापिए और वज़न तौलिए, एम सी पी कार्ड में लिखिए।", "ref": "p.20"},
+      {"text": "Khatre ke lakshan poochhen: bukhaar, tez sir dard, dhundhla dikhna, sujan, khoon ya paani aana, bachche ki halchal kam", "speech": "खतरे के लक्षण पूछिए। बुखार, तेज़ सिर दर्द, धुंधला दिखना, सूजन, खून या पानी आना, बच्चे की हलचल कम।", "ref": "p.17"}
+    ],
+    "contacts": [
+      {
+        "n": 1, "from_week": 0, "to_week": 12,
+        "label": "ANC 1", "label_hi": "पहली ए एन सी",
+        "window": "12 hafte tak", "window_hi": "बारह हफ़्ते तक",
+        "items": [
+          {"text": "Pregnancy register karein, LMP se EDD nikaalen", "speech": "गर्भावस्था दर्ज कीजिए, आखिरी माहवारी से प्रसव की तारीख़ निकालिए।", "ref": "p.15"},
+          {"text": "Folic acid ki roz 1 goli shuru karwayein", "speech": "फ़ोलिक एसिड की रोज़ एक गोली शुरू करवाइए।", "ref": "p.21"},
+          {"text": "TT/Td ki pehli dose lagwayein", "speech": "टी टी या टी डी की पहली खुराक लगवाइए।", "ref": "p.21"},
+          {"text": "Jaanch ho: Hb, peshab (albumin, sugar), syphilis, sugar", "speech": "जाँच करवाइए। हीमोग्लोबिन, पेशाब, सिफ़लिस और शुगर।", "ref": "p.28"}
+        ]
+      },
+      {
+        "n": 2, "from_week": 14, "to_week": 26,
+        "label": "ANC 2", "label_hi": "दूसरी ए एन सी",
+        "window": "14-26 hafte", "window_hi": "चौदह से छब्बीस हफ़्ते",
+        "items": [
+          {"text": "TT/Td ki doosri dose (pehli ke 1 mahine baad)", "speech": "टी टी या टी डी की दूसरी खुराक, पहली के एक महीने बाद।", "ref": "p.21"},
+          {"text": "IFA ki roz 1 goli (180 goli)", "speech": "आई एफ़ ए की रोज़ एक गोली, कुल एक सौ अस्सी।", "ref": "p.21"},
+          {"text": "Calcium ki roz 2 goli, 14 hafte se", "speech": "कैल्शियम की रोज़ दो गोली, चौदह हफ़्ते से।", "ref": "p.22"},
+          {"text": "Albendazole ki 1 goli (12 hafte ke baad)", "speech": "एल्बेंडाज़ोल की एक गोली, बारह हफ़्ते के बाद।", "ref": "p.22"},
+          {"text": "PMSMA: har 9 tarikh ko muft jaanch", "speech": "हर महीने की नौ तारीख़ को मुफ़्त जाँच।", "ref": "p.15"}
+        ]
+      },
+      {
+        "n": 3, "from_week": 28, "to_week": 36,
+        "label": "ANC 3", "label_hi": "तीसरी ए एन सी",
+        "window": "28-36 hafte", "window_hi": "अट्ठाईस से छत्तीस हफ़्ते",
+        "items": [
+          {"text": "IFA aur calcium ki goli niyam se le rahi hain, poochhen", "speech": "आई एफ़ ए और कैल्शियम की गोली नियम से ले रही हैं, पूछिए।", "ref": "pp.21-22"},
+          {"text": "ANM se bachche ki position jaanch karwayein (32 hafte ke baad)", "speech": "बत्तीस हफ़्ते के बाद, ए एन एम से बच्चे की स्थिति जँचवाइए।", "ref": "p.25"},
+          {"text": "Prasav ki taiyari: kahan jana hai, gaadi, paise, khoon dene wala", "speech": "प्रसव की तैयारी। कहाँ जाना है, गाड़ी, पैसे, खून देने वाला।", "ref": "p.38"},
+          {"text": "PMSMA: har 9 tarikh ko muft jaanch", "speech": "हर महीने की नौ तारीख़ को मुफ़्त जाँच।", "ref": "p.15"}
+        ]
+      },
+      {
+        "n": 4, "from_week": 36, "to_week": 40,
+        "label": "ANC 4", "label_hi": "चौथी ए एन सी",
+        "window": "36 hafte se prasav tak", "window_hi": "छत्तीस हफ़्ते से प्रसव तक",
+        "items": [
+          {"text": "Bachche ki position seedhi (sir neeche) na ho to bade hospital mein delivery", "speech": "बच्चे की स्थिति सिर नीचे न हो तो बड़े अस्पताल में प्रसव कराइए।", "ref": "p.25"},
+          {"text": "Prasav ki taiyari phir dekhein: jagah, gaadi, paise, khoon dene wala", "speech": "प्रसव की तैयारी फिर देखिए। जगह, गाड़ी, पैसे, खून देने वाला।", "ref": "p.38"},
+          {"text": "Prasav aur khatre ke sign samjhayen, JSY aur JSSK ke labh bataiye", "speech": "प्रसव और खतरे के निशान समझाइए, जे एस वाई और जे एस एस के के लाभ बताइए।", "ref": "p.38"},
+          {"text": "Naye bachche ki dekhbhaal samjhayen: doodh, garmi, sepsis", "speech": "नए बच्चे की देखभाल समझाइए। दूध, गर्मी, सेप्सिस।", "ref": "p.38"},
+          {"text": "PMSMA: har 9 tarikh ko muft jaanch", "speech": "हर महीने की नौ तारीख़ को मुफ़्त जाँच।", "ref": "p.15"}
+        ]
+      }
+    ]
+  }
+}
