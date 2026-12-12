@@ -293,7 +293,7 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
       <LivingOrb state={orb.state} size={orb.size} level={hearing ? orbLevel : opening.level}
         paused={step === "scanning"} /* hidden then: the GPU and CPU belong to face matching */ />
     </div>
-    {!started ? <IntroStory beat={beat} onWake={opening.wake} onCamera={() => { stopClip(); setStarted(true); }} /> : <>
+    {!started ? <IntroStory beat={beat} listening={opening.listening} onWake={opening.wake} onCamera={() => { stopClip(); setStarted(true); }} /> : <>
       <h1 aria-live="polite">{title}</h1>
       <div className={`face-oval face-oval--${step}${step === "scanning" ? ` face-oval--${scanStage}` : ""}`} hidden={!!found || step === "denied" || asking}>
         {/* A blank poster hides the WebView's grey play-button placeholder; the video fades in once frames arrive. */}
@@ -345,12 +345,14 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
   </main>;
 }
 
-/** The one hook-in: face scan until a role is known, then that role's app. `#/anm` always opens the Supervisor app. */
+/** The one hook-in: face scan until a role is known, then that role's app. `#/anm` needs a supervisor face (or a supervisor already scanned this session). */
 export function RoleGate({ asha }: { asha: ReactNode }) {
   const [role, setRole] = useState(readRole);
   const [anmLink, setAnmLink] = useState(() => window.location.hash === "#/anm");
-  const [quick, setQuick] = useState(() => !!role && !anmLink && !greeted() && !!signedInName(role));
+  const [quick, setQuick] = useState(() => !!role && !greeted() && !!signedInName(role));
   const [switched, setSwitched] = useState(false); // Settings > switch user: scan now, no welcome speech
+  // An ASHA device opening the claims link is scanned again, whatever the session says: the claims are not hers.
+  const scanQuick = quick || (anmLink && role !== "supervisor" && !!role && !!signedInName(role));
 
   useEffect(() => {
     const navigate = () => setAnmLink(window.location.hash === "#/anm");
@@ -363,16 +365,18 @@ export function RoleGate({ asha }: { asha: ReactNode }) {
     };
   }, []);
 
-  if (role === "asha" && !anmLink && !quick) return asha;
+  if (role === "asha" && !anmLink && !scanQuick) return asha;
   setActiveLang(readSavedLang() ?? getActiveLang());
   applyTextScale(readTextScale());
-  if (!quick && (anmLink || role === "supervisor")) return <Suspense fallback={null}><Supervisor /></Suspense>;
+  if (!scanQuick && role === "supervisor") return <Suspense fallback={null}><Supervisor /></Suspense>;
   // keyed so a stranger on the quick path remounts into the full intro instead of keeping the scan's state
-  return <FaceScan key={quick ? "quick" : "full"} fallback={quick ? role ?? undefined : undefined} switched={switched}
+  return <FaceScan key={scanQuick ? "quick" : "full"} fallback={scanQuick ? role ?? undefined : undefined} switched={switched}
     onStranger={() => { setQuick(false); setRole(null); }} onRole={(next) => {
     write(ROLE_KEY, next);
     forget(NEXT_KEY);
     try { sessionStorage.setItem(GREETED_KEY, "1"); } catch { /* storage unavailable */ }
+    // Her own app has no claims page: drop the link instead of looping on it.
+    if (next !== "supervisor" && anmLink) { window.history.replaceState(null, "", "#/"); setAnmLink(false); }
     setQuick(false);
     setRole(next);
   }} />;

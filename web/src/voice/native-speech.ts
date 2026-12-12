@@ -20,7 +20,7 @@ interface OfflineSpeechPlugin {
     granted: boolean;
     permission: NativeMicPermission;
   }>;
-  start(options?: { lang?: string; preferOffline?: boolean; skipNativeRationale?: boolean }): Promise<{
+  start(options?: { lang?: string; preferOffline?: boolean; skipNativeRationale?: boolean; quiet?: boolean }): Promise<{
     started: boolean;
     onDevice: boolean;
   }>;
@@ -91,7 +91,7 @@ export async function openOfflineHindiPackSettings(
 export function nativeListen(
   capture: { signal: AbortSignal; setStop: (stop: () => void) => void; onReady: () => void },
   onPartial?: (text: string) => void,
-  options: { lang?: string; preferOffline?: boolean; skipNativeRationale?: boolean } = {},
+  options: { lang?: string; preferOffline?: boolean; skipNativeRationale?: boolean; quiet?: boolean } = {},
 ): Promise<string> {
   if (!isNativeApp()) return Promise.reject(new Error("unsupported"));
 
@@ -196,6 +196,7 @@ export function nativeListen(
           lang: options.lang ?? "hi-IN",
           preferOffline: options.preferOffline ?? true,
           skipNativeRationale: options.skipNativeRationale ?? true,
+          quiet: options.quiet ?? false, // the wake word restarts often: no start and stop beeps
         });
         if (settled || capture.signal.aborted) {
           void OfflineSpeech.stop({ cancel: true }).catch(() => {});

@@ -53,7 +53,7 @@ export function useHold({ canHold, onTap, onHoldStart, onHoldEnd, onShortHold }:
 }
 
 /** Waveform flowing out of both sides of the orb, drawn from the live level. */
-function Wave() {
+export function Wave({ className = "stage-wave" }: { className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const element = canvas.current;
@@ -82,7 +82,7 @@ function Wave() {
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
   }, []);
-  return <canvas ref={canvas} className="stage-wave" aria-hidden="true" />;
+  return <canvas ref={canvas} className={className} aria-hidden="true" />;
 }
 
 /** The reply in big type with the word being spoken highlighted. */
@@ -138,10 +138,12 @@ function shrinkToMic(stage: HTMLElement) {
 // A tap on any of these stays in orb mode; a tap anywhere else leaves it.
 const KEEP = "button, a, input, .slip, .card, .fact, .live-paper, .live-visit";
 
-export function Stage({ view, heard, caption, speech, cards, keepCards, live, ask, footer, mode, onMode, onClose, hold }: {
+export function Stage({ view, heard, caption, speech, cards, keepCards, live, ask, footer, hint, handover, mode, onMode, onClose, hold }: {
   view: StageView; heard: string; caption: string; speech: string; cards: ReactNode[]; footer?: ReactNode;
   /** The live cards take the middle of the stage while a visit is being written; `ask` is the readback question. */
   live?: ReactNode; ask?: string;
+  /** While an example plays: what is going on, and after it the prompt for her own turn. */
+  hint?: string; handover?: ReactNode;
   /** An opened house's recap stays up while Didi listens for the visit. */
   keepCards?: boolean;
   mode: ReplyMode; onMode: (mode: ReplyMode) => void; onClose: () => void; hold: ReturnType<typeof useHold>;
@@ -153,6 +155,7 @@ export function Stage({ view, heard, caption, speech, cards, keepCards, live, as
     return () => shrinkToMic(element);
   }, []);
   // The release of the hold that opened the stage can click through to it; only a tap that began here leaves.
+  // Holding the small orb over her cards moves it away from under the finger, so where the press began decides.
   const pressed = useRef(false);
   const visual = mode === "visual";
   const slips = !live && (view === "speaking" || view === "cards" || (view === "listening" && keepCards && !heard)) ? cards : [];
@@ -160,7 +163,7 @@ export function Stage({ view, heard, caption, speech, cards, keepCards, live, as
   const full = !!live || slips.length > 0;
   const showFooter = !!footer && (view === "cards" || !!ask);
   return <section ref={stage} className={`stage stage--${view}${full ? " stage--full" : ""}${live ? " stage--live" : ""}`} aria-label={t("desktopVoiceAria")}
-    onPointerDown={() => { pressed.current = true; }}
+    onPointerDown={(event) => { pressed.current = !(event.target as Element).closest(KEEP); }}
     onClick={(event) => { if (pressed.current && !(event.target as Element).closest(KEEP)) onClose(); }}
     // Android's long press lands here, under the held finger, and would cancel the hold.
     onContextMenu={(event) => event.preventDefault()}>
@@ -183,9 +186,10 @@ export function Stage({ view, heard, caption, speech, cards, keepCards, live, as
             : view === "cards" ? caption && <p className="stage-note">{caption}</p>
               : <p className="stage-caption">{heard || t(view === "listening" ? "voiceListening" : "voiceThinking")}</p>}
       </div>
-      {view === "listening" && !full && <p className="stage-hint">{t("stageHoldHint")}</p>}
+      {view === "listening" && !full && <p className="stage-hint">{hint ?? t("stageHoldHint")}</p>}
       {live || (slips.length > 0 && <div className="stage-cards">{slips}</div>)}
       {showFooter && <div className="stage-footer">{footer}</div>}
+      {handover}
     </div>
   </section>;
 }

@@ -25,6 +25,8 @@ body:has(.face) { background: var(--ink-stage); }
 .face--end .face-orb { top: 32%; scale: 0.8; }
 
 .intro-hint { position: absolute; top: 62%; min-height: var(--touch-min); font-size: var(--text-lg); font-weight: 500; opacity: 0.72; }
+.intro-hint--listening { opacity: 1; animation: hint-listen 2.4s ease-in-out infinite; }
+@keyframes hint-listen { 50% { opacity: 0.6; } }
 .intro-say { position: absolute; inset-inline: var(--space-4); bottom: max(28px, env(safe-area-inset-bottom)); display: grid; gap: var(--space-3); justify-items: center; max-width: 360px; margin-inline: auto; animation: intro-in 0.8s var(--ease-calm); }
 .face--end .intro-say { bottom: 14%; }
 .intro-say .button { max-width: 320px; }
@@ -49,6 +51,7 @@ body:has(.face) { background: var(--ink-stage); }
 @media (prefers-reduced-motion: reduce) {
   .face--intro .face-orb { transition: none; animation: none; }
   .intro-card--away { animation: none; opacity: 0; }
+  .intro-hint--listening { animation: none; }
 }
 
 .intro-sound { position: absolute; z-index: 3; top: max(var(--space-2), env(safe-area-inset-top)); left: var(--space-3); display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid rgba(245, 244, 241, 0.22); border-radius: 50%; background: rgba(245, 244, 241, 0.08); color: var(--on-stage); }

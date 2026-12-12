@@ -22,7 +22,7 @@ export function Supervisor() {
   const [households, setHouseholds] = useState(() => readCache<Household[]>("households") ?? []);
   const [version, setVersion] = useState(0);
   const [settings, setSettings] = useState(false);
-  // Shown once to a signed-in supervisor; a bare #/anm link (the live board beside the phone) stays clear.
+  // Shown once to a signed-in supervisor (the #/anm link needs a supervisor face, so that is everyone here).
   const [tour, setTour] = useState(() => readRole() === "supervisor" && !seenTour());
   const [tourRun, setTourRun] = useState(0);
   const [ready, setReady] = useState(false);

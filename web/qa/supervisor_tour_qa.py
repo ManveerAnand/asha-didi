@@ -152,11 +152,12 @@ async def run(browser, width, height, errors):
     await page.keyboard.press("Escape")
     await expect(tour).to_have_count(0)
 
-    # the live board beside the phone (#/anm, no sign-in) stays clear
+    # the bare claims link (#/anm, nobody signed in) shows the scan intro: no board, so no tour
     bare = await (await browser.new_context(viewport={"width": width, "height": height})).new_page()
     await bare.goto(f"{BASE}/?demo=sup-tour-link-{width}#/anm")
-    await expect(bare.locator(".anm-stats")).to_be_visible(timeout=10_000)
+    await expect(bare.locator(".face")).to_be_visible(timeout=10_000)
     await bare.wait_for_timeout(500)
+    assert await bare.locator(".anm-stats, .supervisor-nav").count() == 0, "the bare link showed the claims"
     await expect(bare.locator("dialog.tour")).to_have_count(0)
     await context.close()
     print("OK supervisor tour", width)

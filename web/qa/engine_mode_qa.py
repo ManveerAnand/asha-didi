@@ -136,10 +136,14 @@ async def run_checks():
                 await page.locator('a[href="#/ghar/1"]').first.click()
                 await expect(page.get_by_role("heading", name="सुनीता देवी", level=1)).to_be_visible(timeout=10_000)
                 await expect(page.get_by_text("अगली जाँच")).to_be_visible(timeout=10_000)
-                await page.evaluate("location.hash = '#/anm'")
+                # The claims link needs a supervisor: sign in as one (already scanned this session), then back to the ASHA app.
+                await page.evaluate("localStorage.setItem('asha-didi:role', 'supervisor'); sessionStorage.setItem('asha-didi:greeted', '1'); history.replaceState(null, '', location.pathname + location.search + '#/anm')")
+                await page.reload()
                 await expect(page.get_by_role("heading", name="महीने के दावे")).to_be_visible(timeout=10_000)
                 await expect(page.locator(".anm-card").first).to_be_visible(timeout=10_000)
-                await page.evaluate("location.hash = '#/'")
+                await page.evaluate("localStorage.setItem('asha-didi:role', 'asha'); history.replaceState(null, '', location.pathname + location.search + '#/')")
+                await page.reload()
+                await expect(page.locator(".brand")).to_be_visible(timeout=10_000)
 
                 # Check debug summary inside Examples sheet also shows the mode.
                 await page.get_by_role("button", name="उदाहरण").click()

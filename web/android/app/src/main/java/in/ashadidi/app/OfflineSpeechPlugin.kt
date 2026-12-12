@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -50,6 +51,7 @@ class OfflineSpeechPlugin : Plugin() {
         private const val DEFAULT_LANG = "hi-IN"
         private const val SUPPORT_CHECK_TIMEOUT_MS = 1500L
         private const val STOP_CLEANUP_DELAY_MS = 1200L
+        private val EARCON_STREAMS = intArrayOf(AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM)
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -59,6 +61,7 @@ class OfflineSpeechPlugin : Plugin() {
     private var stopFallback: Runnable? = null
     private var sessionActive = false
     private val endEmitted = AtomicBoolean(true)
+    private val mutedStreams = mutableListOf<Int>()
 
     @PluginMethod
     fun isAvailable(call: PluginCall) {
@@ -432,7 +435,7 @@ class OfflineSpeechPlugin : Plugin() {
         }
     }
 
-    private fun buildRecognizerIntent(lang: String, preferOffline: Boolean): Intent {
+    private fun buildRecognizerIntent(lang: String, preferOffline: Boolean, quiet: Boolean = false): Intent {
         return Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
@@ -444,12 +447,43 @@ class OfflineSpeechPlugin : Plugin() {
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, preferOffline)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+            if (quiet) {
+                // wake-word listening: wait out pauses, so it restarts (and beeps) less often
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 10_000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 10_000L)
+            }
+        }
+    }
+
+    /** The recogniser's start and stop beeps are played on these streams; mute them while a quiet session runs. */
+    private fun muteEarcons(mute: Boolean) {
+        val audio = context.getSystemService(android.content.Context.AUDIO_SERVICE) as? AudioManager ?: return
+        if (mute) {
+            for (stream in EARCON_STREAMS) {
+                if (stream in mutedStreams || audio.isStreamMute(stream)) continue // already silent: leave it so
+                try {
+                    audio.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, 0)
+                    mutedStreams.add(stream)
+                } catch (_: Exception) {
+                    // Do Not Disturb can refuse; then the beep stays
+                }
+            }
+        } else {
+            for (stream in mutedStreams) {
+                try {
+                    audio.adjustStreamVolume(stream, AudioManager.ADJUST_UNMUTE, 0)
+                } catch (_: Exception) {
+                    // Ignore
+                }
+            }
+            mutedStreams.clear()
         }
     }
 
     private fun startListeningInternal(call: PluginCall) {
         val lang = call.getString("lang")?.trim().takeUnless { it.isNullOrEmpty() } ?: DEFAULT_LANG
         val preferOffline = call.getBoolean("preferOffline", true) ?: true
+        val quiet = call.getBoolean("quiet", false) ?: false
 
         mainHandler.post {
             stopFallback?.let { mainHandler.removeCallbacks(it) }
@@ -551,7 +585,8 @@ class OfflineSpeechPlugin : Plugin() {
             })
 
             try {
-                instance.startListening(buildRecognizerIntent(lang, preferOffline))
+                if (quiet) muteEarcons(true)
+                instance.startListening(buildRecognizerIntent(lang, preferOffline, quiet))
                 call.resolve(
                     JSObject().apply {
                         put("started", true)
@@ -570,6 +605,7 @@ class OfflineSpeechPlugin : Plugin() {
         val current = recognizer
         recognizer = null
         sessionActive = false
+        muteEarcons(false)
         try {
             current?.destroy()
         } catch (_: Exception) {
