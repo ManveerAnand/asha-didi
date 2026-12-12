@@ -5,8 +5,9 @@ import { contains, normalizedSet, normalizeToken, tokenize } from "./lexicon.ts"
 
 type Pair = readonly [string, string];
 type Topic = { match: string; card: string; title: Pair; points: string[]; points_hi: string[]; variants: Pair[] };
-const TOPICS = DATA.topics as unknown as Record<string, Topic>;
-const COMMANDS = DATA.commands;
+const { topics: TOPICS, greetings: GREETINGS, wakes: WAKES, thanks: THANKS_LINES, no_answer: NO_ANSWER, commands: COMMANDS } = DATA as unknown as {
+  topics: Record<string, Topic>; greetings: Pair[]; wakes: Pair[]; thanks: Pair[]; no_answer: Pair; commands: { start: string; show: string };
+};
 
 const ORDER = ["medicine", "limits", "reliable", "offline", "privacy", "danger", "money", "supervisor", "how", "intro"];
 const SLEEP = "so jao|so jaiye|so jaao|sojao|aaram karo|aaram kijiye|aram karo|aaram kar lo|rest now|rest karo|you can rest|"
@@ -48,13 +49,13 @@ const next = (key: string, count: number) => (used[key] = ((used[key] ?? -1) + 1
 const as = ([text, speech]: Pair): Line => ({ text, speech });
 
 export type Spoken = { line: Line; clip: string };
-export const greeting = (): Spoken => { const i = next("greeting", DATA.greetings.length); return { line: as(DATA.greetings[i] as Pair), clip: `greet-${i}` }; };
-export const wakeLine = (): Spoken => { const i = next("wake", DATA.wakes.length); return { line: as(DATA.wakes[i] as Pair), clip: `wake-${i}` }; };
-export const noAnswer = (): Spoken => ({ line: as(DATA.no_answer as unknown as Pair), clip: "no-answer" });
+export const greeting = (): Spoken => { const i = next("greeting", GREETINGS.length); return { line: as(GREETINGS[i]), clip: `greet-${i}` }; };
+export const wakeLine = (): Spoken => { const i = next("wake", WAKES.length); return { line: as(WAKES[i]), clip: `wake-${i}` }; };
+export const noAnswer = (): Spoken => ({ line: as(NO_ANSWER), clip: "no-answer" });
 
 /** The baked answer for "thanks" or a topic, plus its card. */
 export function aboutAnswer(topic: string): Spoken & { card?: { topic: string; card: string; points: string[] } } {
-  if (topic === "thanks") { const i = next("thanks", DATA.thanks.length); return { line: as(DATA.thanks[i] as Pair), clip: `thanks-${i}` }; }
+  if (topic === "thanks") { const i = next("thanks", THANKS_LINES.length); return { line: as(THANKS_LINES[i]), clip: `thanks-${i}` }; }
   const entry = TOPICS[topic];
   const i = next(topic, Math.min(entry.variants.length, BAKED));
   return { line: as(entry.variants[i]), clip: `about-${topic}-${i}`, card: { topic, card: entry.card, points: entry.points } };
