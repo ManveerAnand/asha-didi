@@ -18,7 +18,7 @@ const TEMPERATURE = new RegExp(`(?:(?:${TEMP_WORDS})${SEP}${NUM}|${NUM}\\s*(?:(?
 const BP = new RegExp(`(?:${BP_WORDS})${SEP}(\\d{2,3})(?:\\s*(?:/|by|bai|bata|batta|bate|बाय|बटा|बटे|पर|over|से|aur|और|-)\\s*(\\d{2,3}))?`, "giu");
 const BARE_BP = /(?<!\d)(\d{2,3})\s*(?:\/|by|bai|bata|batta|bate|बाय|बटा|बटे|पर|over|से|-)\s*(\d{2,3})(?!\d)/iu;
 const WEIGHT = new RegExp(`${NUM}\\s*(?:${WEIGHT_UNITS})(?![a-z])`, "giu");
-const HB = new RegExp(`(?:${HB_WORDS})${SEP}${NUM}`, "giu");
+const HB = new RegExp(`(?<![\\w\\u0900-\\u097f])(?:${HB_WORDS})(?![a-z\\u0900-\\u097f])${SEP}${NUM}`, "giu");
 
 // HBNC home-visit form counts. A count is digits or one number word ("chaar").
 const COUNT = String.raw`(\d{1,3}|[^\s\d,.।?!]+)`;
@@ -234,7 +234,11 @@ export function readingSymptoms(readings: Readings, visitType: string | null): s
   } else if (temp !== undefined && temp > 102) codes.push("high_fever");
   if (motherTemp !== undefined && motherTemp > 102) codes.push("high_fever");
   else if (motherTemp !== undefined && motherTemp > 100) codes.push("maternal_fever");
-  if (visitType === "ANC" && ((sys ?? 0) >= 140 || (dia ?? 0) >= 90)) codes.push("high_bp");
+  // BP and Hb are the mother's: pregnant (ANC) or after delivery (HBNC visit). A newborn has neither reading.
+  const mother = visitType === "ANC" || visitType === "HBNC";
+  if (mother && ((sys ?? 0) >= 140 || (dia ?? 0) >= 90)) codes.push("high_bp");
+  if (mother && sys !== undefined && sys < 90) codes.push("low_bp");
+  if (mother && readings.hb !== undefined && readings.hb < 7) codes.push("severe_anaemia");
   if (visitType === "HBNC" && (readings.pads_per_day ?? 0) > 5) codes.push("excess_pads");
   if (newborn) {
     if ((readings.feeds_per_day ?? 99) < 7) codes.push("low_feeding");

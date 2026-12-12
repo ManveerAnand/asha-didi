@@ -177,10 +177,24 @@ def _find_codes(words: tuple[str, ...], forms: dict[str, str]) -> tuple[list[str
 
 
 def _symptoms_for_visit(codes: list[str], visit_type: str | None, mother: bool = False) -> list[str]:
+    newborn_visit = visit_type in {"HBNC", "IMMUNISATION"}
     # At a newborn visit "tez bukhar" is the baby's unless the mother is named ("maa ko tez bukhar").
-    if "high_fever" in codes and visit_type in {"HBNC", "IMMUNISATION"} and not mother:
+    if "high_fever" in codes and newborn_visit and not mother:
         codes = list(dict.fromkeys("fever" if code == "high_fever" else code for code in codes))
-    return [code for code in codes if code != "reduced_fetal_movement" or visit_type == "ANC"]
+    visit_codes = []
+    for code in codes:
+        if code == "reduced_fetal_movement" and visit_type != "ANC":
+            # A newborn that hardly moves is a lethargic newborn (IMNCI: less than normal movements).
+            code = "lethargy" if newborn_visit else None
+        elif code == "fast_breathing" and (visit_type == "ANC" or (visit_type == "HBNC" and mother)):
+            code = "breathlessness"  # the mother's breathing, not the baby's
+        elif code == "heavy_bleeding" and visit_type == "ANC":
+            code = "bleeding"
+        elif code == "persistent_vomiting" and newborn_visit and mother:
+            code = None  # the mother's vomiting at a newborn visit has no rule; the baby's does
+        if code:
+            visit_codes.append(code)
+    return list(dict.fromkeys(visit_codes))
 
 
 def _clause_end(words: tuple[str, ...], start: int, limit: int, spans: set[tuple[int, int]]) -> int:

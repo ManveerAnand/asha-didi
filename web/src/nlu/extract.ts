@@ -190,11 +190,27 @@ function findCodes(words: Words, forms: Record<string, string>): [string[], stri
 const unique = (codes: string[]) => [...new Set(codes)];
 
 function symptomsForVisit(codes: string[], visitType: string | null, mother = false): string[] {
+  const newbornVisit = visitType === "HBNC" || visitType === "IMMUNISATION";
   // At a newborn visit "tez bukhar" is the baby's unless the mother is named ("maa ko tez bukhar").
-  if (codes.includes("high_fever") && (visitType === "HBNC" || visitType === "IMMUNISATION") && !mother) {
+  if (codes.includes("high_fever") && newbornVisit && !mother) {
     codes = unique(codes.map((code) => code === "high_fever" ? "fever" : code));
   }
-  return codes.filter((code) => code !== "reduced_fetal_movement" || visitType === "ANC");
+  const visitCodes: string[] = [];
+  for (let code: string | null = null, i = 0; i < codes.length; i++) {
+    code = codes[i];
+    if (code === "reduced_fetal_movement" && visitType !== "ANC") {
+      // A newborn that hardly moves is a lethargic newborn (IMNCI: less than normal movements).
+      code = newbornVisit ? "lethargy" : null;
+    } else if (code === "fast_breathing" && (visitType === "ANC" || (visitType === "HBNC" && mother))) {
+      code = "breathlessness"; // the mother's breathing, not the baby's
+    } else if (code === "heavy_bleeding" && visitType === "ANC") {
+      code = "bleeding";
+    } else if (code === "persistent_vomiting" && newbornVisit && mother) {
+      code = null; // the mother's vomiting at a newborn visit has no rule; the baby's does
+    }
+    if (code) visitCodes.push(code);
+  }
+  return unique(visitCodes);
 }
 
 function clauseEnd(words: Words, start: number, limit: number, spans: Span[]): number {

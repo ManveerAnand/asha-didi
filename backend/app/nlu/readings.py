@@ -16,7 +16,8 @@ TEMPERATURE = re.compile(rf"(?:(?:{_TEMP_WORDS}){_SEP}{_NUM}|{_NUM}\s*(?:(?:ka|k
 BP = re.compile(rf"(?:{_BP_WORDS}){_SEP}(\d{{2,3}})(?:\s*(?:/|by|bai|bata|batta|bate|बाय|बटा|बटे|पर|over|से|aur|और|-)\s*(\d{{2,3}}))?", re.I)
 BARE_BP = re.compile(r"(?<!\d)(\d{2,3})\s*(?:/|by|bai|bata|batta|bate|बाय|बटा|बटे|पर|over|से|-)\s*(\d{2,3})(?!\d)", re.I)
 WEIGHT = re.compile(rf"{_NUM}\s*(?:{_WEIGHT_UNITS})(?![a-z])", re.I)
-HB = re.compile(rf"(?:{_HB_WORDS}){_SEP}{_NUM}", re.I)
+# Whole word only: "HBNC visit, 4 baar doodh" is not Hb 4.
+HB = re.compile(rf"(?<![\wऀ-ॿ])(?:{_HB_WORDS})(?![a-zऀ-ॿ]){_SEP}{_NUM}", re.I)
 
 # HBNC home-visit form counts (asha-research.md 3.1-3.2). A count is digits or one number word ("chaar").
 _COUNT = r"(\d{1,3}|[^\s\d,.।?!]+)"
@@ -250,8 +251,14 @@ def reading_symptoms(readings: dict, visit_type: str | None) -> list[str]:
         codes.append("high_fever")
     elif mother_temp is not None and mother_temp > 100:
         codes.append("maternal_fever")
-    if visit_type == "ANC" and ((sys or 0) >= 140 or (dia or 0) >= 90):
+    # BP and Hb are the mother's: pregnant (ANC) or after delivery (HBNC visit). A newborn has neither reading.
+    mother = visit_type in {"ANC", "HBNC"}
+    if mother and ((sys or 0) >= 140 or (dia or 0) >= 90):  # CHO manual p.20: 140 and/or 90 mmHg
         codes.append("high_bp")
+    if mother and sys is not None and sys < 90:  # shock: systolic below 90 mmHg (SBA guidelines p.73)
+        codes.append("low_bp")
+    if mother and readings.get("hb") is not None and readings["hb"] < 7:  # severe anaemia: Hb below 7 g/dl
+        codes.append("severe_anaemia")
     if visit_type == "HBNC" and readings.get("pads_per_day", 0) > 5:
         codes.append("excess_pads")
     if newborn:
