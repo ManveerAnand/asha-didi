@@ -266,7 +266,7 @@ function SpokenTitle({ text, live }: { text: string; live: boolean }) {
   const [progress, setProgress] = useState(-1);
   useEffect(() => {
     setProgress(-1);
-    if (!live || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!live) return; // a lit word is not motion: reduced-motion phones keep it (only its fade goes, in tour.css)
     let last = -1;
     const stop = followSpeech(text, (value) => {
       const next = Math.round(value * 100) / 100;
