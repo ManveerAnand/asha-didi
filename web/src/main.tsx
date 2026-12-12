@@ -1464,6 +1464,12 @@ function App() {
     endExample({ press: hold ? "hold" : "tap" });
     setMicMuted(false); // her own press is the wish to talk
     if (listening.current) {
+      // Online a second tap is "mic off": nothing is sent, no thinking. Offline it still keeps the recording for later.
+      if (navigator.onLine && !isLocalOnlyMode()) {
+        stopListening();
+        stopVoice();
+        return;
+      }
       listening.current.stopped = true;
       setPhase("transcribing");
       setPartial("");
