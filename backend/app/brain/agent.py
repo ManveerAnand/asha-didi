@@ -462,8 +462,8 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
     if engine_mode == "gemini":  # the Gemini voice test mode spends no Sarvam credits, brain fallback included
         available_providers = tuple(p for p in available_providers if p[0] == "gemini")
 
-    # Greetings, holds, and (offline/local-only) "what next" get deterministic replies.
-    # When an online model is available, let "next_work" questions go to the model for grounded natural Q&A.
+    # Greetings, holds and "what next" get deterministic replies: the model only rephrased the same
+    # list and added 2-3 s per turn on the most common question.
     # Questions about Didi herself, rest and thanks: fixed, rotating replies from about.json (never the model).
     topic = smalltalk.about_topic(transcript, households)
     if topic and not any(state.get(key) for key in smalltalk.OPEN_STATES) and (draft is None or topic == "sleep"):
@@ -472,7 +472,7 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
         return turn
 
     opener = smalltalk.kind(transcript, households)
-    if smalltalk.applies(opener, state, draft) and not (available_providers and opener == "next_work"):
+    if smalltalk.applies(opener, state, draft):
         turn = make_turn("rules")
         await asyncio.to_thread(smalltalk.reply, turn, opener)
         return turn
@@ -542,10 +542,11 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
         if matches:
             await asyncio.to_thread(turn.start_household_visit, matches)
             return turn
-    # Narrow fast path: yes/no/cancel, uncertain, bare add, and (in auto mode) clean visit statements only.
-    # Questions (hisaab, today_list, household, English, paraphrases) ALWAYS go to the model when available.
+    # Narrow fast path: yes/no/cancel, uncertain, bare add, plain today/hisaab questions, and clean visit statements.
+    # The model only re-read the same list/totals there and cost 2-3 s; questions naming a household still go to it.
     fast_intent = (clear_response or is_uncertain(transcript)
-                   or (not available_providers and intent in {"hisaab", "today_list"})
+                   or (intent in {"hisaab", "today_list"} and engine_mode != "online"
+                       and not name_visit_matches(transcript, households))
                    or (add and not (add[1] or add[2] or "").strip()))
     # Local-first (auto): never wait on an LLM when deterministic rules already understand a clean visit statement.
     # In explicit `online` test mode, skip this shortcut so configured LLMs are always exercised on visits.

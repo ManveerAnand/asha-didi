@@ -182,11 +182,14 @@ def test_questions_go_to_llm_in_auto_and_rules_in_local(tmp_path, monkeypatch):
         assert any(a["type"] == "show_hisaab" for a in local_resp["actions"])
         assert len(calls) == 0
 
-        # Auto mode: question goes to LLM, calls get_hisaab tool, and renders exact code-grounded totals!
+        # Auto mode: a plain money question is answered instantly by rules (the model only re-read the same totals).
         auto_resp = client.post("/api/converse", json={"transcript": "kitne paise baaki hain abhi?", "engine_mode": "auto"}).json()
-        assert auto_resp["brain"] == "gemini"
+        assert auto_resp["brain"] == "rules"
         assert any(a["type"] == "show_hisaab" for a in auto_resp["actions"])
-        # Money replies are code-rendered directly after get_hisaab (1 LLM call; never model-invented numbers).
+        assert len(calls) == 0
+        # Online test mode still exercises the model: 1 call, totals code-rendered after get_hisaab.
+        online_resp = client.post("/api/converse", json={"transcript": "kitne paise baaki hain abhi?", "engine_mode": "online"}).json()
+        assert online_resp["brain"] == "gemini"
         assert len(calls) == 1
         assert "₹1,675" in auto_resp["reply"]["text"]
         assert "₹1,500" in auto_resp["reply"]["text"]
