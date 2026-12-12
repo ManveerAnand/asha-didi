@@ -23,6 +23,9 @@ OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 SETUP = """
 localStorage.setItem('asha-didi:lang', 'hi');
 localStorage.setItem('asha-didi:supervisor-tour-seen', '1');
+// the claims link needs a supervisor: one already scanned this session
+localStorage.setItem('asha-didi:role', 'supervisor');
+sessionStorage.setItem('asha-didi:greeted', '1');
 """
 # What the phone sends when it saves: run inside the ASHA's browser.
 CALL = """async ([ws, path, body]) => {
@@ -142,15 +145,15 @@ async def run(browser, width, height, errors):
     await report.locator(".sheet-header .icon-button").click()
     await expect(report).to_have_count(0)
 
-    # With the pointer on the board the list holds still and offers the new ones.
+    # In her hands the list holds still and offers the new ones.
     if not phone_size:
         await page.mouse.move(300, 500)
         await page.wait_for_timeout(1_500)
-        await expect(rows).to_have_count(1)
-        await shot("05-inbox-2-new")
-        await page.locator(".inbox-new").click()
+    await expect(rows).to_have_count(1)
+    await shot("05-inbox-2-new")
+    await page.locator(".inbox-new").click()
+    if not phone_size:
         await expect(page.locator("#anm-live-title")).to_be_focused()
-    await open_inbox()
     await expect(rows).to_have_count(3)
     kinds = await rows.evaluate_all("items => items.map(item => item.dataset.kind)")
     assert kinds[0] == "danger", kinds
@@ -215,7 +218,7 @@ async def run(browser, width, height, errors):
     await page.mouse.move(0, 0)
     card = page.locator(".anm-queue .anm-row--danger").filter(has_text="कविता").first
     await expect(card).to_be_visible(timeout=10_000)
-    await card.locator(".anm-ic").click()
+    await card.click(position={"x": 12, "y": 12})
     await expect(heading).to_have_text("कविता कुमारी")
     await count(0)
     await expect(report.locator(".report-danger")).to_contain_text("पीएचसी भेजना दर्ज नहीं है")
@@ -226,15 +229,13 @@ async def run(browser, width, height, errors):
         await expect(card.locator(".card-open")).to_be_focused()
         await page.keyboard.press("Enter")
         await expect(heading).to_have_text("कविता कुमारी")
-    while await approve.count():  # clear what is left, whatever the month's seed holds
+    # A claim that arrives now is offered as the next one; after it none are left, and she is told so.
+    await save(5, "IMMUNISATION", "Anjali ko teeka laga", services_given=["vaccine_given"])
+    await report.get_by_role("button", name="अगला दावा").click()
+    await expect(heading).to_have_text("अंजलि")
+    while await approve.count():
         await approve.click()
-        await expect(report.locator(".skeleton-list")).to_have_count(0)
-        await page.wait_for_timeout(150)
-    if await report.get_by_role("button", name="अगला दावा").count():
-        await report.get_by_role("button", name="अगला दावा").click()
-        while await approve.count():
-            await approve.click()
-            await page.wait_for_timeout(300)
+        await page.wait_for_timeout(400)
     await expect(report.locator(".report-flash")).to_contain_text("बाकी नहीं")
     await shot("12-none-left")
     await report.get_by_role("button", name="रिपोर्ट बंद करें").last.click()
