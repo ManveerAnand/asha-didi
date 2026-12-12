@@ -27,7 +27,8 @@ const SEND_FRAMES = 5; // 100 ms per socket message
 const PREROLL_FRAMES = 15; // 300 ms kept so a barge-in's first syllable reaches STT
 const BARGE_FRAMES = 4; // 80 ms sustained voice above echo floor -> stops playback well under 200 ms
 const ECHO_GRACE_MS = 220; // ignore speaker transient right as Didi starts speaking
-const MERGE_MS = 2200; // a story has thinking pauses; cutting her off mid-visit is worse than a slower reply
+const MERGE_MS = 1200; // a story has thinking pauses; a cut-off visit continues as a follow-up turn anyway
+const MERGE_QUESTION_MS = 300; // "aaj kahan jaana hai?": a finished question needs no wait
 const MERGE_CONTINUES_MS = 3800; // her last word promises more ("aur", "phir", "BP", "ka")
 const START_WAIT_MS = 8500;
 const LISTEN_LIMIT_MS = 60_000; // a full visit story can run past 25 s
@@ -313,6 +314,12 @@ const bypass = () => {
 };
 
 // Streaming STT emits lone exclamations ("अरे", "हैं") from breaths and room noise; they are never a turn.
+/** How long to wait for more speech after a final: questions go at once, a trailing "aur"/"BP" waits longest. */
+export function mergeWait(last: string): number {
+  if (CONTINUES.test(last)) return MERGE_CONTINUES_MS;
+  return /[?？]\s*$/.test(last) ? MERGE_QUESTION_MS : MERGE_MS;
+}
+
 const NOISE = /^(?:\s|[.,!?।]|arre|are|arey|oh|o|hai|hain|hmm|hm|um|uh|अरे|ओह|ओ|है|हैं|हम्म|ह्म्म|अं)*$/i;
 
 export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
@@ -351,7 +358,7 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
     function settle() {
       if (hold) return;
       clearTimeout(merge);
-      merge = setTimeout(() => finish(), CONTINUES.test(parts.at(-1) ?? "") ? MERGE_CONTINUES_MS : MERGE_MS);
+      merge = setTimeout(() => finish(), mergeWait(parts.at(-1) ?? ""));
     }
     opts.signal?.addEventListener("abort", abort, { once: true });
     listener = {

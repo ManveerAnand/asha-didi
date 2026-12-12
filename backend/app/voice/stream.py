@@ -40,7 +40,7 @@ TTS_URL = f"wss://api.sarvam.ai/text-to-speech/ws?model={sarvam.TTS_MODEL}&send_
 TTS_CONFIG = {"type": "config", "data": {
     "language_code": "hi-IN", "speaker": sarvam.TTS_SPEAKER, "output_audio_codec": "linear16",
     "speech_sample_rate": "16000", "pace": 1.0, "temperature": 0.5, "min_buffer_size": 30}}
-SILENCE_MS = int(os.getenv("DUPLEX_SILENCE_MS", "900"))
+SILENCE_MS = int(os.getenv("DUPLEX_SILENCE_MS", "600"))  # measured: 900 ms added ~0.3 s to every turn
 CACHED, PCM = b"\x01", b"\x02"
 MAX_FRAME = 16000
 SENTENCES = re.compile(r"[^।?!.]+[।?!.]*")
