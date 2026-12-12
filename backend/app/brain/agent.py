@@ -149,6 +149,18 @@ def _is_safe_model_reply(reply: dict, *, wrote: bool = False) -> bool:
     return True
 
 
+def echoes_user(transcript, reply, *, share=0.7):
+    """True when the model mostly repeated what she said back to her: that is no answer, so she stays quiet."""
+    heard = [normalize_token(word) for word in tokenize(transcript) if word != "|"]
+    if len(heard) < 3:
+        return False
+    for value in (reply["text"], reply["speech"]):
+        said = {normalize_token(word) for word in tokenize(value)}
+        if sum(word in said for word in heard) / len(heard) >= share:
+            return True
+    return False
+
+
 def parse_model_reply(raw, *, wrote: bool = False):
     """Parse a sensible model reply (JSON pair, {"silent": true}, or clean plain text) with safety checks."""
     if raw is None:
@@ -284,6 +296,9 @@ async def _run_model_with_client(client, turn, name, key, context, budget, *, ma
         if turn.draft and parsed is None:
             return False
         if isinstance(parsed, dict) and "text" in parsed and "speech" in parsed:
+            if parsed not in CLARIFICATIONS and not turn.draft and echoes_user(turn.transcript, parsed):
+                turn.say_silent(expect_reply=False)  # side talk she was not asked to answer
+                return True
             turn.say(parsed, unclear=(parsed in CLARIFICATIONS))
             return True
         if turn.draft:

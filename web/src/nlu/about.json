@@ -63,7 +63,7 @@
       "baked": 4
     },
     "how": {
-      "match": "kaise kaam|kaise samajh|kaise karti|how you understand|how do you understand|how can you understand|samajhti kaise|how do you work|how does it work|how you work|kaise chalti|andar kya|architecture|kaise bani|कैसे काम|कैसे समझ|कैसे करती|कैसे चलती|अंदर क्या",
+      "match": "kaise kaam|kaise samajh|kaise karti|how you understand|how do you understand|how can you understand|samajhti kaise|how do you work|how does it work|how you work|kaise chalti|andar kya|architecture|kaise bani|कैसे काम|कैसे समझ|कैसे करती|कैसे चलती|अंदर क्या|how are you built|how are you actually built|how are you made|how are you actually made|how were you built|how were you made|how you are built|how you built|how is she built|how do you actually work|kaise banaya|kaise banayi|kaise bani ho|tech kya hai|tech stack|kis cheez se bani|kis chiz se bani|kis technology|kaise bani hui|कैसे बनी|कैसे बनाया|कैसे बनाई|टेक क्या है|किस चीज़ से बनी|किस चीज से बनी|आर्किटेक्चर",
       "card": "how",
       "title": ["Main kaise samajhti hoon", "मैं कैसे समझती हूँ"],
       "points_hi": ["आवाज़ से टेक्स्ट: सार्वम", "पहले अपने नियम: ~0.1 सेकंड", "ए आई सिर्फ़ जब नियम अटकें"],

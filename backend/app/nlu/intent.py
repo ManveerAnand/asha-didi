@@ -89,6 +89,15 @@ _SIDE_TALK = (
     "बेटा रुको|बेटी रुको|चाय लाओ|चाय ले आओ|पानी लाओ|पानी ले आओ|दरवाज़ा बंद|दरवाजा बंद|"
     "चुप रहो बेटा|अंदर जाओ|अभी आती हूँ|आ रही हूँ रुको|बच्चे को पकड़ो"
 )
+# People talking among themselves, or "not you": she waits quietly instead of answering (mirrored in web/src/nlu/pause.ts).
+TALKING = (
+    "hum log baat kar|hum log baat kr|hum log aapas|hum aapas|hum apas|hum baat kar rahe|hum baat kar rahi|"
+    "aapas mein baat|apas mein baat|aapas me baat|apas me baat|we are talking|we re talking|we were talking|"
+    "talking among|talking to each other|not you|not talking to you|not for you|aapse nahi baat|aap se nahi baat|"
+    "aapse baat nahi|aapko nahi bol|"
+    "हम लोग बात कर|हम लोग आपस|हम आपस|हम बात कर रहे|हम बात कर रही|आपस में बात|वी आर टॉकिंग|नॉट यू|"
+    "आपसे नहीं बात|आप से नहीं बात|आपसे बात नहीं|आपको नहीं बोल"
+)
 _NOISE_TAGS = frozenset({"[cough]", "(cough)", "cough", "ahem", "hmm", "hmmm", "uh", "um", "अं", "ह्म्म", "हम्म"})
 
 
@@ -108,7 +117,7 @@ def is_side_talk(transcript: str) -> bool:
     words = lex.tokenize(transcript)
     if not words:
         return False
-    return lex.contains(words, _SIDE_TALK)
+    return lex.contains(words, _SIDE_TALK) or lex.contains(words, TALKING)
 
 
 def is_incomplete_thought(transcript: str) -> bool:

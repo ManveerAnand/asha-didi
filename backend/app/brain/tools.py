@@ -139,6 +139,13 @@ def pair(text, speech):
     return {"text": text, "speech": speech}
 
 
+def no_dashes(reply):
+    """No em or en dashes in anything she shows or says; a number range keeps its hyphen."""
+    def clean(value):
+        return re.sub(r"\s*[–—]\s*", ", ", re.sub(r"(?<=\d)\s*–\s*(?=\d)", "-", value))
+    return pair(clean(reply["text"]), clean(reply["speech"]))
+
+
 def number(n):
     return pair(f"{number_words_roman(n)} ({n})", number_words_hi(n))
 

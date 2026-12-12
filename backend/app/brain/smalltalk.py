@@ -12,7 +12,7 @@ from app import routes
 from app.claims import number_words_hi as rupees_words_hi
 from app.db import connect
 from app.nlu import lexicon as lex
-from app.nlu.intent import classify, is_side_talk
+from app.nlu.intent import TALKING, classify
 
 from .tools import hi_name, household_question, number, pair
 
@@ -50,13 +50,21 @@ HELP = (
 )
 HOLD = (
     "ek minute|ek min|ek second|ek sec|ruko|ruk jao|rukiye|thoda ruko|zara ruko|jara ruko|wait|hold on|"
-    "chup|chup raho|chup ho jao|shant|stop talking|be quiet|quiet|"
-    "एक मिनट|एक सेकंड|रुको|रुक जाओ|रुकिए|थोड़ा रुको|ज़रा रुको|जरा रुको|चुप|चुप रहो|चुप हो जाओ|शांत|ठहरो"
+    "chup|chup raho|chup ho jao|shant|stop talking|be quiet|quiet|just a second|just a minute|just a sec|one second|"
+    "one minute|give us a second|give us a minute|please wait|you wait|abhi ruko|"
+    "एक मिनट|एक सेकंड|रुको|रुक जाओ|रुकिए|थोड़ा रुको|ज़रा रुको|जरा रुको|चुप|चुप रहो|चुप हो जाओ|शांत|ठहरो|जस्ट अ सेकंड|जस्ट अ मिनट|वन सेकंड|वन मिनट|प्लीज़ वेट|वेट|अभी रुको"
 )
 HOLD_WORDS = lex.normalized_set(
     "ek min minute sec second ruko ruk jao rukiye thoda zara jara wait hold on "
-    "chup raho ho shant stop talking be quiet please thahro "
-    "एक मिनट सेकंड रुको रुक जाओ रुकिए थोड़ा ज़रा जरा चुप रहो हो शांत ठहरो प्लीज़"
+    "chup raho ho shant stop talking be quiet please thahro just a one us give you abhi "
+    "एक मिनट सेकंड रुको रुक जाओ रुकिए थोड़ा ज़रा जरा चुप रहो हो शांत ठहरो प्लीज़ जस्ट अ वन वेट अभी"
+)
+WAIT_IDLE = "abhi nahi|abhi nahin|not now|अभी नहीं|अभी नही"  # a bare "not now" is a "no" to a question, so only when nothing was asked
+WAIT_WORDS = lex.normalized_set("abhi nahi nahin not now please अभी नहीं नही प्लीज़")
+# "How are you built" is about her, not a greeting.
+BUILT_WORDS = lex.normalized_set(
+    "built made make work works working banaya banayi bani bana banai architecture tech technology stack "
+    "बनी बनाया बनायी बनाई बना आर्किटेक्चर टेक"
 )
 # Words that may surround an opener without turning it into a request ("hello didi, kaise ho aap?").
 SMALL = lex.normalized_set(
@@ -64,6 +72,7 @@ SMALL = lex.normalized_set(
     "दीदी जी आप तुम तू सब ठीक है हैं हो बा बाटे और अच्छा बहुत ओके तो"
 )
 OPEN_STATES = ("duplicate", "switch_visit", "pending", "new_household")
+ASKING_STATES = ("awaiting_next_house", "remaining_visits", "adding_household", "correcting_identity", "asked_report")
 _ABOUT_FILE = json.loads((Path(__file__).parents[1] / "data" / "about.json").read_text(encoding="utf-8"))
 ABOUT = _ABOUT_FILE["topics"]
 # Most specific first: "kahan galti ho sakti hai" is limits, not an introduction.
@@ -161,6 +170,20 @@ def about_reply(turn, topic):
              expect_reply=True)
 
 
+def pause_kind(transcript, households=()):
+    """"hold" for people talking among themselves or an ask to wait, "wait_idle" for a bare "abhi nahi", else None.
+    Mirrored by web/src/nlu/pause.ts."""
+    words = lex.tokenize(transcript)
+    tokens = {lex.normalize_token(word) for word in words if word != "|"}
+    names = {lex.normalize_token(word) for h in households for key in ("name", "name_hi")
+             for word in lex.tokenize(h.get(key) or "")} - SMALL
+    if not tokens or tokens & names or any(ch.isdigit() for ch in transcript):
+        return None
+    if lex.contains(words, TALKING) or (lex.contains(words, HOLD) and len(tokens) <= 5 and tokens <= HOLD_WORDS | SMALL):
+        return "hold"
+    return "wait_idle" if lex.contains(words, WAIT_IDLE) and tokens <= WAIT_WORDS | SMALL else None
+
+
 def kind(transcript, households=()):
     """Opener or "what next" kind for a transcript that is only that, else None."""
     words = lex.tokenize(transcript)
@@ -169,6 +192,9 @@ def kind(transcript, households=()):
              for word in lex.tokenize(h.get(key) or "")} - SMALL
     if not tokens or tokens & names:
         return None
+    pause = pause_kind(transcript, households)
+    if pause == "wait_idle":
+        return pause
     intent = classify(transcript)
     # Visits, earnings, cancels and questions about one household keep their existing handling.
     if intent in {"log_visit", "hisaab", "cancel", "no"} or household_question(transcript):
@@ -179,9 +205,9 @@ def kind(transcript, households=()):
         return None
     if lex.contains(words, HELP):
         return "help"
-    if lex.contains(words, HOLD) and len(tokens) <= 5 and not is_side_talk(transcript) and not any(ch.isdigit() for ch in transcript) and tokens <= HOLD_WORDS | SMALL:
+    if pause == "hold":
         return "hold"
-    how = lex.contains(words, HOW_ARE_YOU)
+    how = lex.contains(words, HOW_ARE_YOU) and not tokens & BUILT_WORDS and len(tokens) <= 8
     if how or (tokens & GREETING and tokens <= GREETING | SMALL):
         return "how_are_you" if how else "greeting"
     if lex.contains(words, THANKS) and len(tokens) <= 5:
@@ -195,6 +221,8 @@ def applies(found, state, draft):
     # Greetings and "what next" answer over an open draft and then resume it; the rest wait for it.
     if not found or any(state.get(key) for key in OPEN_STATES):
         return False
+    if found == "wait_idle":  # otherwise "abhi nahi" is the answer to a question she asked
+        return draft is None and not any(state.get(key) for key in ASKING_STATES)
     return found in {"greeting", "how_are_you", "next_work", "hold"} or draft is None
 
 
@@ -205,7 +233,9 @@ def salutation(now=None):
 
 def asha_name():
     with connect() as db:
-        name = routes.asha_from(db)["name"].split()[0]
+        # A phone that joined the sector has no profile yet ("Nayi ASHA"): her enrolled face carries her name.
+        face = db.execute("SELECT name FROM faces WHERE role = 'asha' ORDER BY rowid DESC LIMIT 1").fetchone()
+        name = (face["name"] if face else routes.asha_from(db)["name"]).split()[0]
     return name, hi_name(name)
 
 
@@ -241,9 +271,12 @@ def join(*parts):
 
 
 def reply(turn, found, now=None):
-    if found == "hold":
-        # Respond to "ruko" / "ek minute" / "chup" by going quiet and waiting.
+    if found in {"hold", "wait_idle"}:
+        # "Ruko" / "ek minute" / people talking among themselves: no words, no listening loop. With no visit open she
+        # rests, so only her name or a tap wakes her.
         turn.say_silent(expect_reply=False)
+        if turn.draft is None:
+            turn.actions.append({"type": "sleep"})
         return
     if found in {"thanks", "goodbye", "help"}:
         if found == "help":

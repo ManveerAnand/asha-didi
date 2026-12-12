@@ -17,7 +17,7 @@ from app.db import connect
 
 from .agent import converse_turn
 from .llm import TurnBudget
-from .tools import DRAFT_STATE_KEYS, grounded_referral, pair, persist_draft, recap_line, specific_question
+from .tools import DRAFT_STATE_KEYS, grounded_referral, no_dashes, pair, persist_draft, recap_line, specific_question
 
 
 router = APIRouter(prefix="/api")
@@ -224,9 +224,7 @@ async def run_conversation(payload, budget):
         continuation = await converse_turn("agla ghar", "home", next_state, None, households, budget, allow_model=False)
     await asyncio.to_thread(store_turn, turn, continuation, household_add, session, session_id, transcript, budget,
                             payload.turn_id)
-    # No em dashes on screen, from the model or a fixed line; speech keeps its words so baked clips still match.
-    reply = {**turn.reply, "text": re.sub(r"\s*—\s*", ", ", turn.reply["text"])}
-    out = {"session_id": session_id, "reply": reply, "actions": turn.actions,
+    out = {"session_id": session_id, "reply": turn.reply, "actions": turn.actions,
            "expect_reply": turn.expect_reply, "brain": turn.brain}
     if turn.silent:
         out["silent"] = True
@@ -246,6 +244,8 @@ def store_turn(turn, continuation, household_add, session, session_id, transcrip
         if turn.write and not household_add:
             apply_write(db, turn, continuation)
         turn.finish_reply()
+        if turn.reply:  # the one place every reply is final, model or fixed line
+            turn.reply = no_dashes(turn.reply)
         turn.state["confirm_offered"] = turn.awaiting_confirmation
         index = turn.state.get("turn_index", 0) + 1
         turn.state["turn_index"] = index
