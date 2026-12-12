@@ -1,3 +1,4 @@
+import { digitsOnScreen } from "./spoken-digits.ts";
 import type {
   Category, ClaimCode, ClaimStatus, Household, HouseholdCard,
   Service, SpokenText, Symptom, TodayItem, VisitType,
@@ -81,6 +82,16 @@ const hi = {
   faceSkip: "बिना कैमरा आगे बढ़ें",
   faceWho: "आप कौन हैं?",
   stageHoldHint: "बोलने के लिए दबाकर रखें",
+  stageSpeaking: "बोल रही हूँ",
+  stageReady: "बोलिए",
+  stageSoundOn: "आवाज़ चालू",
+  stageSoundOff: "आवाज़ बंद",
+  stageMicOn: "माइक चालू",
+  stageMicOff: "माइक बंद",
+  soundMuteAria: "आवाज़ बंद करें",
+  soundUnmuteAria: "आवाज़ चालू करें",
+  micUnmuteAria: "माइक चालू करें",
+  stageCardAria: "कार्ड {n} / {total}",
   liveAsk: "यही लिख दूँ?",
   liveStamp: "लिख दिया",
   liveVisits: "आज की विज़िट",
@@ -649,6 +660,16 @@ const hinglish: Record<StringKey, string> = {
   faceSkip: "Bina camera aage badhein",
   faceWho: "Aap kaun hain?",
   stageHoldHint: "Bolne ke liye dabakar rakhein",
+  stageSpeaking: "Bol rahi hoon",
+  stageReady: "Boliye",
+  stageSoundOn: "Awaaz chalu",
+  stageSoundOff: "Awaaz band",
+  stageMicOn: "Mic chalu",
+  stageMicOff: "Mic band",
+  soundMuteAria: "Awaaz band karein",
+  soundUnmuteAria: "Awaaz chalu karein",
+  micUnmuteAria: "Mic chalu karein",
+  stageCardAria: "Card {n} / {total}",
   liveAsk: "Yahi likh doon?",
   liveStamp: "Likh diya",
   liveVisits: "Aaj ki visits",
@@ -1215,6 +1236,16 @@ const en: Record<StringKey, string> = {
   faceSkip: "Continue without camera",
   faceWho: "Who are you?",
   stageHoldHint: "Hold to talk",
+  stageSpeaking: "Speaking",
+  stageReady: "Go ahead",
+  stageSoundOn: "Sound on",
+  stageSoundOff: "Sound off",
+  stageMicOn: "Mic on",
+  stageMicOff: "Mic off",
+  soundMuteAria: "Mute the voice",
+  soundUnmuteAria: "Unmute the voice",
+  micUnmuteAria: "Unmute the microphone",
+  stageCardAria: "Card {n} of {total}",
   liveAsk: "Shall I save this?",
   liveStamp: "Saved",
   liveVisits: "Today's visits",
@@ -1968,7 +1999,7 @@ const plain = (text: string) => text.replace(/\s+[—–-]\s+|\s*[—–·]\s*/g
 export function displaySpoken(item: SpokenText | null | undefined, lang: Lang = activeLang): string {
   if (!item) return "";
   const raw = lang === "hi" ? (item.speech || item.text) : (item.text || item.speech);
-  return plain(cleanDisplaySpeech(raw, lang));
+  return plain(digitsOnScreen(cleanDisplaySpeech(raw, lang), lang === "hi"));
 }
 
 export function displayTodayReason(item: TodayItem, lang: Lang = activeLang): string {
