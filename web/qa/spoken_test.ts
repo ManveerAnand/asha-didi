@@ -1,6 +1,6 @@
 // node --experimental-strip-types qa/spoken_test.ts
 import assert from "node:assert/strict";
-import { heardRole, heardYes, spelledName, spokenName } from "../src/spoken.ts";
+import { heardRole, heardYes, renamed, spelledName, spokenName } from "../src/spoken.ts";
 
 assert.equal(spokenName("मेरा नाम रवि है"), "रवि");
 for (const heard of ["M A N V E E R", "m-a-n-v-e-e-r", "em ay en vee ee ee ar", "em ay en vee double e are",
@@ -14,4 +14,11 @@ for (const heard of ["aasha", "ASHA", "मैं आशा हूँ"]) assert.e
 for (const heard of ["supervisor", "सुपरवाइज़र", "ANM"]) assert.equal(heardRole(heard), "supervisor", heard);
 assert.equal(heardRole("haan"), null);
 assert.ok(heardYes("haan ji") && heardYes("हाँ") && !heardYes("hansa"));
-console.log("OK spoken: name, spelling, role");
+assert.equal(renamed("supervisor"), null);
+assert.equal(renamed("naam galat hai"), "");
+assert.equal(renamed("नाम गलत है"), "");
+assert.equal(renamed("mera naam Manveer hai"), "Manveer");
+assert.equal(renamed("naam badlo, mera naam Manveer hai"), "Manveer");
+assert.equal(renamed("नाम बदलो, मेरा नाम मनवीर है"), "मनवीर");
+assert.equal(renamed("naam galat hai, M A N V E E R"), "Manveer");
+console.log("OK spoken: name, spelling, role, rename");

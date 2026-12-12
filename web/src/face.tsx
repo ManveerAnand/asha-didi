@@ -10,7 +10,7 @@ import { getActiveLang, readSavedLang, setActiveLang, t, type Lang } from "./i18
 import { flyOrb, IntroStory, LangSwitch, playClip, stopClip, useIntro } from "./intro";
 import { LivingOrb, type OrbState } from "./orb";
 import { hearMic, orbLevel } from "./speech-meter";
-import { heardRole, heardYes, spelledName, spokenName } from "./spoken";
+import { heardRole, heardYes, renamed, spelledName, spokenName } from "./spoken";
 import { applyTextScale, Icon, readTextScale } from "./ui";
 import { cancelSpeech, listenOnce, speak, stopListening } from "./voice";
 
@@ -215,6 +215,13 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
         if (next) return takeName(next);
         continue;
       }
+      // "naam galat hai" / "mera naam Manveer hai" on the role question: back to the name, not a role
+      const fix = step === "new" ? renamed(said) : null;
+      if (fix === "") return setNamed(false);
+      if (fix) {
+        takeName(fix);
+        return void converse(() => speak(`${fix} जी, ${t(judge ? "faceRoleOffer" : "faceRoleAsk", undefined, "hi")}`).catch(() => {}));
+      }
       const role = heardRole(said) ?? (judge && step === "new" && heardYes(said) ? "supervisor" : null);
       if (role) return void chooseRef.current(role);
       const spelled = step === "new" ? spelledName(said) : "";
@@ -317,9 +324,11 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
         {/* A permanently blocked camera must not lock anyone out of the app. */}
         <button type="button" className="text-button" onClick={() => setStep("pick")}>{t("faceSkip")}</button>
       </>}
-      {step === "new" && named && !typing && <div ref={bornFromOrb} key={name} className="born fact-chip face-chip">
+      {/* a tap on the name fixes it by typing */}
+      {step === "new" && named && !typing && <button type="button" ref={bornFromOrb} key={name} className="born fact-chip face-chip"
+        aria-label={t("faceTypeName")} onClick={() => setTyping(true)}>
         <span className="tick"><Icon name="check" size={15} /></span><strong>{name}</strong>
-      </div>}
+      </button>}
       {choosing && <div className="face-choices">
         {roles.map((role) => <button key={role} type="button"
           className={`face-choice face-choice--${role}`} data-role={role} onClick={() => void choose(role)}>

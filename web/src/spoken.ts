@@ -40,3 +40,20 @@ export const heardRole = (heard: string): "asha" | "supervisor" | null => {
 
 /** A yes to "क्या आप सुपरवाइज़र बनकर देखेंगे?" */
 export const heardYes = (heard: string) => /^(haan|han|yes|ji haan|zaroor|हाँ|हां|जी हाँ|ज़रूर)(\s|$)/i.test(words(heard).join(" "));
+
+// words around a name change: "naam galat hai", "mera naam badlo, Manveer hai"
+const CHANGE = new Set(["galat", "ghalat", "गलत", "ग़लत", "badlo", "badal", "badliye", "badalna", "बदलो", "बदल", "बदलिए", "बदलना",
+  "change", "wrong", "nahi", "nahin", "नहीं", "theek", "thik", "ठीक", "sahi", "सही", "karo", "kijiye", "करो", "कीजिए", "do", "दो",
+  "please", "to", "तो", "ka", "का", "ki", "की", "ke", "के", "aur", "और", "actually", "not", "it's", "its", "the", "my", "your",
+  "aapne", "आपने", "suna", "सुना", "likha", "लिखा", "should", "be", "kar", "कर", "dijiye", "दीजिए", "it", "रखो", "rakho", "rakhiye", "रखिए"]);
+
+/**
+ * On the role question: null when she is not talking about her name; "" when she wants it changed but gave none
+ * ("naam galat hai"); else the new name ("mera naam Manveer hai", "naam badlo, M A N V E E R").
+ */
+export function renamed(heard: string): string | null {
+  if (!/naam|name|नाम/i.test(heard)) return null;
+  const spelled = spelledName(words(heard).filter((word) => !CHANGE.has(word.toLowerCase())).join(" "));
+  if (spelled) return spelled;
+  return spokenName(words(heard).filter((word) => !CHANGE.has(word.toLowerCase())).join(" "));
+}

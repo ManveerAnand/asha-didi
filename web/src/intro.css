@@ -104,6 +104,7 @@ body:has(.face) { background: var(--ink-stage); }
 @keyframes ring-trace { from { stroke-dashoffset: 100; } }
 @keyframes dots { from { opacity: 0.12; } to { opacity: 0.7; } }
 .face .face-chip { position: relative; max-width: 100%; overflow-wrap: anywhere; }
+button.face-chip { font-family: inherit; cursor: pointer; }
 .face-chip strong { display: block; font-size: var(--text-xl); line-height: 1.2; }
 /* the recognised card carries the chosen lobe's colour */
 .face .face-result { border: 2px solid; }
