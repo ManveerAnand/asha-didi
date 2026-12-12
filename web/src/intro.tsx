@@ -2,6 +2,7 @@
 // Voiced by the baked clips w1..w7 in public/audio/intro (backend/scripts/bake_speech.py --intro).
 import { useEffect, useRef, useState } from "react";
 import { getActiveLang, saveLang, t, type Lang } from "./i18n";
+import "./face.css"; // first, so the intro overrides below win however the modules are ordered
 import "./intro.css";
 import { LiveCard, type Fact, type LivePhase } from "./live";
 import type { OrbLevel, OrbState } from "./orb";
