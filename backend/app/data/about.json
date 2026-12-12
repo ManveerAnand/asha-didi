@@ -30,7 +30,7 @@
       ]
     },
     "how": {
-      "match": "kaise kaam|kaise samajh|kaise karti|how do you work|how does it work|how you work|kaise chalti|andar kya|architecture|kaise bani|कैसे काम|कैसे समझ|कैसे करती|कैसे चलती|अंदर क्या",
+      "match": "kaise kaam|kaise samajh|kaise karti|how you understand|how do you understand|how can you understand|samajhti kaise|how do you work|how does it work|how you work|kaise chalti|andar kya|architecture|kaise bani|कैसे काम|कैसे समझ|कैसे करती|कैसे चलती|अंदर क्या",
       "card": "how",
       "facts": [
         "Speech becomes text with Sarvam.",
@@ -239,7 +239,7 @@
       ]
     },
     "limits": {
-      "match": "kahan galti|kahan fail|kab fail|issues|problem kya|kamzori|limitation|kya nahi kar|kahan atak|kab galat|where can it fail|what can go wrong|weakness|कहाँ गलती|कहाँ ग़लती|कब फेल|कमज़ोरी|कमजोरी|कहाँ अटक|कब ग़लत|कब गलत",
+      "match": "go wrong|goes wrong|went wrong|can fail|fail ho|galat ho sakta|galat ho sakti|kya galat|kahan galti|kahan fail|kab fail|issues|problem kya|kamzori|limitation|kya nahi kar|kahan atak|kab galat|where can it fail|what can go wrong|weakness|कहाँ गलती|कहाँ ग़लती|कब फेल|कमज़ोरी|कमजोरी|कहाँ अटक|कब ग़लत|कब गलत",
       "card": "limits",
       "facts": [
         "In a noisy room she can mishear; that is why every visit is read back and nothing saves without haan, and impossible numbers are asked again.",

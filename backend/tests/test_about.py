@@ -7,9 +7,12 @@ def test_questions_about_didi_find_their_topic_and_visits_do_not():
     assert about_topic("Why should we trust you?") == "reliable"
     assert about_topic("what if there is no network") == "offline"
     assert about_topic("kahan galti ho sakti hai") == "limits"
+    assert about_topic("Where can this go wrong?") == "limits"
+    assert about_topic("Can you explain how you understand Hindi and English both?") == "how"
     assert about_topic("thank you for your help asha didi") == "thanks"
     assert about_topic("Didi ab so jao") == "sleep"
-    for work in ("BP 160 by 110, kaunsi dawai doon?", "Sunita ke ghar gayi thi", "mera paisa kahan atka hai"):
+    for work in ("BP 160 by 110, kaunsi dawai doon?", "Sunita ke ghar gayi thi", "mera paisa kahan atka hai",
+                 "Sunita ka BP galat likha", "Where should I go next?"):
         assert about_topic(work) is None
 
 
