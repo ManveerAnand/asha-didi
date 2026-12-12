@@ -3,7 +3,10 @@
 import type { Role } from "./face";
 import { diag } from "./voice/debug.ts";
 
-export const MATCH_THRESHOLD = 0.5; // Euclidean distance; qa/face_match_test.ts holds the evidence.
+// Euclidean distance; qa/face_match_test.ts holds the evidence. On the phone the owner scores ~0.32 and a
+// different person scored 0.493, so 0.5 was too loose; a match also needs MATCH_FRAMES agreeing frames.
+export const MATCH_THRESHOLD = 0.45;
+export const MATCH_FRAMES = 2;
 export const ENROL_FRAMES = 5;
 export const SCAN_TIMEOUT_MS = 6_000;
 const SERVER_FACES_MS = 3_000;
@@ -138,6 +141,7 @@ export async function scanFace(video: HTMLVideoElement, alive: () => boolean,
     new Promise<null>((resolve) => setTimeout(() => resolve(null), Math.max(0, deadline - performance.now())))]);
   const samples: number[][] = [];
   let nearest = Infinity;
+  const hits = new Map<string, number>();
   while (alive() && samples.length < ENROL_FRAMES && performance.now() < deadline) {
     const descriptor = video.readyState < 2 ? null : await inTime(readDescriptor(video));
     if (descriptor) {
@@ -145,7 +149,12 @@ export async function scanFace(video: HTMLVideoElement, alive: () => boolean,
       const known = await inTime(faces) ?? [];
       for (const face of known) nearest = Math.min(nearest, faceDistance(descriptor, face.descriptor));
       const match = matchFace(descriptor, known);
-      if (match) { diag("face:scan", { result: "match", nearest: +nearest.toFixed(3) }); return match; }
+      if (match) {
+        const key = `${match.role}:${match.name}`;
+        hits.set(key, (hits.get(key) ?? 0) + 1);
+        // One lucky frame is not enough: a look-alike can dip under the threshold once.
+        if (hits.get(key)! >= MATCH_FRAMES) { diag("face:scan", { result: "match", nearest: +nearest.toFixed(3) }); return match; }
+      }
       samples.push(descriptor);
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
