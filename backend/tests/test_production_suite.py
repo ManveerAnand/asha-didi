@@ -1,5 +1,5 @@
 """Production-readiness test suite:
-- Exhaustive coverage of all 24 danger rules in data/danger_rules.json
+- Exhaustive coverage of all 44 danger rules in data/danger_rules.json
 - Exhaustive coverage of all NHM 2025-26 incentive rates in data/incentives.json
 - Offline sync idempotency across /api/visits/sync and /api/visits/offline
 - API input validation (oversized audio, malformed JSON, unknown household, out-of-range readings)

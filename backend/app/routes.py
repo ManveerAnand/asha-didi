@@ -61,6 +61,8 @@ Symptoms = list[Literal[
     "severe_abdominal_pain", "reduced_fetal_movement", "high_bp", "fever", "not_feeding",
     "fast_breathing", "cold_body", "jaundice", "lethargy", "umbilical_infection",
     "excess_pads", "foul_discharge", "maternal_fever", "low_feeding", "low_urine", "very_low_weight", "chest_indrawing",
+    "low_bp", "severe_anaemia", "breathlessness", "persistent_vomiting", "water_leaking", "heavy_bleeding",
+    "baby_fits", "weak_cry", "baby_bleeding", "cord_bleeding", "many_pustules", "eye_pus",
 ]]
 class Readings(BaseModel):
     model_config = ConfigDict(extra="forbid")

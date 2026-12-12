@@ -34,6 +34,18 @@ OBSERVATIONS = {
     "low_urine": ("bachcha 6 se kam baar peshab kar raha tha", "बच्चा छह से कम बार पेशाब कर रहा था"),
     "very_low_weight": ("bachche ka wajan 1.8 kilo se kam tha", "बच्चे का वज़न एक पॉइंट आठ किलो से कम था"),
     "chest_indrawing": ("bachche ki pasli chal rahi thi", "बच्चे की पसली चल रही थी"),
+    "low_bp": ("BP bahut kam tha", "बीपी बहुत कम था"),
+    "severe_anaemia": ("Hb 7 se kam tha", "एचबी सात से कम था"),
+    "breathlessness": ("saans lene mein takleef thi", "साँस लेने में तकलीफ़ थी"),
+    "persistent_vomiting": ("baar baar ulti ho rahi thi", "बार बार उल्टी हो रही थी"),
+    "water_leaking": ("paani toot kar beh raha tha", "पानी टूटकर बह रहा था"),
+    "heavy_bleeding": ("bahut zyada khoon aa raha tha", "बहुत ज़्यादा खून आ रहा था"),
+    "baby_fits": ("bachche ko daure pade the", "बच्चे को दौरे पड़े थे"),
+    "weak_cry": ("bachche ka rona kamzor tha", "बच्चे का रोना कमज़ोर था"),
+    "baby_bleeding": ("bachche ki naak, munh ya potty se khoon aaya tha", "बच्चे की नाक, मुँह या पॉटी से खून आया था"),
+    "cord_bleeding": ("naal se khoon aaya tha", "नाल से खून आया था"),
+    "many_pustules": ("bachche ke badan par bahut phunsiyan thin", "बच्चे के बदन पर बहुत फुंसियाँ थीं"),
+    "eye_pus": ("bachche ki aankh mein peep thi", "बच्चे की आँख में पीप थी"),
 }
 
 

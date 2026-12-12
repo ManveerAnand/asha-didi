@@ -8,7 +8,8 @@
     "any_of": [],
     "max_child_age_days": null,
     "text": "Pregnancy mein khoon aana khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
-    "speech": "गर्भावस्था में खून आना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
+    "speech": "गर्भावस्था में खून आना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.17; NHSRC Training Manual, Care During Pregnancy and Childbirth for CHO at AB-HWC (2021) p.31"
   },
   {
     "id": "ANC-02",
@@ -20,7 +21,8 @@
     "any_of": [],
     "max_child_age_days": null,
     "text": "Pregnancy mein sujan aur sir dard khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
-    "speech": "गर्भावस्था में सूजन और सिर दर्द ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
+    "speech": "गर्भावस्था में सूजन और सिर दर्द ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "NHSRC Training Manual, Care During Pregnancy and Childbirth for CHO at AB-HWC (2021) pp.17, 30; MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.10"
   },
   {
     "id": "ANC-03",
@@ -32,7 +34,8 @@
     "any_of": [],
     "max_child_age_days": null,
     "text": "Pregnancy mein sujan aur dhundhla dikhna khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
-    "speech": "गर्भावस्था में सूजन और धुंधला दिखना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
+    "speech": "गर्भावस्था में सूजन और धुंधला दिखना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "NHSRC Training Manual, Care During Pregnancy and Childbirth for CHO at AB-HWC (2021) p.17; MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.17"
   },
   {
     "id": "ANC-04",
@@ -42,8 +45,9 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Pregnancy mein daure padna khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
-    "speech": "गर्भावस्था में दौरे पड़ना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
+    "text": "Pregnancy mein daure padna ya behosh hona khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "गर्भावस्था में दौरे पड़ना या बेहोश होना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.17; NHSRC Training Manual, Care During Pregnancy and Childbirth for CHO at AB-HWC (2021) p.32"
   },
   {
     "id": "ANC-05",
@@ -54,7 +58,8 @@
     "any_of": [],
     "max_child_age_days": null,
     "text": "Pregnancy mein tez bukhar khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
-    "speech": "गर्भावस्था में तेज़ बुखार ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
+    "speech": "गर्भावस्था में तेज़ बुखार ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.17; NHSRC Training Manual, Care During Pregnancy and Childbirth for CHO at AB-HWC (2021) p.31; HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c p.19 (102 F)"
   },
   {
     "id": "ANC-06",
@@ -65,7 +70,8 @@
     "any_of": [],
     "max_child_age_days": null,
     "text": "Pregnancy mein pet mein tez dard khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
-    "speech": "गर्भावस्था में पेट में तेज़ दर्द ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
+    "speech": "गर्भावस्था में पेट में तेज़ दर्द ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.17; NHSRC Training Manual, Care During Pregnancy and Childbirth for CHO at AB-HWC (2021) p.31"
   },
   {
     "id": "ANC-07",
@@ -76,7 +82,8 @@
     "any_of": [],
     "max_child_age_days": null,
     "text": "Pregnancy mein bachche ki halchal kam hona khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
-    "speech": "गर्भावस्था में बच्चे की हलचल कम होना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
+    "speech": "गर्भावस्था में बच्चे की हलचल कम होना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.17; NHSRC Training Manual, Care During Pregnancy and Childbirth for CHO at AB-HWC (2021) p.31"
   },
   {
     "id": "ANC-08",
@@ -87,7 +94,8 @@
     "any_of": [],
     "max_child_age_days": null,
     "text": "Pregnancy mein BP zyada hona khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
-    "speech": "गर्भावस्था में बीपी ज़्यादा होना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
+    "speech": "गर्भावस्था में बीपी ज़्यादा होना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "NHSRC Training Manual, Care During Pregnancy and Childbirth for CHO at AB-HWC (2021) pp.20, 27 (140/90 mmHg)"
   },
   {
     "id": "HBNC-01",
@@ -98,7 +106,8 @@
     "any_of": [],
     "max_child_age_days": null,
     "text": "Bachche ko bukhar khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
-    "speech": "बच्चे को बुखार ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
+    "speech": "बच्चे को बुखार ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c pp.21-22 (above 99 F); MoHFW IMNCI Physician Chart Booklet, sick young infant chart p.1"
   },
   {
     "id": "HBNC-02",
@@ -109,7 +118,8 @@
     "any_of": [],
     "max_child_age_days": null,
     "text": "Bachche ka doodh na peena khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
-    "speech": "बच्चे का दूध न पीना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
+    "speech": "बच्चे का दूध न पीना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c p.22; MoHFW IMNCI Physician Chart Booklet, sick young infant chart p.3"
   },
   {
     "id": "HBNC-03",
@@ -120,7 +130,8 @@
     "any_of": [],
     "max_child_age_days": null,
     "text": "Bachche ka tez saans lena khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
-    "speech": "बच्चे का तेज़ साँस लेना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
+    "speech": "बच्चे का तेज़ साँस लेना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c p.22 (more than 60/min); MoHFW IMNCI Physician Chart Booklet, sick young infant chart p.1; NHSRC Integrated ASHA Module Part B p.46"
   },
   {
     "id": "HBNC-04",
@@ -131,7 +142,8 @@
     "any_of": [],
     "max_child_age_days": null,
     "text": "Bachche ka badan thanda hona khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
-    "speech": "बच्चे का बदन ठंडा होना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
+    "speech": "बच्चे का बदन ठंडा होना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c p.21 (below 95.9 F); MoHFW IMNCI Physician Chart Booklet, sick young infant chart p.1; ASHA Module 7, Skills That Save Lives p.56"
   },
   {
     "id": "HBNC-05",
@@ -142,7 +154,8 @@
     "any_of": [],
     "max_child_age_days": 1,
     "text": "Janm ke pehle din bachche ka peela padna khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
-    "speech": "जन्म के पहले दिन बच्चे का पीला पड़ना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
+    "speech": "जन्म के पहले दिन बच्चे का पीला पड़ना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c p.21; MoHFW IMNCI Physician Chart Booklet, sick young infant chart p.1"
   },
   {
     "id": "HBNC-06",
@@ -152,8 +165,9 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Bachche ka bahut sust hona khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
-    "speech": "बच्चे का बहुत सुस्त होना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
+    "text": "Bachche ka bahut sust ya behosh hona khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "बच्चे का बहुत सुस्त या बेहोश होना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1b p.18, 1c p.22; MoHFW IMNCI Physician Chart Booklet, sick young infant chart p.1; NHSRC Integrated ASHA Module Part B p.46"
   },
   {
     "id": "HBNC-07",
@@ -164,7 +178,8 @@
     "any_of": [],
     "max_child_age_days": null,
     "text": "Bachche ki naabhi mein pus ya laali khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
-    "speech": "बच्चे की नाभि में मवाद या लाली ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।"
+    "speech": "बच्चे की नाभि में मवाद या लाली ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c p.22; NHSRC Integrated ASHA Module Part B p.46"
   },
   {
     "id": "PNC-01",
@@ -176,7 +191,7 @@
     "max_child_age_days": null,
     "text": "Prasav ke baad din mein 5 se zyada pad bheegna khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
     "speech": "प्रसव के बाद दिन में पाँच से ज़्यादा पैड भीगना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
-    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c p.19 (more than 5 pads); NHSRC ASHA card, Complications during the Post-Partum Period; NHSRC Integrated ASHA Module Part B p.47"
   },
   {
     "id": "PNC-02",
@@ -188,7 +203,7 @@
     "max_child_age_days": null,
     "text": "Prasav ke baad 102 degree se zyada bukhar khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
     "speech": "प्रसव के बाद एक सौ दो डिग्री से ज़्यादा बुखार ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
-    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c p.19 (above 102 F)"
   },
   {
     "id": "PNC-03",
@@ -204,7 +219,7 @@
     "max_child_age_days": null,
     "text": "Badboodar srav ke saath bukhar khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
     "speech": "बदबूदार स्राव के साथ बुखार ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
-    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c p.19 (above 100 F with foul discharge); NHSRC ASHA card, Complications during the Post-Partum Period"
   },
   {
     "id": "PNC-04",
@@ -214,9 +229,9 @@
     ],
     "any_of": [],
     "max_child_age_days": null,
-    "text": "Prasav ke baad daure padna khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
-    "speech": "प्रसव के बाद दौरे पड़ना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
-    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
+    "text": "Prasav ke baad daure padna ya behosh hona khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "प्रसव के बाद दौरे पड़ना या बेहोश होना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1b p.17, 1c p.19; NHSRC ASHA card, Complications during the Post-Partum Period; NHSRC Integrated ASHA Module Part B p.48"
   },
   {
     "id": "HBNC-08",
@@ -228,7 +243,7 @@
     "max_child_age_days": null,
     "text": "Din mein 7 se kam baar doodh peena khatre ka sanket hai. {name} ke bachche ko aaj hi SNCU le jaiye, der mat kijiye.",
     "speech": "दिन में सात से कम बार दूध पीना ख़तरे का संकेत है। {name} के बच्चे को आज ही एसएनसीयू ले जाइए, देर मत कीजिए।",
-    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c p.19 (7-8 feeds); MoHFW IMNCI Physician Chart Booklet, sick young infant chart p.3 (more cautious than the sources, which counsel first)"
   },
   {
     "id": "HBNC-09",
@@ -240,7 +255,7 @@
     "max_child_age_days": null,
     "text": "Bachcha din mein 6 se kam baar peshab kar raha hai. {name} ko har 2 ghante doodh pilane ki salah dijiye.",
     "speech": "बच्चा दिन में छह से कम बार पेशाब कर रहा है। {name} को हर दो घंटे दूध पिलाने की सलाह दीजिए।",
-    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c p.19 (fewer than 6 times a day)"
   },
   {
     "id": "HBNC-10",
@@ -253,7 +268,7 @@
     "min_child_age_days": 14,
     "text": "14 din ke baad bhi peelapan khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
     "speech": "चौदह दिन के बाद भी पीलापन ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
-    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c p.21 (after 14 days); MoHFW IMNCI Physician Chart Booklet, sick young infant chart p.1"
   },
   {
     "id": "HBNC-11",
@@ -265,7 +280,7 @@
     "max_child_age_days": null,
     "text": "Bachche ka wajan 1.8 kilo se kam hona khatre ka sanket hai. {name} ke bachche ko aaj hi SNCU le jaiye, der mat kijiye.",
     "speech": "बच्चे का वज़न एक पॉइंट आठ किलो से कम होना ख़तरे का संकेत है। {name} के बच्चे को आज ही एसएनसीयू ले जाइए, देर मत कीजिए।",
-    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c p.20 (under 1.8 kg)"
   },
   {
     "id": "HBNC-12",
@@ -277,6 +292,248 @@
     "max_child_age_days": null,
     "text": "Bachche ki pasli chalna khatre ka sanket hai. {name} ke bachche ko aaj hi SNCU le jaiye, der mat kijiye.",
     "speech": "बच्चे की पसली चलना ख़तरे का संकेत है। {name} के बच्चे को आज ही एसएनसीयू ले जाइए, देर मत कीजिए।",
-    "source": "HBNC home-visit form, research/asha-research.md 3.1-3.2"
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c p.22; MoHFW IMNCI Physician Chart Booklet, sick young infant chart p.1"
+  },
+  {
+    "id": "ANC-09",
+    "applies_to": "pregnancy",
+    "all_of": [
+      "low_bp"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "BP bahut kam hona khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "बीपी बहुत कम होना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.73 (shock: systolic BP below 90 mmHg); MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.13, NHSRC Training Manual, Care During Pregnancy and Childbirth for CHO at AB-HWC (2021) p.31 (check pulse and BP for shock)"
+  },
+  {
+    "id": "ANC-10",
+    "applies_to": "pregnancy",
+    "all_of": [
+      "severe_anaemia"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Hb 7 se kam hona khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "एचबी सात से कम होना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.14 (Hb below 7 g/dl, refer to MO); NHSRC Training Manual, Care During Pregnancy and Childbirth for CHO at AB-HWC (2021) pp.27, 29"
+  },
+  {
+    "id": "ANC-11",
+    "applies_to": "pregnancy",
+    "all_of": [
+      "breathlessness"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Saans lene mein takleef khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "साँस लेने में तकलीफ़ ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.17 (fast or difficult breathing, 24-hour PHC); NHSRC Training Manual, Care During Pregnancy and Childbirth for CHO at AB-HWC (2021) pp.17, 29"
+  },
+  {
+    "id": "ANC-12",
+    "applies_to": "pregnancy",
+    "all_of": [
+      "persistent_vomiting"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Har baar ulti ho jana khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "हर बार उल्टी हो जाना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.17 (excessive vomiting, unable to take anything orally); NHSRC Training Manual, Care During Pregnancy and Childbirth for CHO at AB-HWC (2021) p.29 (refer to PHC/FRU)"
+  },
+  {
+    "id": "ANC-13",
+    "applies_to": "pregnancy",
+    "all_of": [
+      "water_leaking"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Pregnancy mein paani toot kar behna khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "गर्भावस्था में पानी टूटकर बहना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.17 (premature or pre-labour rupture of membranes, FRU); NHSRC Training Manual, Care During Pregnancy and Childbirth for CHO at AB-HWC (2021) pp.17, 32"
+  },
+  {
+    "id": "ANC-14",
+    "applies_to": "pregnancy",
+    "all_of": [
+      "headache",
+      "blurred_vision"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Sir dard ke saath dhundhla dikhna khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "सिर दर्द के साथ धुंधला दिखना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.17 (severe headache with blurred vision, FRU); NHSRC Training Manual, Care During Pregnancy and Childbirth for CHO at AB-HWC (2021) p.17"
+  },
+  {
+    "id": "PNC-05",
+    "applies_to": "postpartum",
+    "all_of": [
+      "high_bp"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Prasav ke baad BP zyada hona khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "प्रसव के बाद बीपी ज़्यादा होना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "NHSRC Training Manual, Care During Pregnancy and Childbirth for CHO at AB-HWC (2021) p.20 (140/90 mmHg), p.43 (measure BP at every postnatal visit); NHSRC Integrated ASHA Module Part B p.48 (hypertensive complications)"
+  },
+  {
+    "id": "PNC-06",
+    "applies_to": "postpartum",
+    "all_of": [
+      "low_bp"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "BP bahut kam hona khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "बीपी बहुत कम होना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.73 (shock: systolic BP below 90 mmHg); MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.36 (check pulse and BP at postpartum visits)"
+  },
+  {
+    "id": "PNC-07",
+    "applies_to": "postpartum",
+    "all_of": [
+      "severe_anaemia"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Hb 7 se kam hona khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "एचबी सात से कम होना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "NHSRC ASHA card, Complications during the Post-Partum Period (severely anaemic, refer); threshold MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.14, NHSRC Training Manual, Care During Pregnancy and Childbirth for CHO at AB-HWC (2021) p.27; NHSRC Integrated ASHA Module Part B p.48"
+  },
+  {
+    "id": "PNC-08",
+    "applies_to": "postpartum",
+    "all_of": [
+      "breathlessness"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Saans lene mein takleef khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "साँस लेने में तकलीफ़ ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "NHSRC Integrated ASHA Module Part B p.48 (difficulty in breathing); NHSRC NQAS Assessor's Guidebook for HWC (SC), ME E18.2"
+  },
+  {
+    "id": "PNC-09",
+    "applies_to": "postpartum",
+    "all_of": [
+      "severe_abdominal_pain"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Prasav ke baad pet mein tez dard khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "प्रसव के बाद पेट में तेज़ दर्द ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "NHSRC Integrated ASHA Module Part B p.48 (severe abdominal pain); NHSRC NQAS Assessor's Guidebook for HWC (SC), ME E18.2"
+  },
+  {
+    "id": "PNC-10",
+    "applies_to": "postpartum",
+    "all_of": [
+      "headache",
+      "blurred_vision"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Sir dard ke saath dhundhla dikhna khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "सिर दर्द के साथ धुंधला दिखना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "NHSRC ASHA card, Complications during the Post-Partum Period (severe headache and blurred vision); MoHFW Guidelines for Antenatal Care and Skilled Attendance at Birth by ANMs and LHVs (2005) p.17 (applies to the postpartum period too)"
+  },
+  {
+    "id": "PNC-11",
+    "applies_to": "postpartum",
+    "all_of": [
+      "heavy_bleeding"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Prasav ke baad bahut zyada khoon aana khatre ka sanket hai. {name} ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "प्रसव के बाद बहुत ज़्यादा खून आना ख़तरे का संकेत है। {name} को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1b p.17 (excessive bleeding, refer immediately); NHSRC Integrated ASHA Module Part B p.47; NHSRC ASHA card, Complications during the Post-Partum Period"
+  },
+  {
+    "id": "HBNC-13",
+    "applies_to": "newborn",
+    "all_of": [
+      "baby_fits"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Bachche ko daure padna khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "बच्चे को दौरे पड़ना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "MoHFW IMNCI Physician Chart Booklet, sick young infant chart p.1 (convulsions); ASHA Module 7, Skills That Save Lives p.56; NHSRC Integrated ASHA Module Part B p.46 (seizures)"
+  },
+  {
+    "id": "HBNC-14",
+    "applies_to": "newborn",
+    "all_of": [
+      "weak_cry"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Bachche ka rona kamzor ya band hona khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "बच्चे का रोना कमज़ोर या बंद होना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c p.22 (cry weak or stopped, sepsis sign); MoHFW IMNCI Physician Chart Booklet, sick young infant chart p.1 (less than normal movements)"
+  },
+  {
+    "id": "HBNC-15",
+    "applies_to": "newborn",
+    "all_of": [
+      "persistent_vomiting"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Bachche ko baar baar ulti hona khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "बच्चे को बार बार उल्टी होना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c p.22 (mother says baby vomits often, sepsis sign)"
+  },
+  {
+    "id": "HBNC-16",
+    "applies_to": "newborn",
+    "all_of": [
+      "baby_bleeding"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Bachche ki naak munh ya potty se khoon aana khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "बच्चे की नाक मुँह या पॉटी से खून आना ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "ASHA Module 7, Skills That Save Lives p.56 (bleeding from nose, mouth or anus); NHSRC Integrated ASHA Module Part B p.46 (blood in stool)"
+  },
+  {
+    "id": "HBNC-17",
+    "applies_to": "newborn",
+    "all_of": [
+      "cord_bleeding"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Naal se khoon aana khatre ka sanket hai. Saaf dhaage se dobara baandh dijiye, khoon na ruke to {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "नाल से खून आना ख़तरे का संकेत है। साफ़ धागे से दोबारा बाँध दीजिए, खून न रुके तो {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1b p.18 (cord bleeding: tie again with clean thread); NHSRC Integrated ASHA Module Part C (bleeding that will not stop needs immediate help)"
+  },
+  {
+    "id": "HBNC-18",
+    "applies_to": "newborn",
+    "all_of": [
+      "many_pustules"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Bachche ke badan par bahut phunsiyan ya bada phoda khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "बच्चे के बदन पर बहुत फुंसियाँ या बड़ा फोड़ा ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "MoHFW IMNCI Physician Chart Booklet, sick young infant chart p.1 (10 or more skin pustules or a big boil); NHSRC Integrated ASHA Module Part B p.46"
+  },
+  {
+    "id": "HBNC-19",
+    "applies_to": "newborn",
+    "all_of": [
+      "eye_pus"
+    ],
+    "any_of": [],
+    "max_child_age_days": null,
+    "text": "Bachche ki aankh mein peep khatre ka sanket hai. {name} ke bachche ko aaj hi PHC le jaiye, der mat kijiye.",
+    "speech": "बच्चे की आँख में पीप ख़तरे का संकेत है। {name} के बच्चे को आज ही पीएचसी ले जाइए, देर मत कीजिए।",
+    "source": "NHSRC Integrated ASHA Module Part B pp.46-47 (eye discharge: baby to be seen by ANM/CHO/MO); HBNC Operational Guidelines (MoHFW, rev. 2014) Annexure 1c p.20 allows antibiotic ointment at home"
   }
 ]

@@ -14,7 +14,7 @@ HOUSEHOLD = {"id": 1, "name": "Sunita Devi", "name_hi": "सुनीता द�
         ("ANC", ["headache"], None, []),
         ("ANC", ["bleeding", "swelling", "headache", "blurred_vision", "fits", "high_fever",
                  "severe_abdominal_pain", "reduced_fetal_movement"], None,
-         [f"ANC-{n:02}" for n in range(1, 8)]),
+         [f"ANC-{n:02}" for n in range(1, 8)] + ["ANC-14"]),
         ("HBNC", ["fever", "not_feeding", "fast_breathing", "cold_body", "jaundice", "lethargy",
                   "umbilical_infection"], 1, [f"HBNC-{n:02}" for n in range(1, 8)]),
         ("HBNC", ["jaundice"], 0, ["HBNC-05"]),
@@ -42,7 +42,7 @@ def test_danger_requires_type_symptoms_and_age(kind, symptoms, age, expected):
 
 
 def test_rule_metadata_has_distinct_rules():
-    assert len(RULES) == len({rule["id"] for rule in RULES}) == 24
+    assert len(RULES) == len({rule["id"] for rule in RULES}) == 44
     assert all("{name}" in rule["text"] and "{name}" in rule["speech"] for rule in RULES)
     for rule in RULES:
         assert "danger sign" not in rule["text"].lower() and "refer" not in rule["text"].lower()
