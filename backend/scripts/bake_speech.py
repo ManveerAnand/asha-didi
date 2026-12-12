@@ -180,8 +180,10 @@ async def _synthesize_strict(text: str) -> bytes:
                 raise RuntimeError("All configured Sarvam keys are out of credits") from None
 
 
-def bake_offline(ffmpeg):
-    phrases = sorted({phrase for text in offline_speech() for phrase in offline_phrases(text)})
+def bake_offline(ffmpeg, danger_only=False):
+    """danger_only bakes just the danger-rule lines, keeps every other clip and adds to the manifest."""
+    texts = [rule["speech"] for rule in RULES] if danger_only else offline_speech()
+    phrases = sorted({phrase for text in texts for phrase in offline_phrases(text)})
     files = {phrase: f"{hashlib.sha1(phrase.encode('utf-8')).hexdigest()[:12]}.mp3" for phrase in phrases}
     missing_count = sum(
         1 for name in files.values()
@@ -262,6 +264,9 @@ def bake_offline(ffmpeg):
             flush=True,
         )
         raise SystemExit(2)
+    manifest_path = OFFLINE_DIR / "manifest.json"
+    if danger_only:
+        files = dict(sorted({**json.loads(manifest_path.read_text(encoding="utf-8"))["clips"], **files}.items()))
     for path in OFFLINE_DIR.glob("*.mp3"):
         if path.name not in files.values():
             path.unlink()
@@ -448,6 +453,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reference-dir", type=Path, help="Save three source WAVs for codec A/B measurements")
     parser.add_argument("--offline", action="store_true", help="Only bake the phrase clips for offline turns")
+    parser.add_argument("--danger", action="store_true", help="Only bake the danger-rule lines the offline clips lack (keeps the rest)")
     parser.add_argument("--intro", action="store_true", help="Only bake the first-open lines")
     parser.add_argument("--about", action="store_true", help="Only bake her greeting, wake, thanks and about clips (about.json)")
     args = parser.parse_args()
@@ -459,8 +465,8 @@ def main():
     ffmpeg = shutil.which("ffmpeg")
     if not sarvam.active_key() or not ffmpeg:
         parser.error("A SARVAM_API_KEY in .env and ffmpeg on PATH are required")
-    if args.offline:
-        bake_offline(ffmpeg)
+    if args.offline or args.danger:
+        bake_offline(ffmpeg, danger_only=args.danger)
         return
     if args.intro:
         entries = {INTRO_DIR / f"{name}.mp3": text for name, text in INTRO_LINES.items()}
