@@ -102,7 +102,7 @@ export function useIntro(on: boolean, onCamera: () => void) {
     setHearing("");
     try {
       // the speech engine's own notice is not her words
-      return await listenOnce({ onPartial: (text) => setHearing(text.startsWith("आवाज़ पहचान") ? "" : text), onLevel: hearMic });
+      return await listenOnce({ onLevel: hearMic });
     } catch {
       return ""; // no mic or nothing heard
     } finally {

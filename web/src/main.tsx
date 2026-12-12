@@ -43,6 +43,9 @@ const hasSeenTour = () => { try { return localStorage.getItem(tourKey) === "1"; 
 const rememberTour = () => { try { localStorage.setItem(tourKey, "1"); } catch { /* ignore */ } };
 import { AlertCard, Sheet, TranscriptForm } from "./visit";
 import { speak as speakMicClosed, cacheNameClips, lastRecordedAudio, listenOffline, startHoldOffline, offlineRecognitionWorks, resetVoiceServerCache, speakOffline, voiceStatus, type VoiceMode } from "./voice";
+
+// The voice module's "recognition is on the phone" notice, in each language (voice/index.ts phoneSttNotice).
+const PHONE_STT_NOTICES = new Set(["Voice recognition is using your phone right now", "Awaaz pehchan abhi phone se ho rahi hai", "आवाज़ पहचान अभी फ़ोन से हो रही है"]);
 import { checkNativeMicPermission, requestNativeMicPermission } from "./voice/native-speech";
 import offlineLines from "./voice/offline-lines.json";
 // Voice streams over one WebSocket by default; `?duplex=0` (or local/Gemini mode) uses the classic ./voice functions.
@@ -822,8 +825,9 @@ function App() {
     setSheet("offline");
   }
 
-  // The voice module announces phone-side recognition in Hindi through the transcript slot; only Hindi screens show it.
-  const heardText = (text: string) => langRef.current !== "hi" && text === "आवाज़ पहचान अभी फ़ोन से हो रही है" ? "" : text;
+  // Half-heard words are never shown (they change mid-sentence and look wrong); the screen says "Sun rahi hoon"
+  // until the final transcript. Only the voice module's own notices come through this slot.
+  const heardText = (text: string) => PHONE_STT_NOTICES.has(text) ? text : "";
 
   /** Mic callbacks shared by the online and offline paths. */
   function micState(state: "opening" | "listening", hold: boolean) {

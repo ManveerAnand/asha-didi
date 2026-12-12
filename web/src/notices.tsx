@@ -330,7 +330,7 @@ function Answer({ target, online, done, onSent, onBack }: {
     setMicFailed(false);
     setHeard("");
     try {
-      const said = (await listenOnce({ onPartial: setHeard })).trim();
+      const said = (await listenOnce()).trim();
       if (said) edit(`${text.trim()}${text.trim() ? " " : ""}${said}`.slice(0, 500));
       else setMicFailed(true);
     } catch {
