@@ -1,5 +1,6 @@
 // Port of backend/app/nlu/speech.py plus the draft shaping in routes.prepare_draft/draft_details.
 import { applyCorrection, extract, type Extraction, type Fields, type NluHousehold } from "./extract.ts";
+import { CHECK, checkQuestion, contradiction, pregnancyProjection } from "./age.ts";
 import { numberWordsHi, numberWordsRoman } from "./numbers.ts";
 import { readingSymptoms } from "./readings.ts";
 import { MISHEARD, misheardQuestion, screen, UNUSUAL_NOTE } from "./bounds.ts";
@@ -701,6 +702,7 @@ export interface ReadbackOptions {
   lastOpener?: string | null;
   lastCloser?: string | null;
   negatedSymptoms?: string[];
+  today?: Date;
 }
 
 export function readback(fields: Fields, household: NluHousehold | null, opts: ReadbackOptions = {}): Spoken {
@@ -787,15 +789,24 @@ export function readback(fields: Fields, household: NluHousehold | null, opts: R
   let hbncLeadSentence: [string, string] | null = null;
 
   if (visitType === "ANC" && month !== null) {
-    const mRo = `${numberWordsRoman(month)} (${month})`;
-    const mHi = numberWordsHi(month);
+    let spanRo = `${numberWordsRoman(month)} (${month}) mahine`, spanHi = `${numberWordsHi(month)} महीने`;
+    let tailRo = "", tailHi = "";
+    const projection = household ? pregnancyProjection(household, opts.today) : null;
+    if (household && projection && projection[2] && projection[0] === month) {
+      // The month is the register's projection, not something she said: say so, so her haan confirms it.
+      const extra = projection[1], said = household.pregnancy_month as number;
+      if (extra) { spanRo = `${spanRo} ${numberWordsRoman(extra)} (${extra}) din`; spanHi = `${spanHi} ${numberWordsHi(extra)} दिन`; }
+      spanRo = `lagbhag ${spanRo}`; spanHi = `लगभग ${spanHi}`;
+      tailRo = `, pichhli baar ${numberWordsRoman(said)} (${said}) mahine bataya tha`;
+      tailHi = `, पिछली बार ${numberWordsHi(said)} महीने बताया था`;
+    }
     if (!mentioned && hasName) {
       mentioned = true;
-      restClauses.push([`${refRo} ${mRo} mahine se garbhvati hain`, `${refHi} ${mHi} महीने से गर्भवती हैं`]);
+      restClauses.push([`${refRo} ${spanRo} se garbhvati hain${tailRo}`, `${refHi} ${spanHi} से गर्भवती हैं${tailHi}`]);
     } else if (hasName) {
-      restClauses.push([`wo ${mRo} mahine ki garbhvati hain`, `वो ${mHi} महीने की गर्भवती हैं`]);
+      restClauses.push([`wo ${spanRo} ki garbhvati hain${tailRo}`, `वो ${spanHi} की गर्भवती हैं${tailHi}`]);
     } else {
-      restClauses.push([`${mRo} mahine ki garbhvati hain`, `${mHi} महीने की गर्भवती हैं`]);
+      restClauses.push([`${spanRo} ki garbhvati hain${tailRo}`, `${spanHi} की गर्भवती हैं${tailHi}`]);
     }
   } else if (visitType === "HBNC" && days !== null) {
     let clause: [string, string];
@@ -1139,6 +1150,7 @@ export function questionFor(
     return pair(`${join(candidates.map((c) => c.name), "ya")}?`, `${join(candidates.map((c) => c.name_hi || c.name), "या")}?`);
   }
   if (missing[0].startsWith(MISHEARD)) return misheardQuestion(missing[0].slice(MISHEARD.length));
+  if (missing[0].startsWith(CHECK)) return checkQuestion(missing[0]);
   const variants = QUESTION_VARIANTS[missing[0]];
   if (!variants) return null;
   const [text, speech] = pickVariant(variants, {
@@ -1156,12 +1168,18 @@ export function draftFrom(transcript: string, households: NluHousehold[], today 
   const extraction = previous ? applyCorrection(previous, transcript, households) : extract(transcript, households, today);
   const { candidates, low_confidence } = extraction;
   const { fields, misheard, unusual } = screen(extraction.fields);
-  const missing = [...misheard.slice(0, 1).map((key) => MISHEARD + key), ...extraction.missing];
   if (fields.visit_type !== null && fields.visit_type !== "ANC") fields.pregnancy_month = null;
   fields.symptoms = [...new Set([...fields.symptoms, ...readingSymptoms(fields.readings, fields.visit_type)])];
   const household = households.find((h) => h.id === fields.beneficiary_id) ?? null;
+  // A spoken month or age far from the register's is asked about once; the same value as the draft before is accepted.
+  const asked = household ? ([["pregnancy_month", "ANC"], ["child_age_days", "HBNC"]] as const).flatMap(([key, visit]) => {
+    const value = fields[key];
+    const entry = fields.visit_type === visit && value !== null && value !== previous?.[key] ? contradiction(household, key, value, today) : null;
+    return entry ? [entry] : [];
+  }).slice(0, 1) : [];
+  const missing = [...misheard.slice(0, 1).map((key) => MISHEARD + key), ...asked, ...extraction.missing];
   const shown = household ? [] : candidates;
-  const heard = readback(fields, household);
+  const heard = readback(fields, household, { today });
   const flagged = unusual.length ? pair(`${UNUSUAL_NOTE.text} ${heard.text}`, `${UNUSUAL_NOTE.speech} ${heard.speech}`) : heard;
   return { fields, candidates: shown, missing, low_confidence, readback: flagged, question: questionFor(missing, shown) };
 }

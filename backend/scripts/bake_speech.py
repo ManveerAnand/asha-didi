@@ -126,6 +126,9 @@ def offline_speech():
         yield f"{number_words_hi(month)} महीने से गर्भवती हैं"
         yield f"{number_words_hi(month)} महीने की गर्भवती हैं"
         yield f"{number_words_hi(month)} महीने की गर्भवती"
+    # A month projected from what she said last time (app/age_estimate.py); the numbers are clips of their own.
+    yield from ("लगभग", "से गर्भवती हैं", "की गर्भवती हैं", "पिछली बार", "बताया था",
+                "पिछली बार के हिसाब से अब लगभग", "रजिस्टर के हिसाब से अब लगभग", "होना चाहिए", "सही है")
     # Natural symptom clauses (positive, bhi, negated).
     for clause in nlu_speech._SYMPTOM_CLAUSES.values():
         yield clause[1]

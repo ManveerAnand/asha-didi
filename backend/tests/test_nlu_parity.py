@@ -38,15 +38,16 @@ def test_typescript_extractor_matches_python(village):
     )
     output = json.loads(run.stdout)
 
-    def online(result):
+    def online(result, prior=None):
         fields = result.pop("fields")
-        return draft_details(prepare_draft(fields, village, **result), village)
+        return draft_details(prepare_draft(fields, village, prior_fields=prior, **result), village)
 
     mismatches = []
     for transcript, offline in zip(UTTERANCES, output["drafts"], strict=True):
         mismatches.append((transcript, online(extract(transcript, village)), offline))
     for (first, then), offline in zip(CORRECTIONS, output["corrections"], strict=True):
-        mismatches.append((f"{first} -> {then}", online(apply_correction(online(extract(first, village))["fields"], then, village)), offline))
+        said = online(extract(first, village))["fields"]
+        mismatches.append((f"{first} -> {then}", online(apply_correction(said, then, village), said), offline))
     mismatches = [(text, {k: want[k] for k in KEYS}, {k: got[k] for k in KEYS}) for text, want, got in mismatches
                   if {k: want[k] for k in KEYS} != {k: got[k] for k in KEYS}]
     assert not mismatches, json.dumps(mismatches, ensure_ascii=False, indent=1)

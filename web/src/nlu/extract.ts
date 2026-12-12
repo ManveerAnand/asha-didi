@@ -1,6 +1,7 @@
 // Port of backend/app/nlu/extract.py (rules path only; the Gemini fallback needs the network).
 import * as lex from "./lexicon.ts";
 import type { Span, Words } from "./lexicon.ts";
+import { registerMonth } from "./age.ts";
 import { DAY_UNITS, MONTH_UNITS, parseNumber } from "./numbers.ts";
 import { MOTHER, mergeReadings, otherIn, readingsIn, type Readings } from "./readings.ts";
 import { symptomsIn } from "./symptoms.ts";
@@ -8,6 +9,7 @@ import { symptomsIn } from "./symptoms.ts";
 export interface NluHousehold {
   id: number; name: string; name_hi?: string | null; category?: string; aliases?: string[] | null;
   pregnancy_month?: number | null; child_dob?: string | null;
+  pregnancy_noted_on?: string | null; pregnancy_noted_days?: number | null;
 }
 export interface Fields {
   beneficiary_id: number | null; beneficiary_name: string | null; visit_type: string | null;
@@ -292,7 +294,7 @@ export function extract(transcript: string, households: NluHousehold[], today = 
     beneficiary_id: household?.id ?? null,
     beneficiary_name: household?.name ?? null,
     visit_type: visitType,
-    pregnancy_month: visitType === "ANC" ? (household && !monthMentioned ? household.pregnancy_month ?? null : month) : null,
+    pregnancy_month: visitType === "ANC" ? (household && !monthMentioned ? registerMonth(household, today) : month) : null,
     child_age_days: visitType === "HBNC" || visitType === "IMMUNISATION"
       ? (daysMentioned || monthMentioned || !household ? spokenChildDays(words, days, daysMentioned) : householdAge(household, today))
       : null,
