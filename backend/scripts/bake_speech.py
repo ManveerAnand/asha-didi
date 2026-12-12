@@ -36,7 +36,7 @@ LANG = "hi-IN"
 TOUR_DIR = ROOT / "web" / "public" / "audio" / "tour"
 TOUR_SOURCE = ROOT / "web" / "src" / "voice" / "tour-audio.json"
 APP_DIR = ROOT / "backend" / "app"
-MAX_BUNDLE_BYTES = 10_000_000
+MAX_BUNDLE_BYTES = 12_000_000
 OFFLINE_DIR = ROOT / "web" / "public" / "audio" / "offline"
 OFFLINE_LINES = ROOT / "web" / "src" / "voice" / "offline-lines.json"
 MAX_OFFLINE_BYTES = 8_000_000
@@ -289,6 +289,21 @@ INTRO_LINES = {
 }
 
 
+ABOUT_FILE = APP_DIR / "data" / "about.json"
+ABOUT_PHONE_VARIANTS = 2  # the phone plays the first two baked variants of a topic (web/src/nlu/about.ts BAKED)
+
+
+def about_clips():
+    """Her greeting, wake, thanks and about lines as {clip name: Devanagari speech}; the names are the ones web/src/nlu/about.ts plays."""
+    data = json.loads(ABOUT_FILE.read_text(encoding="utf-8"))
+    clips = {"no-answer": data["no_answer"][1]}
+    for prefix, key in (("greet", "greetings"), ("wake", "wakes"), ("thanks", "thanks")):
+        clips.update({f"{prefix}-{i}": speech for i, (_, speech) in enumerate(data[key])})
+    for topic, entry in data["topics"].items():
+        clips.update({f"about-{topic}-{i}": speech for i, (_, speech) in enumerate(entry["variants"][:ABOUT_PHONE_VARIANTS])})
+    return clips
+
+
 def literal_speech():
     files = [*sorted((APP_DIR / "brain").glob("*.py")), APP_DIR / "routes.py",
              APP_DIR / "claims.py", APP_DIR / "nlu" / "speech.py"]
@@ -394,6 +409,7 @@ def bundled_speech():
     yield "ठीक है, लिख लिया। अगला घर कौन सा है?"
     yield "अगला घर कौन सा है?"
     yield from demo_speech()
+    yield from about_clips().values()  # the server speaks these too: its TTS cache starts warm
 
 
 async def bake(ffmpeg, entries, reference_dir, changed):
@@ -430,6 +446,7 @@ def main():
     parser.add_argument("--reference-dir", type=Path, help="Save three source WAVs for codec A/B measurements")
     parser.add_argument("--offline", action="store_true", help="Only bake the phrase clips for offline turns")
     parser.add_argument("--intro", action="store_true", help="Only bake the first-open lines")
+    parser.add_argument("--about", action="store_true", help="Only bake her greeting, wake, thanks and about clips (about.json)")
     args = parser.parse_args()
     env_file = dotenv_values(ROOT / ".env")
     for env_name in sarvam.KEY_ENV_VARS:
@@ -447,6 +464,17 @@ def main():
         missing = sum(not path.is_file() for path in entries)
         asyncio.run(bake(ffmpeg, entries, None, set()))
         print(f"Intro: {len(entries)} clips, {missing} newly baked (one Sarvam call each).")
+        return
+    if args.about:
+        clips = about_clips()
+        entries = {INTRO_DIR / f"{name}.mp3": text for name, text in clips.items()}
+        missing = sum(not path.is_file() for path in entries)
+        asyncio.run(bake(ffmpeg, entries, None, set()))
+        for path, text in entries.items():  # the same audio under the server's cache key, so its own speech of these lines is free
+            copy = cache.BUNDLED_DIR / f"{cache.cache_key(cache.normalize_text(text), LANG)}.mp3"
+            if not copy.is_file():
+                shutil.copyfile(path, copy)
+        print(f"About: {len(entries)} clips, {missing} newly baked (one Sarvam call each).")
         return
     tour = json.loads(TOUR_SOURCE.read_text(encoding="utf-8"))
     entries = {TOUR_DIR / f"{name}.mp3": text for name, text in tour.items()}
@@ -467,7 +495,7 @@ def main():
     print(f"Removed {len(orphans)} orphaned replies.", flush=True)
     total = sum(path.stat().st_size for folder in (TOUR_DIR, cache.BUNDLED_DIR) for path in folder.glob("*.mp3"))
     if total >= MAX_BUNDLE_BYTES:
-        raise SystemExit(f"Audio bundle exceeds the 10 MB limit ({total:,} bytes)")
+        raise SystemExit(f"Audio bundle exceeds the 12 MB limit ({total:,} bytes)")
     manifest = {"language": LANG, "model": sarvam.TTS_MODEL, "speaker": sarvam.TTS_SPEAKER,
                 "files": {name: f"{name}.mp3" for name in tour}, "speech": tour, "speech_keys": speech_keys}
     cache.write_audio(manifest_path, (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
