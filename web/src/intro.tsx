@@ -134,10 +134,33 @@ function StoryCard({ beat }: { beat: Line }) {
     return () => timers.forEach(clearTimeout);
   }, [beat]);
   const { facts, phase } = storyCard(beat, at.beat === beat ? at.cue : 0);
-  return <div className={`intro-card${beat === "w7" ? " intro-card--away" : ""}`}>
-    <LiveCard facts={facts} phase={phase} date={shortDate(new Date().toLocaleDateString("en-CA"))} visits={[]} onLanded={() => {}}
-      orb=".face-orb" linger={1_600} />
-  </div>;
+  const away = beat === "w7" ? " intro-card--away" : "";
+  return <>
+    <div className={`intro-card${away}`}>
+      <LiveCard facts={facts} phase={phase} date={shortDate(new Date().toLocaleDateString("en-CA"))} visits={[]} onLanded={() => {}}
+        orb=".face-orb" linger={1_600} />
+    </div>
+    <Heard picked={facts.map((fact) => fact.key)} away={away} />
+  </>;
+}
+
+// The phrases of introHeard, in [brackets], in order, and the card fact each one becomes.
+const PICKS = ["name", "age", "bp", "danger"];
+
+/** PC only: the sentence the card was built from, each phrase lighting up with its label as it lands on the card. */
+function Heard({ picked, away }: { picked: string[]; away: string }) {
+  const tags = t("introHeardTags").split("|");
+  let n = -1;
+  const parts = t("introHeard").split(/(\[[^\]]+\])/).filter(Boolean).map((part, i) => {
+    if (!part.startsWith("[")) return <span key={i}>{part}</span>;
+    const key = PICKS[++n];
+    const on = picked.includes(key);
+    return <span key={i} className={`intro-pick intro-pick--${key}${on ? " intro-pick--on" : ""}`} data-tag={tags[n]}>{part.slice(1, -1)}</span>;
+  });
+  return <figure className={`intro-heard${away}`} aria-hidden="true">
+    <figcaption>{t("introHeardTitle")}</figcaption>
+    <blockquote>{parts}</blockquote>
+  </figure>;
 }
 
 const CAPTION = { w1: "introW1", w2: "introW2", w3: "introW3", w4: "introW4", w5: "introW5", w6: "introW6", w7: "introW7" } as const;
