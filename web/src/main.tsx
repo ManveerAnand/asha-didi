@@ -991,6 +991,22 @@ function App() {
     };
   }, [online]);
 
+  // A home fetch that failed during a network blip retries by itself, so the list doesn't stay stuck on the error.
+  useEffect(() => {
+    if (!homeFailed && !hisaabFailed) return;
+    const retry = () => {
+      if (document.visibilityState !== "visible" || !navigator.onLine) return;
+      if (homeFailed) void loadToday();
+      if (hisaabFailed) void loadHisaab();
+    };
+    const timer = window.setInterval(retry, 8_000);
+    document.addEventListener("visibilitychange", retry);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", retry);
+    };
+  }, [homeFailed, hisaabFailed]);
+
   useEffect(() => {
     if ((!desktop && page !== "home") || !today?.items.some((item) => item.household_id === confirmedHousehold && item.done_today)) return;
     const timer = window.setTimeout(() => setConfirmedHousehold(null), 650);
