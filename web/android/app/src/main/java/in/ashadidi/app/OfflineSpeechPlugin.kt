@@ -65,6 +65,15 @@ class OfflineSpeechPlugin : Plugin() {
     private val endEmitted = AtomicBoolean(true)
     private val mutedStreams = mutableListOf<Int>()
     private val unmuteLater = Runnable { muteEarcons(false) }
+    private val unmuteWaiters = mutableListOf<PluginCall>()
+
+    /** Didi's voice plays on the muted media stream too: speech waits here until the streams are back. */
+    @PluginMethod
+    fun whenUnmuted(call: PluginCall) {
+        mainHandler.post {
+            if (mutedStreams.isEmpty()) call.resolve() else unmuteWaiters.add(call)
+        }
+    }
 
     @PluginMethod
     fun isAvailable(call: PluginCall) {
@@ -482,6 +491,8 @@ class OfflineSpeechPlugin : Plugin() {
                 }
             }
             mutedStreams.clear()
+            unmuteWaiters.forEach { it.resolve() }
+            unmuteWaiters.clear()
         }
     }
 

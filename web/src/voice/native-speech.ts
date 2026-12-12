@@ -25,6 +25,7 @@ interface OfflineSpeechPlugin {
     onDevice: boolean;
   }>;
   stop(options?: { cancel?: boolean }): Promise<void>;
+  whenUnmuted(): Promise<void>;
   openOfflinePackSettings(options?: { lang?: string; triggerDownload?: boolean }): Promise<{
     opened: boolean;
     triggeredDownload: boolean;
@@ -42,6 +43,12 @@ const NATIVE_LISTEN_LIMIT_MS = 25_000;
 
 export function isNativeSpeechSupported(): boolean {
   return isNativeApp();
+}
+
+/** Native only: resolves once the recogniser's beep mute is lifted, so Didi's first sound is not clipped. Capped, never hangs. */
+export async function whenUnmuted(): Promise<void> {
+  if (!isNativeApp()) return;
+  await Promise.race([OfflineSpeech.whenUnmuted().catch(() => {}), new Promise((done) => setTimeout(done, 600))]);
 }
 
 export async function checkNativeSpeech(lang = "hi-IN"): Promise<OfflineSpeechAvailability | null> {

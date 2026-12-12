@@ -8,6 +8,7 @@ import { wsApiUrl } from "../api-base";
 import { isGeminiMode, isLocalOnlyMode } from "../engine";
 import { diag } from "./debug";
 import * as classic from "./index";
+import { whenUnmuted } from "./native-speech.ts";
 import { isGarbledTranscript, MIC_AUDIO_CONSTRAINTS } from "./vad";
 
 export { isGarbledTranscript, MIC_AUDIO_CONSTRAINTS } from "./vad";
@@ -161,6 +162,7 @@ function frame(samples: Float32Array) {
 async function play(data: ArrayBuffer) {
   player ??= new AudioContext();
   if (player.state !== "running") await player.resume().catch(() => {});
+  if (!sources.length) await whenUnmuted(); // first chunk only: the recogniser's beep mute must be lifted
   const bytes = new Uint8Array(data);
   let buffer: AudioBuffer;
   if (bytes[0] === 2) {

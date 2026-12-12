@@ -2,7 +2,7 @@ import { apiUrl, isNativeApp } from "../api-base.ts";
 import { isGeminiMode, isLocalOnlyMode, isOnlineForcedMode } from "../engine.ts";
 import { numberWordsHi } from "../nlu/numbers.ts";
 import { diag, isDebugEnabled, updateDiagState } from "./debug.ts";
-import { checkNativeSpeech, nativeListen } from "./native-speech.ts";
+import { checkNativeSpeech, nativeListen, whenUnmuted } from "./native-speech.ts";
 import { AdaptiveVad, isGarbledTranscript, MIC_AUDIO_CONSTRAINTS, MIN_BURST_MS } from "./vad.ts";
 
 export { AdaptiveVad, isGarbledTranscript, MIC_AUDIO_CONSTRAINTS } from "./vad.ts";
@@ -1280,6 +1280,8 @@ export async function speak(speech: string, localAudio?: HTMLAudioElement): Prom
   }
 
   try {
+    await whenUnmuted();
+    if (signal.aborted) return;
     if (localAudio) {
       logPlayed("bulbul (baked line)");
       if (!await playAudio(localAudio, signal)) await clipFallback(speech);
@@ -1525,6 +1527,8 @@ export async function speakOffline(speech: string): Promise<void> {
   const controller = new AbortController();
   speaking = controller;
   try {
+    await whenUnmuted();
+    if (controller.signal.aborted) return;
     const spoken = isLocalOnlyMode() && await playIndicF5(speechText(speech), controller.signal);
     if (!spoken && !controller.signal.aborted) await playClips(speech, controller.signal);
   }
