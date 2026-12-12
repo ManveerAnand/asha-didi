@@ -4,7 +4,9 @@ export type Symptom =
   | "swelling" | "headache" | "blurred_vision" | "bleeding" | "fits" | "high_fever"
   | "severe_abdominal_pain" | "reduced_fetal_movement" | "high_bp" | "fever" | "not_feeding"
   | "fast_breathing" | "cold_body" | "jaundice" | "lethargy" | "umbilical_infection"
-  | "excess_pads" | "foul_discharge" | "maternal_fever" | "low_feeding" | "low_urine" | "very_low_weight" | "chest_indrawing";
+  | "excess_pads" | "foul_discharge" | "maternal_fever" | "low_feeding" | "low_urine" | "very_low_weight" | "chest_indrawing"
+  | "low_bp" | "severe_anaemia" | "breathlessness" | "persistent_vomiting" | "water_leaking" | "heavy_bleeding"
+  | "baby_fits" | "weak_cry" | "baby_bleeding" | "cord_bleeding" | "many_pustules" | "eye_pus";
 export type Service = "ifa_tablets" | "tt_injection" | "bp_check" | "weight_check"
   | "vaccine_given" | "fp_counselling" | "fp_service_done" | "referral_slip";
 export type ClaimCode = "JSY_ANC" | "JSY_DELIVERY" | "HRP_VISIT" | "HRP_OUTCOME" | "HBNC" | "HBYC"
@@ -253,6 +255,8 @@ export interface DangerRule extends SpokenText {
   any_of: Symptom[];
   max_child_age_days: number | null;
   min_child_age_days?: number;
+  /** The official document and page the rule comes from. */
+  source?: string;
 }
 
 export interface RuleData {

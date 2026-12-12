@@ -1864,6 +1864,18 @@ const SYMPTOMS: Record<Symptom, Tri> = {
   low_urine: ["6 से कम बार पेशाब", "6 se kam baar peshab", "Fewer than 6 wet diapers/day"],
   very_low_weight: ["वज़न 1.8 किलो से कम", "Wajan 1.8 kg se kam", "Weight under 1.8 kg"],
   chest_indrawing: ["पसली चलना", "Pasli chalna", "Chest indrawing"],
+  low_bp: ["बीपी बहुत कम", "BP bahut kam", "Very low BP"],
+  severe_anaemia: ["खून की बहुत कमी (Hb 7 से कम)", "Khoon ki bahut kami (Hb 7 se kam)", "Severe anaemia (Hb under 7)"],
+  breathlessness: ["साँस लेने में तकलीफ़", "Saans lene mein takleef", "Difficulty breathing"],
+  persistent_vomiting: ["बार बार उल्टी", "Baar baar ulti", "Repeated vomiting"],
+  water_leaking: ["पानी टूटकर बहना", "Paani toot kar behna", "Water leaking"],
+  heavy_bleeding: ["बहुत ज़्यादा खून", "Bahut zyada khoon", "Heavy bleeding"],
+  baby_fits: ["बच्चे को दौरे", "Bachche ko daure", "Baby fits"],
+  weak_cry: ["रोना कमज़ोर या बंद", "Rona kamzor ya band", "Weak or no cry"],
+  baby_bleeding: ["नाक, मुँह या पॉटी से खून", "Naak, munh ya potty se khoon", "Bleeding from nose, mouth or stool"],
+  cord_bleeding: ["नाल से खून", "Naal se khoon", "Cord bleeding"],
+  many_pustules: ["बहुत फुंसियाँ या बड़ा फोड़ा", "Bahut phunsiyan ya bada phoda", "Many pustules or big boil"],
+  eye_pus: ["आँख में पीप", "Aankh mein peep", "Pus in the eye"],
 };
 
 const SERVICES: Record<Service, Tri> = {

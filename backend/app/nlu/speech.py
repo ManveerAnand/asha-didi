@@ -34,6 +34,18 @@ _SYMPTOM_LABELS = {
     "low_urine": ("6 se kam baar peshab", "छह से कम बार पेशाब"),
     "very_low_weight": ("wajan 1.8 kilo se kam", "वज़न एक पॉइंट आठ किलो से कम"),
     "chest_indrawing": ("pasli chalna", "पसली चलना"),
+    "low_bp": ("BP bahut kam", "बीपी बहुत कम"),
+    "severe_anaemia": ("Hb 7 se kam", "एचबी सात से कम"),
+    "breathlessness": ("saans lene mein takleef", "साँस लेने में तकलीफ़"),
+    "persistent_vomiting": ("baar baar ulti", "बार बार उल्टी"),
+    "water_leaking": ("paani toot kar behna", "पानी टूटकर बहना"),
+    "heavy_bleeding": ("bahut zyada khoon", "बहुत ज़्यादा खून"),
+    "baby_fits": ("bachche ko daure", "बच्चे को दौरे"),
+    "weak_cry": ("rona kamzor", "रोना कमज़ोर"),
+    "baby_bleeding": ("naak, munh ya potty se khoon", "नाक, मुँह या पॉटी से खून"),
+    "cord_bleeding": ("naal se khoon", "नाल से खून"),
+    "many_pustules": ("bahut phunsiyan", "बहुत फुंसियाँ"),
+    "eye_pus": ("aankh mein peep", "आँख में पीप"),
 }
 _SERVICE_LABELS = {
     "ifa_tablets": ("iron ki goli di", "आयरन की गोली दी"),
@@ -207,6 +219,66 @@ _SYMPTOM_CLAUSES = {
         "bachche ki pasli chal rahi hai", "बच्चे की पसली चल रही है",
         "pasli bhi chal rahi hai", "पसली भी चल रही है",
         "pasli nahi chal rahi", "पसली नहीं चल रही", "baby",
+    ),
+    "low_bp": (
+        "BP bahut kam hai", "बीपी बहुत कम है",
+        "BP bhi bahut kam hai", "बीपी भी बहुत कम है",
+        "BP theek hai", "बीपी ठीक है", "bare",
+    ),
+    "severe_anaemia": (
+        "khoon ki bahut kami hai", "खून की बहुत कमी है",
+        "khoon ki bahut kami bhi hai", "खून की बहुत कमी भी है",
+        "khoon ki kami nahi hai", "खून की कमी नहीं है", "mother",
+    ),
+    "breathlessness": (
+        "saans lene mein takleef hai", "साँस लेने में तकलीफ़ है",
+        "saans lene mein takleef bhi hai", "साँस लेने में तकलीफ़ भी है",
+        "saans lene mein takleef nahi hai", "साँस लेने में तकलीफ़ नहीं है", "ko",
+    ),
+    "persistent_vomiting": (
+        "baar baar ulti ho rahi hai", "बार बार उल्टी हो रही है",
+        "baar baar ulti bhi ho rahi hai", "बार बार उल्टी भी हो रही है",
+        "baar baar ulti nahi ho rahi", "बार बार उल्टी नहीं हो रही", "ko",
+    ),
+    "water_leaking": (
+        "paani toot kar beh raha hai", "पानी टूटकर बह रहा है",
+        "paani toot kar bhi beh raha hai", "पानी टूटकर भी बह रहा है",
+        "paani nahi beh raha", "पानी नहीं बह रहा", "ko",
+    ),
+    "heavy_bleeding": (
+        "bahut zyada khoon aa raha hai", "बहुत ज़्यादा खून आ रहा है",
+        "bahut zyada khoon bhi aa raha hai", "बहुत ज़्यादा खून भी आ रहा है",
+        "zyada khoon nahi aa raha", "ज़्यादा खून नहीं आ रहा", "ko",
+    ),
+    "baby_fits": (
+        "bachche ko daure pad rahe hain", "बच्चे को दौरे पड़ रहे हैं",
+        "bachche ko daure bhi pad rahe hain", "बच्चे को दौरे भी पड़ रहे हैं",
+        "daure nahi pad rahe", "दौरे नहीं पड़ रहे", "baby",
+    ),
+    "weak_cry": (
+        "bachche ka rona kamzor hai", "बच्चे का रोना कमज़ोर है",
+        "rona bhi kamzor hai", "रोना भी कमज़ोर है",
+        "rona theek hai", "रोना ठीक है", "baby",
+    ),
+    "baby_bleeding": (
+        "bachche ki naak, munh ya potty se khoon aa raha hai", "बच्चे की नाक, मुँह या पॉटी से खून आ रहा है",
+        "naak, munh ya potty se khoon bhi aa raha hai", "नाक, मुँह या पॉटी से खून भी आ रहा है",
+        "khoon nahi aa raha", "खून नहीं आ रहा", "baby",
+    ),
+    "cord_bleeding": (
+        "naal se khoon aa raha hai", "नाल से खून आ रहा है",
+        "naal se khoon bhi aa raha hai", "नाल से खून भी आ रहा है",
+        "naal se khoon nahi aa raha", "नाल से खून नहीं आ रहा", "bare",
+    ),
+    "many_pustules": (
+        "bachche ke badan par bahut phunsiyan hain", "बच्चे के बदन पर बहुत फुंसियाँ हैं",
+        "bahut phunsiyan bhi hain", "बहुत फुंसियाँ भी हैं",
+        "phunsiyan nahi hain", "फुंसियाँ नहीं हैं", "baby",
+    ),
+    "eye_pus": (
+        "bachche ki aankh mein peep hai", "बच्चे की आँख में पीप है",
+        "aankh mein peep bhi hai", "आँख में पीप भी है",
+        "aankh mein peep nahi hai", "आँख में पीप नहीं है", "baby",
     ),
 }
 
@@ -502,6 +574,13 @@ def _active_danger(fields: dict) -> tuple[str | None, list[str], str]:
             return "severe_abdominal_pain", ["severe_abdominal_pain"], "phc"
         if "reduced_fetal_movement" in sym_set:
             return "reduced_fetal_movement", ["reduced_fetal_movement"], "phc"
+        if "low_bp" in sym_set:
+            return "low_bp", ["low_bp"], "phc"
+        if "headache" in sym_set and "blurred_vision" in sym_set:
+            return "headache_blurred", ["headache", "blurred_vision"], "phc"
+        for code in ("severe_anaemia", "breathlessness", "persistent_vomiting", "water_leaking"):
+            if code in sym_set:
+                return code, [code], "phc"
     elif visit_type in {"HBNC", "IMMUNISATION"}:
         # Postpartum mother danger rules (HBNC checks both mother and baby).
         if visit_type == "HBNC":
@@ -515,6 +594,21 @@ def _active_danger(fields: dict) -> tuple[str | None, list[str], str]:
             if "foul_discharge" in sym_set and (sym_set & {"maternal_fever", "high_fever", "fever"}):
                 consumed = [c for c in ("foul_discharge", "maternal_fever", "high_fever", "fever") if c in sym_set]
                 return "pnc_sepsis", consumed, "phc"
+            if "heavy_bleeding" in sym_set:
+                return "heavy_bleeding", ["heavy_bleeding"], "phc"
+            if "high_bp" in sym_set:
+                return "pnc_high_bp", ["high_bp"], "phc"
+            for code in ("low_bp", "severe_anaemia", "breathlessness"):
+                if code in sym_set:
+                    return code, [code], "phc"
+            if "severe_abdominal_pain" in sym_set:
+                return "pnc_abdominal_pain", ["severe_abdominal_pain"], "phc"
+            if "headache" in sym_set and "blurred_vision" in sym_set:
+                return "headache_blurred", ["headache", "blurred_vision"], "phc"
+        # Newborn danger signs that have no reading behind them.
+        for code in ("baby_fits", "weak_cry", "baby_bleeding", "cord_bleeding"):
+            if code in sym_set:
+                return code, [code], "phc"
         # Newborn danger rules.
         if "chest_indrawing" in sym_set:
             return "chest_indrawing", ["chest_indrawing"], "sncu"
@@ -536,9 +630,36 @@ def _active_danger(fields: dict) -> tuple[str | None, list[str], str]:
             return "umbilical_infection", ["umbilical_infection"], "phc"
         if "jaundice" in sym_set and age is not None and (age <= 1 or 14 <= age <= 42):
             return "jaundice", ["jaundice"], "phc"
+        if "persistent_vomiting" in sym_set:
+            return "baby_vomiting", ["persistent_vomiting"], "phc"
+        for code in ("many_pustules", "eye_pus"):
+            if code in sym_set:
+                return code, [code], "phc"
         if "low_urine" in sym_set:
             return "low_urine", ["low_urine"], "counsel"
     return None, [], ""
+
+
+# Danger kinds that need no reading: (the rule's first sentence, without "khatre ka sanket hai", who is sent to the PHC).
+# The finding is word for word the first sentence of the rule in data/danger_rules.json, so the baked clip is reused.
+_RULE_LEADS = {
+    "low_bp": ("BP bahut kam hona", "बीपी बहुत कम होना", "mother"),
+    "pnc_high_bp": ("Prasav ke baad BP zyada hona", "प्रसव के बाद बीपी ज़्यादा होना", "mother"),
+    "severe_anaemia": ("Hb 7 se kam hona", "एचबी सात से कम होना", "mother"),
+    "breathlessness": ("Saans lene mein takleef", "साँस लेने में तकलीफ़", "mother"),
+    "persistent_vomiting": ("Har baar ulti ho jana", "हर बार उल्टी हो जाना", "mother"),
+    "water_leaking": ("Pregnancy mein paani toot kar behna", "गर्भावस्था में पानी टूटकर बहना", "mother"),
+    "headache_blurred": ("Sir dard ke saath dhundhla dikhna", "सिर दर्द के साथ धुंधला दिखना", "mother"),
+    "pnc_abdominal_pain": ("Prasav ke baad pet mein tez dard", "प्रसव के बाद पेट में तेज़ दर्द", "mother"),
+    "heavy_bleeding": ("Prasav ke baad bahut zyada khoon aana", "प्रसव के बाद बहुत ज़्यादा खून आना", "mother"),
+    "baby_fits": ("Bachche ko daure padna", "बच्चे को दौरे पड़ना", "baby"),
+    "weak_cry": ("Bachche ka rona kamzor ya band hona", "बच्चे का रोना कमज़ोर या बंद होना", "baby"),
+    "baby_vomiting": ("Bachche ko baar baar ulti hona", "बच्चे को बार बार उल्टी होना", "baby"),
+    "baby_bleeding": ("Bachche ki naak munh ya potty se khoon aana", "बच्चे की नाक मुँह या पॉटी से खून आना", "baby"),
+    "cord_bleeding": ("Naal se khoon aana", "नाल से खून आना", "baby"),
+    "many_pustules": ("Bachche ke badan par bahut phunsiyan ya bada phoda", "बच्चे के बदन पर बहुत फुंसियाँ या बड़ा फोड़ा", "baby"),
+    "eye_pus": ("Bachche ki aankh mein peep", "बच्चे की आँख में पीप", "baby"),
+}
 
 
 def _danger_lead(kind: str, person: dict, readings: dict) -> tuple[tuple[str, str], tuple[str, str], set[str]]:
@@ -573,6 +694,13 @@ def _danger_lead(kind: str, person: dict, readings: dict) -> tuple[tuple[str, st
         if not has_name:
             return ("Bachcha", "बच्चा")
         return (ref_ro, ref_hi) if is_child else (f"{ref_ro} ka bachcha", f"{ref_hi} का बच्चा")
+
+    if kind in _RULE_LEADS:
+        cond_ro, cond_hi, who = _RULE_LEADS[kind]
+        sign = (" khatre ka sanket hai", " ख़तरे का संकेत है")
+        ko_ro, ko_hi = mother_ko() if who == "mother" else baby_ko()
+        action = (f"{ko_ro} aaj hi PHC le jaiye", f"{ko_hi} आज ही पीएचसी ले जाइए")
+        return (f"{cond_ro}{sign[0]}", f"{cond_hi}{sign[1]}"), action, consumed_readings
 
     if kind == "high_bp":
         ka_ro, ka_hi = mother_ka()

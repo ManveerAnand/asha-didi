@@ -80,9 +80,11 @@ export const symptomLabel = (symptom: Symptom) => symptomLabelText(symptom);
 export const serviceLabel = (service: Service) => serviceLabelText(service);
 
 export const symptomGroups: Partial<Record<VisitType, Symptom[]>> = {
-  ANC: ["swelling", "headache", "blurred_vision", "bleeding", "fits", "high_fever", "severe_abdominal_pain", "reduced_fetal_movement", "high_bp"],
+  ANC: ["swelling", "headache", "blurred_vision", "bleeding", "fits", "high_fever", "severe_abdominal_pain", "reduced_fetal_movement", "high_bp",
+    "low_bp", "severe_anaemia", "breathlessness", "persistent_vomiting", "water_leaking"],
   HBNC: ["fever", "not_feeding", "low_feeding", "low_urine", "fast_breathing", "chest_indrawing", "cold_body", "jaundice",
-    "lethargy", "umbilical_infection", "very_low_weight", "excess_pads", "foul_discharge", "maternal_fever"],
+    "lethargy", "umbilical_infection", "very_low_weight", "excess_pads", "foul_discharge", "maternal_fever",
+    "heavy_bleeding", "breathlessness", "persistent_vomiting", "baby_fits", "weak_cry", "baby_bleeding", "cord_bleeding", "many_pustules", "eye_pus"],
 };
 symptomGroups.IMMUNISATION = symptomGroups.HBNC;
 

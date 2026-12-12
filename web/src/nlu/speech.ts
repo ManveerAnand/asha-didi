@@ -31,6 +31,18 @@ const SYMPTOM_LABELS: Record<string, [string, string]> = {
   low_urine: ["6 se kam baar peshab", "छह से कम बार पेशाब"],
   very_low_weight: ["wajan 1.8 kilo se kam", "वज़न एक पॉइंट आठ किलो से कम"],
   chest_indrawing: ["pasli chalna", "पसली चलना"],
+  low_bp: ["BP bahut kam", "बीपी बहुत कम"],
+  severe_anaemia: ["Hb 7 se kam", "एचबी सात से कम"],
+  breathlessness: ["saans lene mein takleef", "साँस लेने में तकलीफ़"],
+  persistent_vomiting: ["baar baar ulti", "बार बार उल्टी"],
+  water_leaking: ["paani toot kar behna", "पानी टूटकर बहना"],
+  heavy_bleeding: ["bahut zyada khoon", "बहुत ज़्यादा खून"],
+  baby_fits: ["bachche ko daure", "बच्चे को दौरे"],
+  weak_cry: ["rona kamzor", "रोना कमज़ोर"],
+  baby_bleeding: ["naak, munh ya potty se khoon", "नाक, मुँह या पॉटी से खून"],
+  cord_bleeding: ["naal se khoon", "नाल से खून"],
+  many_pustules: ["bahut phunsiyan", "बहुत फुंसियाँ"],
+  eye_pus: ["aankh mein peep", "आँख में पीप"],
 };
 
 const VISIT_LABELS: Record<string, [string, string]> = {
@@ -189,6 +201,66 @@ const SYMPTOM_CLAUSES: Record<string, SymptomClause> = {
     "pasli bhi chal rahi hai", "पसली भी चल रही है",
     "pasli nahi chal rahi", "पसली नहीं चल रही", "baby",
   ],
+  low_bp: [
+    "BP bahut kam hai", "बीपी बहुत कम है",
+    "BP bhi bahut kam hai", "बीपी भी बहुत कम है",
+    "BP theek hai", "बीपी ठीक है", "bare",
+  ],
+  severe_anaemia: [
+    "khoon ki bahut kami hai", "खून की बहुत कमी है",
+    "khoon ki bahut kami bhi hai", "खून की बहुत कमी भी है",
+    "khoon ki kami nahi hai", "खून की कमी नहीं है", "mother",
+  ],
+  breathlessness: [
+    "saans lene mein takleef hai", "साँस लेने में तकलीफ़ है",
+    "saans lene mein takleef bhi hai", "साँस लेने में तकलीफ़ भी है",
+    "saans lene mein takleef nahi hai", "साँस लेने में तकलीफ़ नहीं है", "ko",
+  ],
+  persistent_vomiting: [
+    "baar baar ulti ho rahi hai", "बार बार उल्टी हो रही है",
+    "baar baar ulti bhi ho rahi hai", "बार बार उल्टी भी हो रही है",
+    "baar baar ulti nahi ho rahi", "बार बार उल्टी नहीं हो रही", "ko",
+  ],
+  water_leaking: [
+    "paani toot kar beh raha hai", "पानी टूटकर बह रहा है",
+    "paani toot kar bhi beh raha hai", "पानी टूटकर भी बह रहा है",
+    "paani nahi beh raha", "पानी नहीं बह रहा", "ko",
+  ],
+  heavy_bleeding: [
+    "bahut zyada khoon aa raha hai", "बहुत ज़्यादा खून आ रहा है",
+    "bahut zyada khoon bhi aa raha hai", "बहुत ज़्यादा खून भी आ रहा है",
+    "zyada khoon nahi aa raha", "ज़्यादा खून नहीं आ रहा", "ko",
+  ],
+  baby_fits: [
+    "bachche ko daure pad rahe hain", "बच्चे को दौरे पड़ रहे हैं",
+    "bachche ko daure bhi pad rahe hain", "बच्चे को दौरे भी पड़ रहे हैं",
+    "daure nahi pad rahe", "दौरे नहीं पड़ रहे", "baby",
+  ],
+  weak_cry: [
+    "bachche ka rona kamzor hai", "बच्चे का रोना कमज़ोर है",
+    "rona bhi kamzor hai", "रोना भी कमज़ोर है",
+    "rona theek hai", "रोना ठीक है", "baby",
+  ],
+  baby_bleeding: [
+    "bachche ki naak, munh ya potty se khoon aa raha hai", "बच्चे की नाक, मुँह या पॉटी से खून आ रहा है",
+    "naak, munh ya potty se khoon bhi aa raha hai", "नाक, मुँह या पॉटी से खून भी आ रहा है",
+    "khoon nahi aa raha", "खून नहीं आ रहा", "baby",
+  ],
+  cord_bleeding: [
+    "naal se khoon aa raha hai", "नाल से खून आ रहा है",
+    "naal se khoon bhi aa raha hai", "नाल से खून भी आ रहा है",
+    "naal se khoon nahi aa raha", "नाल से खून नहीं आ रहा", "bare",
+  ],
+  many_pustules: [
+    "bachche ke badan par bahut phunsiyan hain", "बच्चे के बदन पर बहुत फुंसियाँ हैं",
+    "bahut phunsiyan bhi hain", "बहुत फुंसियाँ भी हैं",
+    "phunsiyan nahi hain", "फुंसियाँ नहीं हैं", "baby",
+  ],
+  eye_pus: [
+    "bachche ki aankh mein peep hai", "बच्चे की आँख में पीप है",
+    "aankh mein peep bhi hai", "आँख में पीप भी है",
+    "aankh mein peep nahi hai", "आँख में पीप नहीं है", "baby",
+  ],
 };
 
 type ServiceGrammar = ["dative" | "poss_m" | "state_f", string, string, string, string, string, string];
@@ -320,6 +392,25 @@ function personRef(fields: Fields, household: NluHousehold | null): PersonRef {
   return { hasName: true, isChildNamed: false, refRo: `${firstRo} ji`, refHi: `${firstHi} जी` };
 }
 
+const RULE_LEADS: Record<string, [string, string, "mother" | "baby"]> = {
+  low_bp: ["BP bahut kam hona", "बीपी बहुत कम होना", "mother"],
+  pnc_high_bp: ["Prasav ke baad BP zyada hona", "प्रसव के बाद बीपी ज़्यादा होना", "mother"],
+  severe_anaemia: ["Hb 7 se kam hona", "एचबी सात से कम होना", "mother"],
+  breathlessness: ["Saans lene mein takleef", "साँस लेने में तकलीफ़", "mother"],
+  persistent_vomiting: ["Har baar ulti ho jana", "हर बार उल्टी हो जाना", "mother"],
+  water_leaking: ["Pregnancy mein paani toot kar behna", "गर्भावस्था में पानी टूटकर बहना", "mother"],
+  headache_blurred: ["Sir dard ke saath dhundhla dikhna", "सिर दर्द के साथ धुंधला दिखना", "mother"],
+  pnc_abdominal_pain: ["Prasav ke baad pet mein tez dard", "प्रसव के बाद पेट में तेज़ दर्द", "mother"],
+  heavy_bleeding: ["Prasav ke baad bahut zyada khoon aana", "प्रसव के बाद बहुत ज़्यादा खून आना", "mother"],
+  baby_fits: ["Bachche ko daure padna", "बच्चे को दौरे पड़ना", "baby"],
+  weak_cry: ["Bachche ka rona kamzor ya band hona", "बच्चे का रोना कमज़ोर या बंद होना", "baby"],
+  baby_vomiting: ["Bachche ko baar baar ulti hona", "बच्चे को बार बार उल्टी होना", "baby"],
+  baby_bleeding: ["Bachche ki naak munh ya potty se khoon aana", "बच्चे की नाक मुँह या पॉटी से खून आना", "baby"],
+  cord_bleeding: ["Naal se khoon aana", "नाल से खून आना", "baby"],
+  many_pustules: ["Bachche ke badan par bahut phunsiyan ya bada phoda", "बच्चे के बदन पर बहुत फुंसियाँ या बड़ा फोड़ा", "baby"],
+  eye_pus: ["Bachche ki aankh mein peep", "बच्चे की आँख में पीप", "baby"],
+};
+
 function activeDanger(fields: Fields): [string | null, string[], string] {
   const visitType = fields.visit_type;
   const symptoms = fields.symptoms ?? [];
@@ -336,6 +427,11 @@ function activeDanger(fields: Fields): [string | null, string[], string] {
     if (symSet.has("high_fever")) return ["high_fever", ["high_fever"], "phc"];
     if (symSet.has("severe_abdominal_pain")) return ["severe_abdominal_pain", ["severe_abdominal_pain"], "phc"];
     if (symSet.has("reduced_fetal_movement")) return ["reduced_fetal_movement", ["reduced_fetal_movement"], "phc"];
+    if (symSet.has("low_bp")) return ["low_bp", ["low_bp"], "phc"];
+    if (symSet.has("headache") && symSet.has("blurred_vision")) return ["headache_blurred", ["headache", "blurred_vision"], "phc"];
+    for (const code of ["severe_anaemia", "breathlessness", "persistent_vomiting", "water_leaking"]) {
+      if (symSet.has(code)) return [code, [code], "phc"];
+    }
   } else if (visitType === "HBNC" || visitType === "IMMUNISATION") {
     if (visitType === "HBNC") {
       if (symSet.has("fits")) return ["pnc_fits", ["fits"], "phc"];
@@ -346,6 +442,17 @@ function activeDanger(fields: Fields): [string | null, string[], string] {
       if (symSet.has("foul_discharge") && (symSet.has("maternal_fever") || symSet.has("high_fever") || symSet.has("fever"))) {
         return ["pnc_sepsis", ["foul_discharge", "maternal_fever", "high_fever", "fever"].filter((c) => symSet.has(c)), "phc"];
       }
+      if (symSet.has("heavy_bleeding")) return ["heavy_bleeding", ["heavy_bleeding"], "phc"];
+      if (symSet.has("high_bp")) return ["pnc_high_bp", ["high_bp"], "phc"];
+      for (const code of ["low_bp", "severe_anaemia", "breathlessness"]) {
+        if (symSet.has(code)) return [code, [code], "phc"];
+      }
+      if (symSet.has("severe_abdominal_pain")) return ["pnc_abdominal_pain", ["severe_abdominal_pain"], "phc"];
+      if (symSet.has("headache") && symSet.has("blurred_vision")) return ["headache_blurred", ["headache", "blurred_vision"], "phc"];
+    }
+    // Newborn danger signs that have no reading behind them.
+    for (const code of ["baby_fits", "weak_cry", "baby_bleeding", "cord_bleeding"]) {
+      if (symSet.has(code)) return [code, [code], "phc"];
     }
     if (symSet.has("chest_indrawing")) return ["chest_indrawing", ["chest_indrawing"], "sncu"];
     if (symSet.has("very_low_weight")) return ["very_low_weight", ["very_low_weight"], "sncu"];
@@ -357,6 +464,10 @@ function activeDanger(fields: Fields): [string | null, string[], string] {
     if (symSet.has("lethargy")) return ["lethargy", ["lethargy"], "phc"];
     if (symSet.has("umbilical_infection")) return ["umbilical_infection", ["umbilical_infection"], "phc"];
     if (symSet.has("jaundice") && age !== null && (age <= 1 || (age >= 14 && age <= 42))) return ["jaundice", ["jaundice"], "phc"];
+    if (symSet.has("persistent_vomiting")) return ["baby_vomiting", ["persistent_vomiting"], "phc"];
+    for (const code of ["many_pustules", "eye_pus"]) {
+      if (symSet.has(code)) return [code, [code], "phc"];
+    }
     if (symSet.has("low_urine")) return ["low_urine", ["low_urine"], "counsel"];
   }
   return [null, [], ""];
@@ -376,6 +487,17 @@ function dangerLead(
   const babyKa = (): [string, string] => !hasName ? ["Bachche ka", "बच्चे का"] : isChildNamed ? [`${refRo} ka`, `${refHi} का`] : [`${refRo} ke bachche ka`, `${refHi} के बच्चे का`];
   const babyKi = (): [string, string] => !hasName ? ["Bachche ki", "बच्चे की"] : isChildNamed ? [`${refRo} ki`, `${refHi} की`] : [`${refRo} ke bachche ki`, `${refHi} के बच्चे की`];
   const babyNom = (): [string, string] => !hasName ? ["Bachcha", "बच्चा"] : isChildNamed ? [refRo, refHi] : [`${refRo} ka bachcha`, `${refHi} का बच्चा`];
+
+  const lead = RULE_LEADS[kind];
+  if (lead) {
+    const [condRo, condHi, who] = lead;
+    const [koRo, koHi] = who === "mother" ? motherKo() : babyKo();
+    return [
+      [`${condRo} khatre ka sanket hai`, `${condHi} ख़तरे का संकेत है`],
+      [`${koRo} aaj hi PHC le jaiye`, `${koHi} आज ही पीएचसी ले जाइए`],
+      consumed,
+    ];
+  }
 
   if (kind === "high_bp") {
     const [kaRo, kaHi] = motherKa();
