@@ -1396,7 +1396,7 @@ export async function cacheNameClips(names: string[], maxFetches = MAX_NAME_CLIP
       if (fetched >= maxFetches) break;
       if (await cache.match(nameUrl(name))) continue;
       if (fetched > 0) await new Promise((resolve) => window.setTimeout(resolve, NAME_CLIP_THROTTLE_MS));
-      if (!navigator.onLine || sarvamOutOfCredits()) return;
+      if (!navigator.onLine || sarvamOutOfCredits() || isLocalOnlyMode()) return; // switched to local-only mid-way
       const response = await fetch(apiUrl("/api/tts"), {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: name, lang: "hi-IN" }), signal: AbortSignal.timeout(15_000),
