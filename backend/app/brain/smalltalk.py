@@ -3,7 +3,9 @@
 These are answered by rules, never by the model, so that the same question always gets the same
 shape of answer. The answer is built from the same /api/today list the screen shows, in the same order.
 """
+import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from app import routes
 from app.db import connect
@@ -60,6 +62,59 @@ SMALL = lex.normalized_set(
     "दीदी जी आप तुम तू सब ठीक है हैं हो बा बाटे और अच्छा बहुत ओके तो"
 )
 OPEN_STATES = ("duplicate", "switch_visit", "pending", "new_household")
+ABOUT = json.loads((Path(__file__).parents[1] / "data" / "about.json").read_text(encoding="utf-8"))["topics"]
+# Most specific first: "kahan galti ho sakti hai" is limits, not an introduction.
+ABOUT_ORDER = ("medicine", "limits", "reliable", "offline", "privacy", "danger", "money", "supervisor", "how", "intro")
+SLEEP = (
+    "so jao|so jaiye|so jaao|sojao|aaram karo|aaram kijiye|aram karo|aaram kar lo|rest now|rest karo|you can rest|"
+    "take rest|go to sleep|sleep now|good night|सो जाओ|सो जाइए|सो जाइये|आराम करो|आराम कीजिए|आराम कर लो|गुड नाइट"
+)
+# "Thank you for your help, Asha Didi": thanks plus only these words is still just thanks.
+THANKS_WORDS = lex.normalized_set(
+    "thank thanks you u for your help so much very bahut dhanyawad dhanyavad shukriya asha aasha madad ke liye "
+    "aapki apki aapka karne aaj sab आशा मदद के लिए आपकी आपका करने आज सब बहुत धन्यवाद शुक्रिया थैंक यू"
+)
+
+
+def about_topic(transcript, households=()):
+    """A question about Didi herself, an ask to rest, or plain thanks; None for anything about the work."""
+    words = lex.tokenize(transcript)
+    tokens = {lex.normalize_token(word) for word in words if word != "|"}
+    names = {lex.normalize_token(word) for h in households for key in ("name", "name_hi")
+             for word in lex.tokenize(h.get(key) or "")} - SMALL
+    if not tokens or tokens & names or any(ch.isdigit() for ch in transcript):
+        return None
+    if lex.contains(words, SLEEP):
+        return "sleep"
+    if lex.contains(words, THANKS) and tokens <= THANKS_WORDS | SMALL:
+        return "thanks"
+    if classify(transcript) in {"log_visit", "hisaab", "cancel"} or household_question(transcript):
+        return None
+    return next((topic for topic in ABOUT_ORDER if lex.contains(words, ABOUT[topic]["match"])), None)
+
+
+THANKS_REPLIES = (("Khushi hui!", "ख़ुशी हुई!"), ("Hamesha!", "हमेशा!"), ("Koi baat nahi.", "कोई बात नहीं।"))
+
+
+def about_reply(turn, topic):
+    if topic == "sleep":
+        turn.say_silent(expect_reply=False)
+        turn.actions.append({"type": "sleep"})
+        return
+    used = turn.state.setdefault("about_used", {})
+    if topic == "thanks":
+        last = used.get("thanks", -1)
+        used["thanks"] = (last + 1) % len(THANKS_REPLIES)
+        turn.say(pair(*THANKS_REPLIES[used["thanks"]]), {"type": "nod"})
+        return
+    entry = ABOUT[topic]
+    used[topic] = (used.get(topic, -1) + 1) % len(entry["variants"])  # rotate: never the same line twice running
+    line = pair(*entry["variants"][used[topic]])
+    if topic == "intro":
+        status, _ = summary(routes.today())  # one live fact: she knows today's work
+        line = join(line, status)
+    turn.say(line, {"type": "show_about", "topic": topic, "card": entry["card"], "points": entry["points"]},
+             expect_reply=True)
 
 
 def kind(transcript, households=()):

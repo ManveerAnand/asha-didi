@@ -110,6 +110,10 @@ Never compute money yourself, infer a danger rule, diagnose, recommend drugs, or
 The software writes read-backs and safety/money decisions after write tools run.
 Do not repeat a tool after it succeeded. Correct rejected tool arguments or ask one clear question."""
 
+# Questions about Didi herself ("aap kaise kaam karti ho", "agar galti ho to?") are answered only from these facts.
+SYSTEM += "\n\nABOUT YOURSELF (answer questions about ASHA Didi ONLY from these facts, 1-2 short Hindi sentences, never boast):\n" + "\n".join(
+    f"- {fact}" for entry in smalltalk.ABOUT.values() for fact in entry["facts"])
+
 
 _DIDI_RE = re.compile(r"(?:^|[\s,।.!?])(?:didi|दीदी)(?:$|[\s,।.!?])", re.I)
 _GREETING_WORDS_RE = re.compile(r"\b(?:namaste|namaskar|suprabhat|shubh sandhya)\b|नमस्ते|नमस्कार|सुप्रभात|शुभ संध्या", re.I)
@@ -460,6 +464,13 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
 
     # Greetings, holds, and (offline/local-only) "what next" get deterministic replies.
     # When an online model is available, let "next_work" questions go to the model for grounded natural Q&A.
+    # Questions about Didi herself, rest and thanks: fixed, rotating replies from about.json (never the model).
+    topic = smalltalk.about_topic(transcript, households)
+    if topic and not any(state.get(key) for key in smalltalk.OPEN_STATES) and (draft is None or topic == "sleep"):
+        turn = make_turn("rules")
+        await asyncio.to_thread(smalltalk.about_reply, turn, topic)
+        return turn
+
     opener = smalltalk.kind(transcript, households)
     if smalltalk.applies(opener, state, draft) and not (available_providers and opener == "next_work"):
         turn = make_turn("rules")

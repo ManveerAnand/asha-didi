@@ -76,6 +76,7 @@ def test_next_work_over_an_open_draft_resumes_it(client):
 
 
 def test_thanks_and_goodbye_are_fixed(client):
-    assert say(client, "dhanyawad")["reply"]["text"] == "Koi baat nahi! Aur kuch?"
+    from app.brain.smalltalk import THANKS_REPLIES
+    assert say(client, "dhanyawad")["reply"]["text"] in {text for text, _ in THANKS_REPLIES}
     bye = say(client, "bye")
     assert bye["reply"]["text"].startswith("Theek hai, phir milte hain. Aaj") and not bye["expect_reply"]
