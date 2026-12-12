@@ -9,6 +9,7 @@ import { isGeminiMode, isLocalOnlyMode } from "../engine";
 import { diag } from "./debug";
 import * as classic from "./index";
 import { whenUnmuted } from "./native-speech.ts";
+import { playback, resetPlayback } from "../speech-meter";
 import { isGarbledTranscript, MIC_AUDIO_CONSTRAINTS } from "./vad";
 
 export { isGarbledTranscript, MIC_AUDIO_CONSTRAINTS } from "./vad";
@@ -44,6 +45,7 @@ let capture: { stream: MediaStream; context: AudioContext } | undefined;
 let player: AudioContext | undefined;
 let sources: AudioBufferSourceNode[] = [];
 let playEnd = 0;
+let firstAt = 0; // when the first chunk of this reply starts, on the player's clock
 let playing = Promise.resolve(); // decodes run in arrival order; speech_end waits behind them
 let gate: "idle" | "listen" | "speak" = "idle";
 let speakStartedAt = 0;
@@ -88,6 +90,7 @@ const WORKLET = `registerProcessor("pcm-tap", class extends AudioWorkletProcesso
 });`;
 
 function beginSpeech() {
+  resetPlayback();
   gate = "speak";
   speakStartedAt = performance.now();
   speakFloor = Math.max(0.015, floor * 2);
@@ -183,7 +186,9 @@ async function play(data: ArrayBuffer) {
     classic.logPlayed("bulbul (duplex)");
   }
   source.start(at);
+  if (!sources.length && !playEnd) { firstAt = at; playback.start = performance.now() + (at - player.currentTime) * 1000; }
   playEnd = at + buffer.duration;
+  playback.queued = playEnd - firstAt;
   sources.push(source);
   source.onended = () => { sources = sources.filter((item) => item !== source); };
 }
@@ -277,6 +282,7 @@ async function open(): Promise<WebSocket> {
           return;
         }
         void playing.then(() => {
+          playback.done = true;
           const wait = player && playEnd ? Math.max(0, (playEnd - player.currentTime) * 1000) : 0;
           setTimeout(() => speechDone?.(false), wait);
         });
