@@ -94,13 +94,9 @@ def heading(page, name):
 
 
 async def open_camera(page):
-    """The intro plays before every first scan: one tap wakes her, the next skips to the camera ask."""
+    """The intro no longer plays on its own: the camera button is on the sleeping screen, so one tap goes to the camera."""
     await page.locator(".face-orb").wait_for()
-    size, ask = page.viewport_size, page.locator(".face .button--gold")
-    while not await ask.is_visible():
-        await page.mouse.click(size["width"] // 2, size["height"] - 40)
-        await page.wait_for_timeout(250)
-    await ask.click()
+    await page.locator(".face .button--gold").click()
 
 
 async def type_name(page, name):

@@ -109,10 +109,10 @@ const greeted = () => { try { return sessionStorage.getItem(GREETED_KEY) === "1"
 function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: Role) => void; fallback?: Role; onStranger?: () => void; switched?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const orbBox = useRef<HTMLDivElement>(null);
-  // She says hello and shows what she does before asking for the camera; a tap skips. The quick scan of a
+  // She sleeps until her name or a tap, greets once and listens; the camera button is always there. The quick scan of a
   // device that already knows its person, and "switch user" (who has heard it all), go straight to the camera.
   const [started, setStarted] = useState(!!fallback || !!switched);
-  const opening = useIntro(!started);
+  const opening = useIntro(!started, () => { stopClip(); setStarted(true); });
   const [, setLangTick] = useState(0);
   const [name, setName] = useState("");
   const [hearing, setHearing] = useState(false);
@@ -271,15 +271,15 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
   chooseRef.current = choose;
 
   const { beat } = opening;
-  const scene = started ? "" : beat === "idle" ? " face--intro face--asleep" : beat === "wake" || beat === "w1" ? " face--intro"
-    : beat === "w7" || beat === "ask" ? " face--intro face--end" : " face--intro face--stage";
+  const scene = started ? "" : beat === "idle" ? " face--intro face--asleep" : beat === "w1" ? " face--intro"
+    : beat === "awake" ? ` face--intro face--awake${opening.said?.card ? " face--stage" : ""}`
+      : beat === "w7" ? " face--intro face--end" : " face--intro face--stage";
   // the judge on the PC is offered the Supervisor first; both roles stay possible
   const roles = judge && step === "new" ? [...ROLES].reverse() : ROLES;
 
   return <main className={`face${scene}`} onPointerUp={(event) => {
     if (started || (event.target as Element).closest("button")) return;
-    if (beat === "idle") opening.wake();
-    else if (!(event.target as Element).closest("[data-slot]")) opening.skip();
+    if (!(event.target as Element).closest("[data-slot]")) opening.tap();
   }}>
     {!fallback && <LangSwitch onChange={() => setLangTick((n) => n + 1)} />}
     {!started && opening.muted && <button type="button" className="intro-sound" aria-label={t("introSound")} onClick={opening.replay}><Icon name="mute" /></button>}
@@ -290,10 +290,10 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
         onClick: () => { if (!hearing) void converse(); },
         onKeyDown: (event: { key: string }) => { if (event.key === "Enter" && !hearing) void converse(); },
       } : { "aria-hidden": true })}>
-      <LivingOrb state={orb.state} size={orb.size} level={hearing ? orbLevel : opening.level}
+      <LivingOrb state={orb.state} size={orb.size} level={hearing || (!started && opening.phase === "listening") ? orbLevel : opening.level}
         paused={step === "scanning"} /* hidden then: the GPU and CPU belong to face matching */ />
     </div>
-    {!started ? <IntroStory beat={beat} listening={opening.listening} onWake={opening.wake} onCamera={() => { stopClip(); setStarted(true); }} /> : <>
+    {!started ? <IntroStory opening={opening} onCamera={() => { stopClip(); setStarted(true); }} /> : <>
       <h1 aria-live="polite">{title}</h1>
       <div className={`face-oval face-oval--${step}${step === "scanning" ? ` face-oval--${scanStage}` : ""}`} hidden={!!found || step === "denied" || asking}>
         {/* A blank poster hides the WebView's grey play-button placeholder; the video fades in once frames arrive. */}

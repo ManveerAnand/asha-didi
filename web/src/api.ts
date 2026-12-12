@@ -195,7 +195,10 @@ export type ConversationAction =
   | ({ type: "show_household" } & HouseholdDetail)
   | { type: "navigate"; to: "settings" | "back" }
   | { type: "household_added"; household: HouseholdCard }
-  | { type: "cancelled" };
+  | { type: "cancelled" }
+  | { type: "show_about"; topic: string; card: string; points: string[] }
+  | { type: "sleep" }
+  | { type: "nod" };
 
 export interface ConversationReply {
   session_id: string;

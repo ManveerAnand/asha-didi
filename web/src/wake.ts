@@ -1,6 +1,7 @@
 // Wakes the sleeping Didi when she hears her name. Only the phone's own recogniser (the app) or the browser's Web Speech:
 // never Sarvam, Gemini, /api/stt or the duplex socket. The tap on the idle screen always works without any of this.
 import { isNativeApp } from "./api-base.ts";
+import { normalizedSet, normalizeToken } from "./nlu/lexicon.ts";
 import { checkNativeMicPermission, nativeListen, requestNativeMicPermission } from "./voice/native-speech.ts";
 
 // Recognisers write the name many ways: दीदी, दिदी, दी दी, डीडी; didi, deedi, dedi, di di. "आशा दी" is her name cut short.
@@ -13,6 +14,18 @@ const NAME = [
 
 /** True when what was heard contains her name. Ordinary talk without it never wakes her. */
 export const isWakeWord = (heard: string) => NAME.some((pattern) => pattern.test(heard.normalize("NFC")));
+
+const GREETING_WORDS = normalizedSet("hello helo hi hey namaste namaskar suno sunna suniye ok okay asha aasha हेलो हैलो हाय नमस्ते नमस्कार सुनो सुनिए सुनिये ओके आशा");
+
+/** What was said besides the greeting and her name: "Hello Asha Didi, shall we begin?" gives "shall we begin?". */
+export function afterName(heard: string): string {
+  const text = heard.normalize("NFC");
+  const found = NAME.map((pattern) => pattern.exec(text)).filter((match): match is RegExpExecArray => !!match)
+    .sort((a, b) => a.index - b.index || b[0].length - a[0].length)[0];
+  if (!found) return "";
+  const before = text.slice(0, found.index).split(/\s+/).filter((word) => word && !GREETING_WORDS.has(normalizeToken(word.replace(/[,.!?।]+$/u, ""))));
+  return [...before, text.slice(found.index + found[0].length)].join(" ").replace(/^[\s,.!?।:;-]+/u, "").trim();
+}
 
 /** Wait before the next listen: short after a session that lasted, doubling (to 8 s) while the recogniser keeps failing at once. */
 export const nextDelay = (previous: number, lastedMs: number) => lastedMs >= 3_000 ? 300 : Math.min(Math.max(previous, 250) * 2, 8_000);
@@ -27,18 +40,22 @@ type Recognition = {
 type SpeechWindow = typeof globalThis & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
 
 const FATAL = new Set(["not-allowed", "service-not-allowed", "unsupported"]);
+/** After her name, the rest of the sentence may still be coming: wait this long for more before waking. */
+const SETTLE_MS = 700;
 /** After a gap this long the idle screen stops saying she is listening (a quick restart must not make it flicker). */
 const GAP_MS = 1_500;
 
 /**
- * Listens until `stop()`. `onWake` fires once, after the mic is released. `onListening` says whether she is really
+ * Listens until `stop()`. `onWake` fires once, after the mic is released, with everything heard so the rest of the sentence is not lost. `onListening` says whether she is really
  * hearing right now. Gives up quietly (tap only) when there is no recogniser or the mic is refused.
  */
-export function watchForName(onWake: () => void, onListening: (on: boolean) => void): () => void {
+export function watchForName(onWake: (heard: string) => void, onListening: (on: boolean) => void): () => void {
   let live = true;
   let abortSession: (() => void) | undefined;
   let session = 0; // a callback of a session that was halted must not touch the next one
   let timer: number | undefined;
+  let settle: number | undefined;
+  let last = "";
   let gap: number | undefined;
   let delay = 0;
   let offline = true;
@@ -51,14 +68,21 @@ export function watchForName(onWake: () => void, onListening: (on: boolean) => v
     else gap = window.setTimeout(() => live && onListening(false), GAP_MS);
   };
   const halt = () => { clearTimeout(timer); session++; abortSession?.(); abortSession = undefined; };
-  const giveUp = () => { live = false; halt(); clearTimeout(gap); onListening(false); };
-  const heard = (text: string) => {
-    if (!live || !isWakeWord(text)) return;
+  const giveUp = () => { live = false; halt(); clearTimeout(gap); clearTimeout(settle); onListening(false); };
+  const wake = () => {
+    if (!live) return;
     live = false;
     halt(); // the mic is let go before the intro's first clip is even queued
     clearTimeout(gap);
     onListening(false);
-    onWake();
+    onWake(last);
+  };
+  const heard = (text: string, over = false) => {
+    if (!live || !isWakeWord(text)) return;
+    last = text;
+    clearTimeout(settle);
+    if (over) wake();
+    else settle = window.setTimeout(wake, SETTLE_MS);
   };
   const again = (mine: number, started: number, fatal?: string) => {
     if (!live || mine !== session) return;
@@ -79,7 +103,7 @@ export function watchForName(onWake: () => void, onListening: (on: boolean) => v
       const control = new AbortController();
       abortSession = () => control.abort();
       nativeListen({ signal: control.signal, setStop: () => {}, onReady: () => listening(true) }, heard, { lang: "hi-IN", preferOffline: offline, quiet: true })
-        .then((text) => { heard(text); again(mine, started); }, (error: Error) => again(mine, started, error.message));
+        .then((text) => { heard(text, true); again(mine, started); }, (error: Error) => again(mine, started, error.message));
     } else if (Browser) {
       const recognition = new Browser();
       Object.assign(recognition, { lang: "hi-IN", continuous: true, interimResults: true, maxAlternatives: 3 });
@@ -87,7 +111,10 @@ export function watchForName(onWake: () => void, onListening: (on: boolean) => v
       abortSession = () => { recognition.onend = recognition.onresult = recognition.onerror = null; try { recognition.abort(); } catch { /* already stopped */ } };
       recognition.onstart = () => listening(true);
       recognition.onresult = (event) => {
-        for (const alternatives of Array.from(event.results)) for (const one of Array.from(alternatives)) heard(one.transcript);
+        const results = Array.from(event.results);
+        const said = results.map((alternatives) => alternatives[0].transcript).join(" ");
+        if (isWakeWord(said)) return heard(said);
+        for (const alternatives of results) for (const one of Array.from(alternatives)) heard(one.transcript);
       };
       recognition.onerror = (event) => { failure = event.error; };
       recognition.onend = () => again(mine, started, failure);
@@ -125,5 +152,6 @@ export function watchForName(onWake: () => void, onListening: (on: boolean) => v
     document.removeEventListener("visibilitychange", onVisible);
     halt();
     clearTimeout(gap);
+    clearTimeout(settle);
   };
 }

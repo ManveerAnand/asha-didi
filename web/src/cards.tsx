@@ -1,6 +1,7 @@
 // Paper slips and reading chips, built only from what the brain already returned.
 import type { CSSProperties, ReactNode } from "react";
 import type { ConversationAction, Household, HouseholdCard, Readings, VisitType } from "./api";
+import { aboutCard } from "./nlu/about";
 import { displayName, displaySpoken, displayTodayReason, formatHouseholdIdentity, getActiveLang, lookupHouseholdName, t, type StringKey } from "./i18n";
 import { Icon, type IconName, money, serviceLabel, shortDate, symptomLabel, useCountUp, visitTypeMeta } from "./ui";
 import { urgencyOf } from "./today";
@@ -50,6 +51,13 @@ export function ReadingChips({ readings, visitType, onEdit }: {
   </div>;
 }
 
+/** What Didi says about herself, as a titled checklist in the screen's language. */
+export function AboutBody({ topic, points }: { topic: string; points: string[] }) {
+  const card = aboutCard(topic, getActiveLang() === "hi", points);
+  return card && <>{card.title && <h3>{card.title}</h3>}
+    <ul className="checklist">{card.points.map((point) => <li key={point}><Icon name="check" size={20} />{point}</li>)}</ul></>;
+}
+
 type SlipKind = "danger" | "money" | "house" | "past" | "due" | `visit-${VisitType}`;
 
 /** Icon tile + title row shared by the household recap slips, so each kind reads apart at a glance. */
@@ -79,7 +87,8 @@ export function replyCards(actions: ConversationAction[], households: Household[
   const who = (name: string, detail: string) => slips.push({ body: <><strong className="slip-name">{name}</strong>{detail && <p>{detail}</p>}</> });
 
   for (const action of actions) {
-    if (action.type === "show_draft") {
+    if (action.type === "show_about") slips.push({ body: <AboutBody topic={action.topic} points={action.points} /> });
+    else if (action.type === "show_draft") {
       const fields = action.draft.fields;
       const age = fields.visit_type === "ANC" && fields.pregnancy_month !== null ? `${fields.pregnancy_month} ${t("draftMonthUnit")}`
         : fields.child_age_days !== null ? `${fields.child_age_days} ${t("draftDayUnit")}` : "";

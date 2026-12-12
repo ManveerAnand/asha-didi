@@ -23,6 +23,10 @@ body:has(.face) { background: var(--ink-stage); }
 @keyframes asleep { 50% { transform: scale(1.07); } }
 .face--stage .face-orb { top: 128px; scale: 0.52; }
 .face--end .face-orb { top: 32%; scale: 0.8; }
+.face--awake .face-orb { top: 32%; scale: 0.8; }
+.face--awake.face--stage .face-orb { top: 128px; scale: 0.52; }
+/* In the app: she was told to rest. The same sleeping orb, over everything. */
+.face--sleeping { position: fixed; inset: 0; z-index: 80; background: var(--ink-stage); }
 
 .intro-hint { position: absolute; top: 62%; min-height: var(--touch-min); font-size: var(--text-lg); font-weight: 500; opacity: 0.72; }
 .intro-hint--listening { opacity: 1; animation: hint-listen 2.4s ease-in-out infinite; }
@@ -30,6 +34,14 @@ body:has(.face) { background: var(--ink-stage); }
 .intro-say { position: absolute; inset-inline: var(--space-4); bottom: max(28px, env(safe-area-inset-bottom)); display: grid; gap: var(--space-3); justify-items: center; max-width: 360px; margin-inline: auto; animation: intro-in 0.8s var(--ease-calm); }
 .face--end .intro-say { bottom: 14%; }
 .intro-say .button { max-width: 320px; }
+.intro-say--awake { max-height: 62dvh; overflow-y: auto; scrollbar-width: none; align-content: end; }
+.intro-say--awake .intro-line { margin: 0; }
+.about-slip { width: 100%; max-width: 360px; text-align: start; }
+.about-slip h3 { margin: 0 0 var(--space-2); }
+.about-slip + .intro-line { font-size: calc(18px * var(--user-text-scale)); line-height: 1.45; }
+.intro-hearing { min-height: 1.5em; margin: 0; font-size: var(--text-md); opacity: 0.75; }
+/* the first tap on the story only offers to skip it */
+.intro-chip { position: absolute; z-index: 3; top: calc(max(var(--space-2), env(safe-area-inset-top)) + 58px); left: 50%; translate: -50% 0; margin: 0; padding: var(--space-2) var(--space-4); border: 1px solid rgba(245, 244, 241, 0.3); border-radius: var(--radius-pill); background: rgba(245, 244, 241, 0.14); backdrop-filter: blur(10px); font-size: var(--text-sm); font-weight: 600; white-space: nowrap; animation: intro-in 0.3s var(--ease-calm); }
 @keyframes intro-in { from { opacity: 0; } }
 
 .intro-card { position: absolute; top: 206px; bottom: 176px; inset-inline: var(--space-3); max-width: 440px; margin-inline: auto; display: flex; flex-direction: column; }
