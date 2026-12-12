@@ -37,10 +37,8 @@ export function aboutTopic(transcript: string, households: readonly Household[] 
 }
 
 /** Only before sign-in: a short "chaliye shuru karein" is the ask to go to the camera. */
-export const isStart = (transcript: string) => {
-  const words = tokenize(transcript);
-  return words.filter((word) => word !== "|").length <= 6 && contains(words, COMMANDS.start);
-};
+export const wantsStart = (transcript: string) => contains(tokenize(transcript), COMMANDS.start);
+export const isStart = (transcript: string) => wantsStart(transcript) && tokenize(transcript).filter((word) => word !== "|").length <= 6;
 /** Only before sign-in: "kaise kaam karti ho" / "dikhao" is the ask to see the story. */
 export const isShow = (transcript: string) => contains(tokenize(transcript), COMMANDS.show);
 

@@ -270,10 +270,7 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
   const chooseRef = useRef(choose);
   chooseRef.current = choose;
 
-  const { beat } = opening;
-  const scene = started ? "" : beat === "idle" ? " face--intro face--asleep" : beat === "w1" ? " face--intro"
-    : beat === "awake" ? ` face--intro face--awake${opening.said?.card ? " face--stage" : ""}`
-      : beat === "w7" ? " face--intro face--end" : " face--intro face--stage";
+  const scene = started ? "" : opening.beat === "idle" ? " face--intro face--asleep" : " face--intro face--awake";
   // the judge on the PC is offered the Supervisor first; both roles stay possible
   const roles = judge && step === "new" ? [...ROLES].reverse() : ROLES;
 
