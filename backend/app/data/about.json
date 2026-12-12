@@ -522,8 +522,8 @@
         },
         {
           "icon": "undo",
-          "title": ["Isliye padh kar sunati", "इसलिए पढ़कर सुनाती"],
-          "line": ["Ajeeb number dobara poochti", "अजीब नंबर दोबारा पूछती"]
+          "title": ["Padh kar sunati hoon", "पढ़कर सुनाती हूँ"],
+          "line": ["Ajeeb number dobara poochti hoon", "अजीब नंबर दोबारा पूछती हूँ"]
         },
         {
           "icon": "settings",
