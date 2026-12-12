@@ -71,6 +71,18 @@ def hbnc_days(delivery_type):
     return days.get(delivery_type or "institutional", days["institutional"])
 
 
+def hbnc_slot(days, dob, visit_date):
+    """The scheduled day a visit counts for: the latest one on or before it, so a late visit still fills its slot."""
+    reached = [day for day in days if day <= (visit_date - dob).days + 1]
+    return reached[-1] if reached else None
+
+
+def hbnc_missed(days, day, life_day):
+    """A slot is missed once the next scheduled day (or day 45, when she is paid) has come."""
+    later = [scheduled for scheduled in days if scheduled > day]
+    return life_day >= (later[0] if later else 45)
+
+
 def hbyc_due_dates(dob):
     return [(months, dob + timedelta(days=round(months * 30.4))) for months in ITEMS[("HBYC", "national")]["schedule_months"]]
 
@@ -127,16 +139,12 @@ def hbnc_state(db, household_id, dob, delivery_type, today):
         "SELECT visit_date FROM visits WHERE household_id = ? AND visit_type = 'HBNC' AND visit_date BETWEEN ? AND ?",
         (household_id, dob.isoformat(), today.isoformat()),
     ):
-        # A visit counts for the latest scheduled day on or before it, so a late visit still fills its slot.
-        reached = [day for day in days if day <= (date.fromisoformat(visit_date) - dob).days + 1]
-        if reached:
-            done.add(reached[-1])
+        if slot := hbnc_slot(days, dob, date.fromisoformat(visit_date)):
+            done.add(slot)
     missing = [day for day in days if day not in done]
     if missing:
         day = missing[0]
-        later = [scheduled for scheduled in days if scheduled > day]
-        missed = life_day >= (later[0] if later else 45)
-        verb, verb_hi = ("chhoot gaya", "छूट गई") if missed else ("baaki hai", "बाकी है")
+        verb, verb_hi = ("chhoot gaya", "छूट गई") if hbnc_missed(days, day, life_day) else ("baaki hai", "बाकी है")
         return {
             "status": "condition_pending",
             "condition": (f"ke bachche ka day-{day} visit {verb}",
