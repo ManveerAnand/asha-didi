@@ -32,14 +32,14 @@ HTMLMediaElement.prototype.play = function () { window.__played.push(this.src.sp
 CLIPS = ["greet", "totals", "danger", "claim", "approved", "bulk", "live", "form", "finish"]
 STARTS = ["नमस्ते जी!", "सबसे पहले ये तीन रकम", "और जिस घर में ख़तरा", "अब एक सामान्य दावा", "और जब सारे सामान्य दावे",
           "इधर आशा के फ़ोन", "फिर महीने के आख़िर", "बस इतना ही जी"]
-# the card stays on screen and off the lit element
+# the card stays on screen and off the lit element (the 12 px is the lit ring: on a 720 px laptop the card may touch it)
 PLACED = """() => {
   const card = document.querySelector('.tour-card').getBoundingClientRect();
   const hole = document.querySelector('.tour-spotlight');
   const inside = card.left >= 0 && card.top >= 0 && card.right <= innerWidth && card.bottom <= innerHeight;
   if (hole.hidden) return inside;
   const lit = hole.getBoundingClientRect();
-  return inside && (card.right <= lit.left + 7 || card.left >= lit.right - 7 || card.bottom <= lit.top + 7 || card.top >= lit.bottom - 7);
+  return inside && (card.right <= lit.left + 12 || card.left >= lit.right - 12 || card.bottom <= lit.top + 12 || card.top >= lit.bottom - 12);
 }"""
 # the button she is asked to press is on top where it sits
 PRESSABLE = """(el) => { const r = el.getBoundingClientRect();
