@@ -196,7 +196,13 @@ export function Anm({ households, today = [], reloadKey = 0, onReady, onApproved
   const send = <T,>(path: string, body?: object) => anmRequest<T>(path, pin, body);
 
   function markRead(visitId: number) {
-    const ids = feed.items.filter((item) => item.visit_id === visitId && !item.read).map((item) => item.id);
+    markSeen(feed.items.filter((item) => item.visit_id === visitId && !item.read).map((item) => item.id));
+  }
+
+  // Danger stays until she opens it: a bulk "seen" must never bury a sick mother.
+  const routineUnread = feed.items.filter((item) => !item.read && item.kind !== "danger" && known.has(item.id)).map((item) => item.id);
+
+  function markSeen(ids: number[]) {
     if (!ids.length) return;
     setFeed((current) => ({
       unread: Math.max(0, current.unread - ids.length),
@@ -339,6 +345,8 @@ export function Anm({ households, today = [], reloadKey = 0, onReady, onApproved
     showLatest();
     if (!report) window.setTimeout(() => inboxTitle.current?.focus({ preventScroll: true }));
   }}>{t("supInboxNew", { count: arrived })}</button>;
+  const markAll = routineUnread.length > 0 && <button type="button" className="button button--outline inbox-mark-all"
+    onClick={() => markSeen(routineUnread)}><Icon name="check" size={18} /> {t("supInboxMarkAll")}</button>;
   const inbox = <Inbox items={feed.items.filter((item) => known.has(item.id))} openVisit={report?.visit ?? null} onOpen={(item) => openReport(item.visit_id)} />;
   const reportView = report && <VisitReport visitId={report.visit} flash={report.flash} wide={wide} hasNext={nextVisit !== null}
     fresh={newButton} send={send} onLine={update} onDecided={decided}
@@ -376,10 +384,20 @@ export function Anm({ households, today = [], reloadKey = 0, onReady, onApproved
         <strong className="num">{t("supInboxUnread", { count: feed.unread })}</strong>
       </button>}
       <div className="anm-stats" data-tour="totals">
-        {totalDefs.map(([labelKey, status]) => <div key={status} data-tour={`total-${status}`} className={`anm-stat anm-stat--${status}`}>
-          <span>{t(labelKey)}</span>
-          <strong className="num">{money(lines.filter((line) => line.status === status).reduce((sum, line) => sum + line.amount, 0))}</strong>
-        </div>)}
+        {totalDefs.map(([labelKey, status]) => {
+          const these = lines.filter((line) => line.status === status);
+          const target: Filter | null = status === "approved" ? "approved" : status === "awaiting_anm" ? "pending" : null;
+          const body = <>
+            <span className="anm-stat-label">{status === "approved" && <Icon name="check" size={16} />}{status === "condition_pending" && <Icon name="calendar" size={16} />}{t(labelKey)}</span>
+            <strong className="num">{money(these.reduce((sum, line) => sum + line.amount, 0))}</strong>
+            <small>{status === "approved" ? t("anmStatApprovedHint") : status === "awaiting_anm" ? t("anmStatPendingHint", { count: these.length }) : t("anmStatConditionHint")}</small>
+          </>;
+          const className = `anm-stat anm-stat--${status}`;
+          // a total is also the way into its claims
+          return target ? <button type="button" key={status} data-tour={`total-${status}`} className={className} aria-pressed={filter === target}
+            onClick={() => { setFilter(target); setEditing(null); setBulkConfirm(false); }}>{body}</button>
+            : <div key={status} data-tour={`total-${status}`} className={className}>{body}</div>;
+        })}
       </div>
       <RateSource />
       <div className="anm-board">
@@ -422,12 +440,12 @@ export function Anm({ households, today = [], reloadKey = 0, onReady, onApproved
       })}
       </div>
       {wide && <aside className="anm-live" aria-labelledby="anm-live-title" data-tour="live">
-        <div className="inbox-head"><h2 id="anm-live-title" ref={inboxTitle} tabIndex={-1}>{t("supInboxTitle")}</h2>{!report && newButton}</div>
+        <div className="inbox-head"><h2 id="anm-live-title" ref={inboxTitle} tabIndex={-1}>{t("supInboxTitle")}</h2>{!report && newButton}{markAll}</div>
         {inbox}
       </aside>}
       </div>
     </>}
-    {!wide && inboxOpen && <Sheet title={t("supInboxTitle")} onClose={() => setInboxOpen(false)}>{!report && newButton}{inbox}</Sheet>}
+    {!wide && inboxOpen && <Sheet title={t("supInboxTitle")} onClose={() => setInboxOpen(false)}>{!report && newButton}{markAll}{inbox}</Sheet>}
     {reportView}
   </main>;
 }

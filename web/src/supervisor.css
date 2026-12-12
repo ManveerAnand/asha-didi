@@ -1,10 +1,20 @@
 /* Supervisor board: one card shape (icon, name, one line, amount chip) for the queue, urgent homes and phone visits */
 .anm-stats { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: var(--space-3); }
-.anm-stat { display: grid; align-content: space-between; gap: var(--space-1); min-width: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-radius: 16px; background: var(--surface-card); box-shadow: var(--shadow-slip); }
-.anm-stat span { font-size: var(--text-sm); font-weight: 500; color: var(--ink-secondary); }
+/* Three states that must never look alike: settled (green), waiting on her (warm, the biggest), not yet earned (muted, dashed). */
+.anm-stat { display: grid; align-content: space-between; gap: var(--space-1); min-width: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-radius: 16px; background: var(--surface-card); box-shadow: var(--shadow-slip); color: var(--ink-primary); font: inherit; text-align: start; }
+button.anm-stat { cursor: pointer; transition: transform 0.15s var(--ease-out), box-shadow 0.15s; }
+button.anm-stat:hover { transform: translateY(-1px); }
+button.anm-stat[aria-pressed="true"] { outline: 3px solid currentColor; outline-offset: 2px; }
+.anm-stat-label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); font-weight: 600; color: var(--ink-secondary); }
 .anm-stat strong { font-size: var(--text-xl); font-weight: 700; }
-.anm-stat--approved strong { color: var(--ok); }
+.anm-stat small { font-size: var(--text-xs); color: var(--ink-secondary); }
+.anm-stat--approved { border-color: color-mix(in srgb, var(--ok) 30%, transparent); background: var(--ok-soft); color: var(--ok); }
+.anm-stat--approved .anm-stat-label, .anm-stat--approved strong { color: var(--ok); }
+.anm-stat--awaiting_anm { border: 2px solid color-mix(in srgb, var(--warn) 45%, transparent); background: var(--warn-soft); color: var(--warn); box-shadow: 0 6px 18px color-mix(in srgb, var(--warn) 18%, transparent); }
 .anm-stat--awaiting_anm strong { font-size: var(--text-2xl); color: var(--warn); }
+.anm-stat--awaiting_anm small { color: var(--warn); font-weight: 600; }
+.anm-stat--condition_pending { border: 1.5px dashed var(--border-strong, #b9b4ab); background: transparent; box-shadow: none; }
+.anm-stat--condition_pending strong { color: var(--ink-secondary); }
 
 .anm-board, .anm-queue, .anm-live { display: grid; align-content: start; gap: var(--space-3); min-width: 0; }
 .anm-board { gap: var(--space-6); }
@@ -49,6 +59,7 @@
 @media (max-width: 599px) {
   .anm-stats { grid-template-columns: 1fr 1fr; }
   .anm-stat--awaiting_anm { grid-column: 1 / -1; order: -1; }
+  .anm-stat--approved small, .anm-stat--condition_pending small { display: none; } /* room for the tour card; the label says enough */
 }
 
 /* The whole card opens its report; the buttons on it stay above that layer. */
@@ -119,3 +130,10 @@
 .report-actions { position: sticky; bottom: 0; display: grid; gap: var(--space-2); margin-inline: calc(-1 * var(--space-4)); padding: var(--space-3) var(--space-4) max(var(--space-3), env(safe-area-inset-bottom)); border-top: 1px solid var(--border-subtle); background: var(--surface-card); box-shadow: var(--shadow-bar); }
 @media (min-width: 1280px) { .app--anm { --side: 400px; } }
 @media (prefers-reduced-motion: reduce) { .report-panel, .inbox-list .anm-row { animation: none; } }
+
+/* Inbox: "seen" folds away; nothing is deleted. */
+.inbox-mark-all { min-height: 40px; padding: 0 var(--space-3); font-size: var(--text-sm); }
+.sheet-body > .inbox-mark-all { margin-bottom: var(--space-3); }
+.inbox-old { margin-top: var(--space-3); }
+.inbox-old > summary { min-height: var(--touch-min); display: flex; align-items: center; color: var(--ink-secondary); font-weight: 600; cursor: pointer; }
+.inbox-old > .inbox-list { margin-top: var(--space-2); }

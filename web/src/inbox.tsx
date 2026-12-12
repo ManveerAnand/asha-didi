@@ -40,8 +40,10 @@ export function Inbox({ items, openVisit, onOpen }: {
 }) {
   const lang = getActiveLang();
   if (!items.length) return <p className="inbox-empty">{t("supInboxEmpty")}</p>;
-  return <ul className="inbox-list">
-    {[...items].sort(inboxOrder).map((item) => {
+  const sorted = [...items].sort(inboxOrder);
+  const fresh = sorted.filter((item) => !item.read);
+  const seen = sorted.filter((item) => item.read);
+  const row = (item: SupervisorNotice) => {
       const visit = visitTypeMeta(item.visit_type);
       const danger = item.kind === "danger" && !item.read;
       return <li key={item.id} data-live={`notice-${item.id}`} data-kind={item.kind}
@@ -53,6 +55,13 @@ export function Inbox({ items, openVisit, onOpen }: {
           </span>} />
         {item.reply && <p className="inbox-reply anm-row-wide">{item.reply}</p>}
       </li>;
-    })}
-  </ul>;
+  };
+  // Seen notices fold away so the list shows only what still needs her; nothing is deleted.
+  return <>
+    {fresh.length > 0 && <ul className="inbox-list">{fresh.map(row)}</ul>}
+    {seen.length > 0 && <details className="inbox-old" open={!fresh.length && seen.length <= 3}>
+      <summary>{t("supInboxOld", { count: seen.length })}</summary>
+      <ul className="inbox-list">{seen.map(row)}</ul>
+    </details>}
+  </>;
 }
