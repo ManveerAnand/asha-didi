@@ -144,6 +144,24 @@ export interface Line {
   created_at: string;
 }
 
+/** One line of the ASHA's inbox: the supervisor approved a visit's claims, or asked a question. */
+export interface NoticeItem {
+  id: number;
+  kind: "approved" | "query";
+  visit_id: number;
+  household_id: number;
+  name: string;
+  name_hi: string;
+  visit_type: VisitType;
+  line_ids: number[];
+  amount: number;
+  note: string | null;
+  reply: string | null;
+  created_at: string;
+  read: boolean;
+}
+export interface NoticeFeed { unread: number; items: NoticeItem[] }
+
 export interface ConfirmResult extends SpokenText {
   visit: Visit;
   alerts: Alert[];
@@ -373,6 +391,9 @@ export const api = {
   sync: syncVisit,
   rules: () => request<RuleData>("/rules"),
   hisaab: () => request<HisaabData>("/hisaab"),
+  notices: () => request<NoticeFeed>("/notices"),
+  readNotices: (ids: number[]) => request<{ unread: number }>("/notices/read", { ids }),
+  replyClaim: (id: number, text: string) => request<Line>(`/claims/${id}/reply`, { text }),
   claims: () => request<{ lines: ClaimWithVisit[] }>("/anm/claims"),
   approve: (id: number) => request<Line>(`/anm/claims/${id}/approve`, {}),
   query: (id: number, note: string) => request<Line>(`/anm/claims/${id}/query`, { note }),

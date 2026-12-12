@@ -28,6 +28,7 @@ const GuidedTour = lazy(() => import("./tour").then((m) => ({ default: m.GuidedT
 const DesktopHome = lazy(() => import("./desktop").then((m) => ({ default: m.DesktopHome })));
 const DesktopVoice = lazy(() => import("./desktop").then((m) => ({ default: m.DesktopVoice })));
 const HouseholdScreen = lazy(() => import("./household").then((m) => ({ default: m.HouseholdScreen })));
+const Notices = lazy(() => import("./notices").then((m) => ({ default: m.Notices })));
 const Hisaab = lazy(() => import("./hisaab").then((m) => ({ default: m.Hisaab })));
 const MicRationaleDialog = lazy(() => import("./settings").then((m) => ({ default: m.MicRationaleDialog })));
 const SettingsPanel = lazy(() => import("./settings").then((m) => ({ default: m.SettingsPanel })));
@@ -1707,6 +1708,8 @@ function App() {
       hint={playing ? t("examplePlaying") : undefined} handover={handover}
       onMode={chooseReplyMode} onClose={closeStage} hold={micHold} />}
     {playing && exampleStep === "cue" && <GestureCue mode={playing.mode} />}
+    <Suspense fallback={null}><Notices online={online} hidden={page === "anm"} lines={hisaab?.lines} onChanged={() => void loadHisaab()}
+      quiet={phase !== "idle" || busy || !!stage || page === "draft" || !!pendingDraft(panels) || offlineDanger.length > 0 || tourOpen || !!sheet || !!offlineTurn} /></Suspense>
     {showMicRationale && <Suspense fallback={null}><MicRationaleDialog onAllow={() => void allowNativeMic()} onUseForm={declineNativeMic} /></Suspense>}
     {tourOpen && <Suspense fallback={null}><GuidedTour index={tourStep} onMove={guideTo} onClose={closeTour} todayReady={Boolean(today)}
       desktop={desktop} page={page} practiceName={practiceDisplayName} practiceAudioKey={practiceAudioKey}

@@ -43,6 +43,8 @@
     <!-- The WebView denies getUserMedia (Gemini and Online mic) unless this is declared too. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- The supervisor-notice notification; asked for only when she taps the inbox button, never at first launch. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- Required on Android 11+ (API 30+) so SpeechRecognizer can bind to system speech services -->
