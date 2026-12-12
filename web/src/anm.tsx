@@ -54,8 +54,16 @@ const ANM_PIN_KEY = "asha-didi:anm-pin";
 const readPin = () => { try { return sessionStorage.getItem(ANM_PIN_KEY) ?? ""; } catch { return ""; } };
 const savePin = (pin: string) => { try { sessionStorage.setItem(ANM_PIN_KEY, pin); } catch { /* ignore */ } };
 
-async function anmRequest<T>(path: string, pin: string, body?: object): Promise<T> {
-  const headers: Record<string, string> = { "X-Demo-Workspace": workspaceId };
+// The ASHA whose board is open; the Supervisor's sector strip switches it (supervisor.tsx).
+let anmWs = workspaceId;
+export function setAnmWorkspace(ws: string) { anmWs = ws; }
+
+export interface SectorAsha { ws: string; name: string; village: string; pending: number; pending_count: number; danger: number; unread: number }
+/** Every ASHA under this supervisor, asked from her own workspace. */
+export const fetchSector = () => anmRequest<{ home: string; ashas: SectorAsha[]; version: string }>("/anm/sector", readPin(), undefined, workspaceId);
+
+async function anmRequest<T>(path: string, pin: string, body?: object, ws = anmWs): Promise<T> {
+  const headers: Record<string, string> = { "X-Demo-Workspace": ws };
   if (pin) headers["X-ANM-Pin"] = pin;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const res = await fetch(apiUrl(`/api${path}`), {
@@ -74,12 +82,12 @@ const desktopQuery = "(min-width: 1024px)";
 // Scrolling, tapping or typing this recently means she is in the middle of something.
 const RECENT_MS = 6_000;
 
-export function Anm({ households, today = [], reloadKey = 0, onReady, onApproved }: {
-  households: Household[]; today?: TodayItem[]; reloadKey?: number;
+export function Anm({ households, today = [], reloadKey = 0, onReady, onApproved, asha }: {
+  households: Household[]; today?: TodayItem[]; reloadKey?: number; asha?: SectorAsha; // the ASHA whose board this is
   onReady?: (ready: boolean) => void; onApproved?: () => void; // for the Supervisor's tour
 }) {
   const lang = getActiveLang();
-  const [lines, setLines] = useState<ClaimWithVisit[] | null>(() => readCache<ClaimWithVisit[]>("anm-claims") ?? null);
+  const [lines, setLines] = useState<ClaimWithVisit[] | null>(() => readCache<ClaimWithVisit[]>(`anm-claims:${anmWs}`) ?? null);
   const [pin, setPin] = useState(readPin);
   const [pinRequired, setPinRequired] = useState(false);
   const [pinInput, setPinInput] = useState("");
@@ -95,7 +103,7 @@ export function Anm({ households, today = [], reloadKey = 0, onReady, onApproved
 
   // What the server last said. The board keeps showing `lines` and `known` until she is free or asks for the new ones.
   const [latest, setLatest] = useState(lines);
-  const [feed, setFeed] = useState<NoticeFeed>(() => readCache<NoticeFeed>("anm-notices") ?? noNotices);
+  const [feed, setFeed] = useState<NoticeFeed>(() => readCache<NoticeFeed>(`anm-notices:${anmWs}`) ?? noNotices);
   const [known, setKnown] = useState(() => new Set(feed.items.map((item) => item.id)));
   const [report, setReport] = useState<{ visit: number | null; flash?: StringKey } | null>(null);
   const [inboxOpen, setInboxOpen] = useState(false); // phone only: the list is a sheet there
@@ -165,8 +173,8 @@ export function Anm({ households, today = [], reloadKey = 0, onReady, onApproved
         setKnown(new Set(notices.items.map((item) => item.id)));
         loaded.current = true;
       }
-      writeCache("anm-claims", data.lines);
-      writeCache("anm-notices", notices);
+      writeCache(`anm-claims:${anmWs}`, data.lines);
+      writeCache(`anm-notices:${anmWs}`, notices);
       setPinRequired(false);
       if (attemptPin) savePin(attemptPin);
     } catch (err) {
@@ -174,7 +182,7 @@ export function Anm({ households, today = [], reloadKey = 0, onReady, onApproved
         setPinRequired(true);
         if (attemptPin) setPinError(true);
       } else {
-        const cached = readCache<ClaimWithVisit[]>("anm-claims");
+        const cached = readCache<ClaimWithVisit[]>(`anm-claims:${anmWs}`);
         if (!cached) setProblem(t("anmLoadFailed"));
         else if (!lines) { setLines(cached); setLatest(cached); }
       }
@@ -354,7 +362,7 @@ export function Anm({ households, today = [], reloadKey = 0, onReady, onApproved
 
   return <main className={`stack anm${wide && report ? " anm--report" : ""}`} ref={board}>
     <div className="anm-heading">
-      <p>{t("villageName")}</p>
+      <p>{asha ? `${asha.name}, ${asha.village}` : t("villageName")}</p>
       <h1>{t("anmTitle")}</h1>
     </div>
     {pinRequired && <form className="card stack anm-pin-card" onSubmit={(event) => {

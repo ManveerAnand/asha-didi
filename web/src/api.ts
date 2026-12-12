@@ -305,6 +305,7 @@ export class ApiError extends Error {
   }
 }
 
+const WS_KEY = "asha-didi:ws";
 // Private demo village: `?demo=<name>` shares one village; otherwise a random id kept for a day in a cookie.
 function demoWorkspace(): string {
   const clean = (value: string | null | undefined) => {
@@ -313,8 +314,20 @@ function demoWorkspace(): string {
   };
   const named = clean(new URLSearchParams(location.search).get("demo"));
   if (named) return named;
-  // The Android app joins the shared finale village so the PC Supervisor sees its visits live.
-  if (isNativeApp()) return "finale";
+  // The Android app joins the finale sector so the PC Supervisor sees its visits live. A phone that already used the
+  // app stays the home ASHA ("finale"); a fresh install is a new ASHA of the same supervisor ("finale--<id>").
+  if (isNativeApp()) {
+    try {
+      const kept = clean(localStorage.getItem(WS_KEY));
+      if (kept) return kept;
+      const used = Object.keys(localStorage).some((key) => key.startsWith("asha-didi:") || key.startsWith("asha:"));
+      const ws = used ? "finale" : `finale--${Array.from(crypto.getRandomValues(new Uint8Array(3)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+      localStorage.setItem(WS_KEY, ws);
+      return ws;
+    } catch {
+      return "finale";
+    }
+  }
   const saved = clean(document.cookie.match(/(?:^|;\s*)asha_ws=([^;]*)/)?.[1]);
   if (saved) return saved;
   const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");

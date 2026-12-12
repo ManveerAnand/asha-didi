@@ -998,6 +998,35 @@ def anm_claims(month: str | None = None):
         return {"lines": result}
 
 
+@router.get("/anm/sector", dependencies=[Depends(require_anm_pin)])
+def anm_sector():
+    """Every ASHA under this supervisor, with what needs her in each village; `version` changes when any of them does."""
+    home = workspace.sector(current_workspace.get() or "")
+    if not home or workspace.single_file():  # tests and scripts: one file, one ASHA
+        return {"home": home, "ashas": [], "version": ""}
+    ashas, version = [], []
+    for ws in workspace.members(home):
+        workspace.ensure(ws)
+        token = current_workspace.set(ws)
+        try:
+            with connect() as db:
+                asha = asha_from(db)
+                face = db.execute("SELECT name FROM faces WHERE role = 'asha' ORDER BY rowid DESC LIMIT 1").fetchone()
+                pending = db.execute(
+                    "SELECT COUNT(*) AS n, COALESCE(SUM(amount), 0) AS amount FROM claim_lines WHERE status = 'awaiting_anm'",
+                ).fetchone()
+                danger_homes = {row["household_id"] for row in open_alert_rows(db, date.today(), since=alert_cutoff())}
+                ashas.append({
+                    "ws": ws, "name": face["name"] if face else asha["name"], "village": asha["village"],
+                    "pending": pending["amount"], "pending_count": pending["n"], "danger": len(danger_homes),
+                    "unread": notices.unread(db, notices.SUPERVISOR),
+                })
+                version.append(str(db.execute("SELECT COALESCE(MAX(seq), 0) FROM changes").fetchone()[0]))
+        finally:
+            current_workspace.reset(token)
+    return {"home": home, "ashas": ashas, "version": ".".join(version)}
+
+
 @router.get("/anm/visits/{visit_id}", dependencies=[Depends(require_anm_pin)])
 def anm_visit(visit_id: int):
     """One visit as the supervisor reviews it: its claims of any month, its alerts and the home's earlier visits."""

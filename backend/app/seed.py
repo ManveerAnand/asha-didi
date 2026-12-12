@@ -7,7 +7,23 @@ from app.danger import evaluate
 from app.db import connect
 
 
-def seed_if_empty():
+def _renamed(households, swap):
+    """Another ASHA's register: same shape, her own people. Names the tour and examples speak stay as they are."""
+    out = []
+    for name, name_hi, aliases, *rest in households:
+        first, first_hi = name.split()[0], name_hi.split()[0]
+        if first in swap:
+            new, new_hi = swap[first]
+            name, name_hi = name.replace(first, new, 1), name_hi.replace(first_hi, new_hi, 1)
+            aliases = [new if a == first else new_hi if a == first_hi else a for a in aliases]
+        out.append((name, name_hi, aliases, *rest))
+    return out
+
+
+def seed_if_empty(profile=None):
+    """profile (workspace.PROFILES): another ASHA of the same sector, with her own name, village and households."""
+    profile = profile or {}
+    swap = profile.get("names", {})
     today = date.today()
     birth_year, month_index = divmod(today.year * 12 + today.month - 5, 12)
     birth_month = month_index + 1
@@ -19,7 +35,7 @@ def seed_if_empty():
             return
         db.execute(
             "INSERT OR IGNORE INTO asha VALUES (1, ?, ?, ?, ?, ?, ?)",
-            ("Sunita Devi", "Bakraur", "Bodh Gaya", "Gaya", "Bihar", "Sushila Kumari"),
+            (profile.get("asha", "Sunita Devi"), profile.get("village", "Bakraur"), "Bodh Gaya", "Gaya", "Bihar", "Sushila Kumari"),
         )
         # Ages are elapsed days. The HBNC schedule counts the day of birth as day one.
         households = [
@@ -44,6 +60,7 @@ def seed_if_empty():
             ("Manju Devi", "मंजू देवी", ["Manju", "मंजू", "Pawan ki patni", "पवन की पत्नी"], "eligible_couple", None, None, False),
             ("Renu Kumari", "रेणु कुमारी", ["Renu", "रेणु", "Alok ki patni", "आलोक की पत्नी"], "eligible_couple", None, None, False),
         ]
+        households = _renamed(households, swap)
         register = [
             ("Ramesh", None, "Purab tola", "Peepal ke paas", 25),
             ("Suresh", None, "Mandir tola", "Mandir ke paas", 27),
@@ -69,7 +86,7 @@ def seed_if_empty():
         for household_id, (household, card) in enumerate(zip(households, register, strict=True), start=1):
             name, name_hi, aliases, category, month, child_age, vaccine_due = household
             dob = today - timedelta(days=child_age) if child_age is not None else None
-            vaccine_date = {"Anjali": today, "Khushi": today - timedelta(days=1)}.get(name)
+            vaccine_date = {5: today, 16: today - timedelta(days=1)}.get(household_id)
             db.execute(
                 """
                 INSERT INTO households (id, name, name_hi, aliases, category, pregnancy_month, child_dob,
@@ -138,7 +155,7 @@ def seed_if_empty():
                               readings={"weight_kg": weight})
 
         groups = [
-            ("ANC", (7, 8, 9, 10), 20, ("bp_check", "ifa_tablets")),
+            ("ANC", (7, 8, 9, 10), profile.get("anc", 20), ("bp_check", "ifa_tablets")),
             ("IMMUNISATION", (15, 16, 17), 6, ("vaccine_given",)),
             ("FP_REFERRAL", (18,), 1, ("fp_service_done",)),
             ("FP_REFERRAL", (4, 19), 2, ("fp_counselling", "referral_slip")),
@@ -154,7 +171,13 @@ def seed_if_empty():
                         4: "Pooja Devi ko Copper-T ke liye referral diya",
                         19: "Manju Devi ko Antara injection ke liye referral diya",
                     }[household_id]
+                    for old, (new, _) in swap.items():
+                        transcript = transcript.replace(old, new)
                 add_visit(
                     visit_type, household_id, max(today.replace(day=1), today - timedelta(days=days_ago)), services,
-                    ["high_bp", "swelling"] if danger_seed else (), transcript, approve=index % 2 == 0,
+                    ["high_bp", "swelling"] if danger_seed else (), transcript, approve=(index + profile.get("offset", 0)) % 2 == 0,
                 )
+        if "pending" in profile:  # each ASHA leaves a different amount waiting on the supervisor
+            waiting = [row[0] for row in db.execute("SELECT id FROM claim_lines WHERE status = 'awaiting_anm' ORDER BY id")]
+            db.executemany("UPDATE claim_lines SET status = 'approved' WHERE id = ?",
+                           [(line_id,) for line_id in waiting[:max(0, len(waiting) - profile["pending"])]])

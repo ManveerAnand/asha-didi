@@ -19,6 +19,42 @@ IDLE_SECONDS = 24 * 60 * 60
 MAX_WORKSPACES = 500
 SWEEP_EVERY = 200
 _ID = re.compile(r"[a-z0-9-]{1,32}")
+# A sector is one supervisor's ASHAs: "<home>" plus every "<home>--<asha>" workspace.
+SECTOR_SEP = "--"
+PROFILES = {
+    "rinki": {"asha": "Rinki Kumari", "village": "Bhalua", "offset": 1, "anc": 16, "names": {
+        "Pooja": ("Nisha", "निशा"), "Mamta": ("Kanchan", "कंचन"), "Rani": ("Priya", "प्रिया"), "Seema": ("Rubi", "रूबी"),
+        "Geeta": ("Sarita", "सरिता"), "Ritu": ("Sapna", "सपना"), "Rahul": ("Rohit", "रोहित"), "Khushi": ("Pari", "परी"),
+        "Sangeeta": ("Babita", "बबीता"), "Manju": ("Usha", "उषा"), "Renu": ("Shobha", "शोभा")}},
+    "pushpa": {"asha": "Pushpa Devi", "village": "Mahuawan", "offset": 0, "anc": 12, "pending": 1, "names": {
+        "Pooja": ("Archana", "अर्चना"), "Mamta": ("Savitri", "सावित्री"), "Rani": ("Muskan", "मुस्कान"), "Seema": ("Jyoti", "ज्योति"),
+        "Geeta": ("Poonam", "पूनम"), "Ritu": ("Kajal", "काजल"), "Rahul": ("Aman", "अमन"), "Khushi": ("Roshni", "रोशनी"),
+        "Sangeeta": ("Meera", "मीरा"), "Manju": ("Lakshmi", "लक्ष्मी"), "Renu": ("Radha", "राधा")}},
+    "anita": {"asha": "Anita Kumari", "village": "Sirsi", "offset": 1, "anc": 24, "pending": 2, "names": {
+        "Pooja": ("Shanti", "शांति"), "Mamta": ("Champa", "चंपा"), "Rani": ("Sonam", "सोनम"), "Seema": ("Gudiya", "गुड़िया"),
+        "Geeta": ("Kiran", "किरण"), "Ritu": ("Komal", "कोमल"), "Rahul": ("Vikas", "विकास"), "Khushi": ("Neha", "नेहा"),
+        "Sangeeta": ("Vandana", "वंदना"), "Manju": ("Durga", "दुर्गा"), "Renu": ("Pinki", "पिंकी")}},
+}
+
+
+def sector(ws):
+    return ws.split(SECTOR_SEP)[0]
+
+
+def profile_for(ws):
+    """Seeded ASHAs have their own profile; a new phone's ASHA borrows one by hash for her starting register."""
+    if SECTOR_SEP not in ws:
+        return None
+    asha = ws.split(SECTOR_SEP, 1)[1]
+    names = sorted(PROFILES)
+    return PROFILES.get(asha) or {**PROFILES[names[sum(map(ord, asha)) % len(names)]], "asha": "Nayi ASHA", "village": "Bakraur"}
+
+
+def members(home):
+    """The sector's ASHAs, home first, then the seeded ones, then any phone that joined."""
+    seeded = [f"{home}{SECTOR_SEP}{name}" for name in PROFILES]
+    joined = sorted(path.stem for path in directory().glob(f"{home}{SECTOR_SEP}*.db") if path.stem not in seeded)
+    return [home, *seeded, *joined]
 _lock = threading.Lock()
 _ready: set[str] = set()
 _requests = 0
@@ -105,7 +141,8 @@ def warm_template() -> Path:
 def _init(ws):
     path = db_path(ws)
     new = not path.exists()  # a village that already exists keeps its data across restarts
-    if new and ws and not single_file():
+    profile = profile_for(ws) if ws else None
+    if new and ws and not single_file() and not profile:
         # Built aside and renamed in, so a restart mid-copy never leaves a half-made village.
         draft = path.with_name(path.name + ".new")
         shutil.copy2(_ensure_template(), draft)
@@ -120,7 +157,7 @@ def _init(ws):
         try:
             create_tables()  # also brings an older village up to the current schema
             if new:
-                seed_if_empty()
+                seed_if_empty(profile)
         finally:
             workspace.reset(token)
         os.utime(path)
