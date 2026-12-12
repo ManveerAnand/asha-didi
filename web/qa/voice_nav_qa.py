@@ -192,7 +192,7 @@ async def tour(browser, errors):
     await step(2)
     await forward.click()
     await step(3)
-    await expect(card.locator("h2")).to_contain_text("वो मैं सामने कार्ड पर लिखती जाऊँगी")
+    await expect(card.locator("h2")).to_contain_text("मैं सुनकर कार्ड भर दूँगी")
     await expect(page.locator(".tour-spotlight")).to_be_visible()
     await shot(page, "tour-orb-step")
     played = await page.evaluate("window.__clips")

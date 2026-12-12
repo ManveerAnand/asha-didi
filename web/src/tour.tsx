@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, ty
 import { t, type StringKey } from "./i18n";
 import "./tour.css";
 import type { VoicePhase } from "./mic";
+import { followSpeech } from "./speech-meter";
 import { cancelSpeech, speak } from "./voice";
 import tourSpeech from "./voice/tour-audio.json";
 
@@ -208,6 +209,12 @@ export function useTourPlacement(shell: TourShell, targetName: string, desktop: 
     }
 
     position();
+    // the page scroll and the card's own entrance move the target for a moment after a step changes
+    let frames = 0;
+    let settle = requestAnimationFrame(function follow() {
+      position();
+      if (++frames < 45) settle = requestAnimationFrame(follow);
+    });
     const observer = new ResizeObserver(position);
     observer.observe(panel);
     observer.observe(app);
@@ -217,6 +224,7 @@ export function useTourPlacement(shell: TourShell, targetName: string, desktop: 
     window.addEventListener("scroll", position, { passive: true });
     scrollPane?.addEventListener("scroll", position, { passive: true });
     return () => {
+      cancelAnimationFrame(settle);
       late?.disconnect();
       unlock();
       observer.disconnect();
@@ -253,6 +261,31 @@ export function useTourKeys(shell: TourShell, onEscape: () => void, onArrow: (fo
   });
 }
 
+/** The step's line with the word Didi is saying lit in gold, like the orb caption. */
+function SpokenTitle({ text, live }: { text: string; live: boolean }) {
+  const [progress, setProgress] = useState(-1);
+  useEffect(() => {
+    setProgress(-1);
+    if (!live || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let last = -1;
+    const stop = followSpeech(text, (value) => {
+      const next = Math.round(value * 100) / 100;
+      if (next !== last) setProgress(last = next);
+    });
+    return stop;
+  }, [text, live]);
+  const words = text.split(/\s+/).filter(Boolean);
+  const total = words.join("").length;
+  let seen = 0;
+  let marked = progress < 0 || progress >= 1;
+  return <>{words.map((word, index) => {
+    seen += word.length;
+    const now = !marked && seen >= progress * total;
+    if (now) marked = true;
+    return <span key={index} className={now ? "tour-word--now" : undefined}>{word}{index < words.length - 1 ? " " : ""}</span>;
+  })}</>;
+}
+
 export function TourFrame({ shell, title, step, total, muted, onMute, children }: {
   shell: TourShell; title: string; step: number; total: number; muted: boolean; onMute: () => void; children: ReactNode;
 }) {
@@ -270,7 +303,7 @@ export function TourFrame({ shell, title, step, total, muted, onMute, children }
           {muted ? t("tourMuted") : t("tourUnmuted")}
         </button>
       </div>
-      <h2 id="tour-title" aria-live="polite" ref={shell.heading} tabIndex={-1}>{title}</h2>
+      <h2 id="tour-title" aria-live="polite" aria-label={title} ref={shell.heading} tabIndex={-1}><SpokenTitle text={title} live={!muted} /></h2>
       {children}
     </div>
   </dialog>;
@@ -327,6 +360,10 @@ export function GuidedTour({ index, onMove, onClose, todayReady, desktop, page, 
     const id = sampleMissing ? "orb-unavailable" : practiceClips[(practiceAudioKey ?? "").toLowerCase()];
     if (id) void readStep(id);
   }, [index, muted, practiceAudioKey, sampleMissing]);
+
+  useEffect(() => {
+    if (viewedHome && !muted) void readStep("household-view");
+  }, [viewedHome]);
 
   useLayoutEffect(() => {
     shell.heading.current?.focus({ preventScroll: true });
