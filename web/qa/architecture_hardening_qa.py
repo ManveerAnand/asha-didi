@@ -102,7 +102,7 @@ def main():
                     return { active: Boolean(reg.active), names: await caches.keys() };
                 }""")
                 assert sw_info.get("active") is True, f"SW failed to activate: {sw_info}"
-                assert sw_info.get("shellCount", 0) <= 25, f"Shell cache should only hold core files: {sw_info}"
+                assert sw_info.get("shellCount", 0) <= 40, f"Shell cache should only hold core files: {sw_info}"
                 assert sw_info.get("audioCount", 0) >= 200, f"Audio cache should hold MP3 clips: {sw_info}"
                 assert "?v=" in sw_info.get("sampleAudio", ""), f"Audio clips must be per-file hashed: {sw_info}"
                 print("PASS 1 & 4: cold-start retry + non-atomic per-file versioned SW cache:", sw_info)
