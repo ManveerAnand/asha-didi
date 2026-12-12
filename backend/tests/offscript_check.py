@@ -101,6 +101,8 @@ CASES = [
     (["Lalita ko sir dard nahi hai, bukhar bhi nahi, sab theek"],
      lambda r: is_draft(V)(r) or (f"invented {draft(r)['fields']['symptoms']}" if draft(r)["fields"]["symptoms"] else None)),
     # --- questions and navigation ---
+    # --- she is not done yet: listen, don't push to save ---
+    (["Pooja chaar mahine", "nahi ruko, abhi aur batana hai"], lambda r: None if "sun rahi" in r["reply"]["text"] else r["reply"]["text"]),
     (["mera hisaab batao"], has("show_hisaab")),
     (["is mahine kitna paisa bana"], has("show_hisaab")),
     (["how much money did I earn this month"], has("show_hisaab")),

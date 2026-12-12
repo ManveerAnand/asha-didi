@@ -176,6 +176,7 @@ export function diag(event: string, data?: DiagEntry["data"]) {
   const entry: DiagEntry = { at: nowStamp(), event, ...(data ? { data } : {}) };
   if (entries.length >= MAX_ENTRIES) entries.shift();
   entries.push(entry);
+  console.info(`[asha] ${formatEntry(entry)}`); // lands in adb logcat (Capacitor/Console) for field debugging
   if (typeof window !== "undefined") {
     window.__ashaDebugLog = entries;
   }
@@ -185,6 +186,8 @@ export function diag(event: string, data?: DiagEntry["data"]) {
 
 if (typeof window !== "undefined") {
   window.__ashaDebugLog = entries;
+  window.addEventListener("error", (event) => diag("js:error", { msg: String(event.message).slice(0, 160), at: `${event.filename?.split("/").pop()}:${event.lineno}` }));
+  window.addEventListener("unhandledrejection", (event) => diag("js:rejection", { msg: String(event.reason?.message ?? event.reason).slice(0, 160) }));
   window.addEventListener("online", () => {
     updateDiagState({ online: true });
     diag("net:online");

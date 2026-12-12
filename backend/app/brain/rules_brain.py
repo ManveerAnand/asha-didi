@@ -21,6 +21,18 @@ from .tools import (
 
 # Only for a turn Didi really did not understand; missing fields get their own specific question.
 ASK = unclear_reply(index=0)
+_MORE_TO_SAY = re.compile(
+    r"\b(?:aur|abhi|baaki|baki)\s+(?:bhi\s+)?(?:bol|bata|cheez|chiz|kuch|baat|hai\s+baaki)|"
+    r"\b(?:ruko|ruk\s+jao|rukiye|ek\s+minute|ek\s+min|wait|abhi\s+nahi\s+(?:likh|likho)|poora\s+suno|pura\s+suno|"
+    r"suno\s+toh|i\s+have\s+more|not\s+done)\b|"
+    r"(?:और|अभी|बाकी)\s+(?:भी\s+)?(?:बोल|बता|चीज़|चीज|कुछ|बात)|रुको|रुकिए|एक\s+मिनट|पूरा\s+सुनो",
+    re.I,
+)
+_DONE_TALKING = re.compile(
+    r"(?:bas|bus|itna\s+hi|bas\s+itna(?:\s+hi)?|bas\s+itna\s+hi\s+hai|ho\s+gaya|ho\s+gya|that'?s\s+all|done|"
+    r"बस|इतना\s+ही|बस\s+इतना(?:\s+ही)?(?:\s+है)?|हो\s+गया)",
+    re.I,
+)
 ASK_SAVE = pair("Likh doon? Haan boliye, ya bataiye kya badalna hai.", "लिख दूँ? हाँ बोलिए, या बताइए क्या बदलना है।")
 ADD = (
     r"^\s*(?:didi[ ,]+|दीदी[ ,]+)?(?:ek\s+|एक\s+)?"
@@ -314,10 +326,14 @@ def rules_turn(turn, intent=None, *, skip_pending=False):
         turn.clarify([h for h in turn.households if h["id"] in pending["ids"]], pending["purpose"], unclear=True)
         return
     if turn.draft:
+        more_to_say = bool(_MORE_TO_SAY.search(turn.transcript))  # "nahi, abhi aur batana hai"
+        if _DONE_TALKING.fullmatch(turn.transcript.strip(" .!।")):
+            turn.review_draft()
+            return
         if intent == "yes" and not turn.draft["missing"]:
             turn.confirm_draft()
             return
-        if intent == "no" and not turn.draft["missing"]:
+        if intent == "no" and not turn.draft["missing"] and not more_to_say:
             turn.say(pair("Theek hai, abhi nahi likha. Kya badalna hai, ya hata doon?",
                           "ठीक है, अभी नहीं लिखा। क्या बदलना है, या हटा दूँ?"))
             return
@@ -327,6 +343,8 @@ def rules_turn(turn, intent=None, *, skip_pending=False):
             return
         if result["fields"] != turn.draft["fields"] or result["candidates"] or symptoms_in(tokens)[1]:
             turn.stage_draft(result)
+        elif more_to_say:  # nothing new yet: keep listening, don't push her to save
+            turn.say(pair("Ji, boliye. Main sun rahi hoon.", "जी, बोलिए। मैं सुन रही हूँ।"), expect_reply=True)
         else:
             matches = find_matches(turn.transcript, turn.households) if not turn.draft["missing"] else []
             if [h["id"] for h in matches] == [turn.draft["fields"]["beneficiary_id"]]:

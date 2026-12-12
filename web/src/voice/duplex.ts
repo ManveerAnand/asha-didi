@@ -26,9 +26,12 @@ const SEND_FRAMES = 5; // 100 ms per socket message
 const PREROLL_FRAMES = 15; // 300 ms kept so a barge-in's first syllable reaches STT
 const BARGE_FRAMES = 4; // 80 ms sustained voice above echo floor -> stops playback well under 200 ms
 const ECHO_GRACE_MS = 220; // ignore speaker transient right as Didi starts speaking
-const MERGE_MS = 1600; // tolerate a 1-1.5 s mid-thought pause without cutting her off
+const MERGE_MS = 2200; // a story has thinking pauses; cutting her off mid-visit is worse than a slower reply
+const MERGE_CONTINUES_MS = 3800; // her last word promises more ("aur", "phir", "BP", "ka")
 const START_WAIT_MS = 8500;
-const LISTEN_LIMIT_MS = 25_000;
+const LISTEN_LIMIT_MS = 60_000; // a full visit story can run past 25 s
+const TURN_TIMEOUT_MS = 18_000; // a turn the server never answers must not leave her stuck on "soch rahi hoon"
+const CONTINUES = /(?:^|\s)(?:aur|or|phir|fir|ki|ka|ke|ko|mein|me|se|par|bp|बीपी|और|फिर|की|का|के|को|में|से|पर|तो|to|ki\s+wajah|matlab|yaani|यानी)[\s,.]*$/i;
 const log: DuplexEvent[] = [];
 let socket: WebSocket | undefined;
 let opening: Promise<WebSocket> | undefined;
@@ -62,6 +65,7 @@ if (typeof window !== "undefined") window.__ashaDuplexLog = log;
 function mark(event: string, value?: string | number) {
   if (log.length === 200) log.shift();
   log.push({ event, at: performance.now(), ...(value === undefined ? {} : { value }) });
+  console.info(`[asha] duplex:${event}${value === undefined ? "" : ` ${value}`}`);
 }
 
 const WORKLET = `registerProcessor("pcm-tap", class extends AudioWorkletProcessor {
@@ -332,7 +336,11 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
       } else resolve(text);
     }
     function abort() { finish(new Error("no-speech")); }
-    function settle() { if (hold) return; clearTimeout(merge); merge = setTimeout(() => finish(), MERGE_MS); }
+    function settle() {
+      if (hold) return;
+      clearTimeout(merge);
+      merge = setTimeout(() => finish(), CONTINUES.test(parts.at(-1) ?? "") ? MERGE_CONTINUES_MS : MERGE_MS);
+    }
     opts.signal?.addEventListener("abort", abort, { once: true });
     listener = {
       onPartial: (text) => { latest = text; opts.onPartial?.([...parts, text].join(" ").trim()); },
@@ -414,9 +422,16 @@ export async function converse(session_id: string | null, transcript: string, sc
   mark("turn-sent");
   socket.send(JSON.stringify({ type: "turn", turn: id, request: { session_id, transcript, screen, household_id, guided: !!guided } }));
   try {
-    return await new Promise<ConversationReply>((resolve, reject) => turns.set(id, { resolve, reject }));
+    return await new Promise<ConversationReply>((resolve, reject) => {
+      turns.set(id, { resolve, reject });
+      setTimeout(() => {
+        if (!turns.delete(id)) return;
+        diag("duplex:turn-timeout");
+        reject(new Error("reconnect"));
+      }, TURN_TIMEOUT_MS);
+    });
   } catch (err) {
-    // If socket closed right as we sent the turn (60 s timeout), preserve the draft via REST /api/converse.
+    // Socket closed as we sent the turn, or the server never answered: preserve the draft via REST /api/converse.
     if (err instanceof Error && err.message === "reconnect") {
       gate = "idle";
       speech = undefined;

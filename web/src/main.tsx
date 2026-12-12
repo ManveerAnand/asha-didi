@@ -236,6 +236,8 @@ function App() {
   // The conversation orb is up from the moment she presses the mic until Didi has answered.
   // `landed`: the saved visit has flown into today's list, so the money and danger slips can show.
   const [stage, setStage] = useState<{ actions: ConversationAction[]; replied: boolean; text: string; speech: string; landed?: boolean; miss?: boolean } | null>(null);
+  const stageOpen = useRef(false);
+  stageOpen.current = !!stage;
   const [replyMode, setReplyModeState] = useState<ReplyMode>(readReplyMode);
   const replyModeRef = useRef(replyMode);
   replyModeRef.current = replyMode;
@@ -322,7 +324,7 @@ function App() {
   }
 
   function closeSheet() {
-    if (actionLocked.current) return;
+    if (actionLocked.current && sheet !== "settings") return; // settings never waits on a turn
     if (sheet === "offline") { endExample(); stopVoice(); }
     setFailure(null);
     setSheet(null);
@@ -1069,7 +1071,8 @@ function App() {
     setHighlighted(false);
     if (practiceCue) await tourCue.current?.();
     if (epoch !== voiceEpoch.current) return;
-    if ((bargedIn() || expectReply) && navigator.onLine && !isLocalOnlyMode()) void capture(true);
+    // Orb mode is hands-free: while it is up she just keeps talking, no second press.
+    if ((bargedIn() || expectReply || stageOpen.current) && navigator.onLine && !isLocalOnlyMode()) void capture(true);
   }
 
   function applyReply(response: ConversationReply) {
@@ -1677,7 +1680,7 @@ function App() {
       {page !== "home" && voice}
     </>}
     {sheet && <Sheet title={sheetTitles[sheet]} subtitle={sheet === "offline" ? checklistName : undefined}
-      short={sheet !== "offline" && sheet !== "settings"} onClose={closeSheet} locked={busy}>
+      short={sheet !== "offline" && sheet !== "settings"} onClose={closeSheet} locked={busy && sheet !== "settings"}>
       {sheet !== "samples" && sheet !== "settings" && failureNotice}
       {sheet === "samples" && <div className="stack samples">
         <ExampleStart mode={exampleMode} onMode={chooseExampleMode} onPlay={playExample} disabled={busy || (!online && !localOnly)} />
