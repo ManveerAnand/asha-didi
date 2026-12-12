@@ -51,7 +51,9 @@ class OfflineSpeechPlugin : Plugin() {
         private const val DEFAULT_LANG = "hi-IN"
         private const val SUPPORT_CHECK_TIMEOUT_MS = 1500L
         private const val STOP_CLEANUP_DELAY_MS = 1200L
-        private val EARCON_STREAMS = intArrayOf(AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM)
+        // Pixel's recogniser plays its start/stop beep on the media stream; others use notification/system.
+        private val EARCON_STREAMS = intArrayOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM)
+        private const val UNMUTE_DELAY_MS = 350L
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -62,6 +64,7 @@ class OfflineSpeechPlugin : Plugin() {
     private var sessionActive = false
     private val endEmitted = AtomicBoolean(true)
     private val mutedStreams = mutableListOf<Int>()
+    private val unmuteLater = Runnable { muteEarcons(false) }
 
     @PluginMethod
     fun isAvailable(call: PluginCall) {
@@ -345,6 +348,7 @@ class OfflineSpeechPlugin : Plugin() {
                 // Ignore
             }
             destroyRecognizerLocked()
+            muteEarcons(false)
         }
         supportExecutor.shutdownNow()
         super.handleOnDestroy()
@@ -458,6 +462,7 @@ class OfflineSpeechPlugin : Plugin() {
     /** The recogniser's start and stop beeps are played on these streams; mute them while a quiet session runs. */
     private fun muteEarcons(mute: Boolean) {
         val audio = context.getSystemService(android.content.Context.AUDIO_SERVICE) as? AudioManager ?: return
+        mainHandler.removeCallbacks(unmuteLater)
         if (mute) {
             for (stream in EARCON_STREAMS) {
                 if (stream in mutedStreams || audio.isStreamMute(stream)) continue // already silent: leave it so
@@ -585,7 +590,7 @@ class OfflineSpeechPlugin : Plugin() {
             })
 
             try {
-                if (quiet) muteEarcons(true)
+                muteEarcons(true)
                 instance.startListening(buildRecognizerIntent(lang, preferOffline, quiet))
                 call.resolve(
                     JSObject().apply {
@@ -605,7 +610,9 @@ class OfflineSpeechPlugin : Plugin() {
         val current = recognizer
         recognizer = null
         sessionActive = false
-        muteEarcons(false)
+        // the stop beep plays just after results: keep streams muted a moment longer
+        mainHandler.removeCallbacks(unmuteLater)
+        if (mutedStreams.isNotEmpty()) mainHandler.postDelayed(unmuteLater, UNMUTE_DELAY_MS)
         try {
             current?.destroy()
         } catch (_: Exception) {
