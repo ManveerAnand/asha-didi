@@ -14,6 +14,7 @@ import {
   readSavedLang, sampleAt, saveLang, setActiveLang, t, type Lang,
 } from "./i18n";
 import { namesNobody, navTarget, openRequest, reportRequest } from "./nlu/nav.ts";
+import { pauseKind } from "./nlu/pause.ts";
 import { ExampleHandover, ExampleList, ExampleStart, GestureCue, playSentence, readExampleMode, saveExampleMode, type ExampleMode } from "./examples";
 import { draftFrom, type OfflineDraft } from "./nlu/speech.ts";
 import { numberWordsHi } from "./nlu/numbers.ts";
@@ -927,6 +928,7 @@ function App() {
       }
     }
     // after screens and reports: "supervisor wala dikhao" is a request, not a question about her
+    if (!pending && pauseKind(transcript, households)) return goToSleep(); // talking among themselves, or "ek minute": she rests
     const about = aboutTopic(transcript, households);
     if (about === "sleep") return goToSleep();
     if (about && !pending) {
