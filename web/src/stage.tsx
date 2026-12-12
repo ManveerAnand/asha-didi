@@ -14,38 +14,32 @@ const MODE_KEY = "asha-didi:reply-mode";
 export const readReplyMode = (): ReplyMode => { try { return localStorage.getItem(MODE_KEY) === "visual" ? "visual" : "voice"; } catch { return "voice"; } };
 export const saveReplyMode = (mode: ReplyMode) => { try { localStorage.setItem(MODE_KEY, mode); } catch { /* storage unavailable */ } };
 
-const HOLD_MS = 250;
-// A press let go this soon after the hold began is a tap: too short to have said anything.
-const SHORT_HOLD_MS = 700;
+const HOLD_MS = 400;
 
-/** One button, two gestures: a tap toggles listening, a press and hold is push-to-talk. */
-export function useHold({ canHold, onTap, onHoldStart, onHoldEnd, onShortHold }: {
-  canHold: boolean; onTap: () => void; onHoldStart: () => void; onHoldEnd: () => void; onShortHold: () => void;
+/** One button, two gestures: a tap listens in place, a press and hold switches to orb mode (then she just talks). */
+export function useHold({ canHold, onTap, onHoldStart, onHoldEnd }: {
+  canHold: boolean; onTap: () => void; onHoldStart: () => void; onHoldEnd: () => void;
 }) {
   const timer = useRef<number>();
   const held = useRef(false);
-  const heldAt = useRef(0);
   const swallowClick = useRef(false);
-  // The event's own timestamp is when the finger lifted, even if the first orb's shader kept the main thread busy.
-  const release = (event?: { timeStamp: number }) => {
+  const release = () => {
     window.clearTimeout(timer.current);
     if (!held.current) return;
     held.current = false;
     // The click that follows this pointerup must not toggle listening again.
     swallowClick.current = true;
     window.setTimeout(() => { swallowClick.current = false; }, 50);
-    if ((event?.timeStamp ?? performance.now()) - heldAt.current < SHORT_HOLD_MS) onShortHold();
-    else onHoldEnd();
+    onHoldEnd();
   };
   return {
     onPointerDown: (event: ReactPointerEvent<HTMLButtonElement>) => {
       if (!canHold || event.button !== 0) return;
       // The stage rises over the button; capture keeps the release coming here.
       try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* synthetic events */ }
-      timer.current = window.setTimeout(() => { held.current = true; heldAt.current = performance.now(); onHoldStart(); }, HOLD_MS);
+      timer.current = window.setTimeout(() => { held.current = true; onHoldStart(); }, HOLD_MS);
     },
     onPointerUp: release,
-    // The system can take the pointer away; what she has said so far is still a turn, so it ends like a release.
     onPointerCancel: release,
     onClick: () => { if (!swallowClick.current) onTap(); },
     onContextMenu: (event: { preventDefault: () => void }) => event.preventDefault(),

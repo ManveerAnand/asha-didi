@@ -1308,8 +1308,9 @@ function App() {
       setFailure(null);
       setStage({ actions: [], replied: false, text: "", speech: "" });
     }
-    if (!online || isLocalOnlyMode()) void captureOffline(hold);
-    else void capture(false, hold);
+    // A hold only opens orb mode; she lets go and talks, and the turn ends when she stops (not on release).
+    if (!online || isLocalOnlyMode()) void captureOffline(false);
+    else void capture(false, false);
   }
 
   function tapMic(hold = false) {
@@ -1340,9 +1341,7 @@ function App() {
 
   function holdMicEnd() {
     holdReleased.current = true;
-    // She has let go: the orb thinks while her words are transcribed.
-    if (listening.current) setPhase("transcribing");
-    endHold();
+    // Letting go does not end the turn: orb mode keeps listening until she stops talking.
     pageAfterHold.current?.();
     pageAfterHold.current = null;
   }
@@ -1365,14 +1364,6 @@ function App() {
   const micHold = useHold({
     canHold: !busy && phase !== "transcribing" && (!tourOpen || tourStep === 3 || tourStep === 4) && !listening.current,
     onTap: () => tapMic(), onHoldStart: holdMicStart, onHoldEnd: holdMicEnd,
-    // A short press becomes a tap turn: drop the empty hold and its orb, and listen in place until she stops talking.
-    onShortHold: () => {
-      stopVoice();
-      setStage(null);
-      pageAfterHold.current?.();
-      pageAfterHold.current = null;
-      tapMic();
-    },
   });
 
   async function allowNativeMic() {

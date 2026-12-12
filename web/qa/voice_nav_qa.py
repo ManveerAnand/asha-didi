@@ -139,7 +139,10 @@ async def recap_by_voice(browser, errors):
     await page.route("**/api/stt", stt)
     households = await page.evaluate("async () => (await (await fetch('/api/households' + location.search)).json())")
     mamta = next(h["id"] for h in households if h["name"] == "Mamta Devi")
-    await finger(touch, page, ".mic-button", 3000)
+    # A hold opens orb mode; she lets go, talks, and a tap on the orb ends her turn (the fake mic never falls silent).
+    await finger(touch, page, ".mic-button", 800)
+    await page.wait_for_timeout(1500)
+    await finger(touch, page, ".stage-orb", 80)
     stage = page.locator(".stage")
     await expect(stage).to_contain_text("पिछली", timeout=20_000)
     await expect(stage.locator(".slip--danger")).to_be_visible()
