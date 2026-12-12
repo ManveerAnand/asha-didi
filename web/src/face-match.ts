@@ -97,8 +97,15 @@ export async function knownFaces(): Promise<KnownFace[]> {
   try {
     if (!localStorage.getItem(FORGOTTEN_KEY)) {
       // An unreachable server must not stall the scan: after 3 s only this device's faces count.
-      const late = new Promise<KnownFace[]>((resolve) => window.setTimeout(() => resolve([]), SERVER_FACES_MS));
-      remote = await Promise.race([server().then((api) => api.faces()), late]);
+      const late = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), SERVER_FACES_MS));
+      const answer = await Promise.race([server().then((api) => api.faces()), late]);
+      if (answer) {
+        remote = answer;
+        // An enrolment made while the server was unreachable never got its copy: send it now, so the
+        // supervisor's board knows this ASHA's name instead of "Nayi ASHA".
+        const missing = local.filter((face) => !answer.some((known) => known.name === face.name && known.role === face.role));
+        for (const face of missing) void server().then((api) => api.addFace(face)).catch(() => {});
+      }
     }
   } catch { /* offline: local faces only */ }
   return [...local, ...remote];
