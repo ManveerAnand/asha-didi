@@ -344,7 +344,8 @@ function demoWorkspace(): string {
     return /^[a-z0-9-]{1,32}$/.test(id) ? id : null;
   };
   const named = clean(new URLSearchParams(location.search).get("demo"));
-  if (named) return named;
+  // Remembered, so the bare address later opens the same village instead of a fresh private one.
+  if (named) { document.cookie = `asha_ws=${named}; Max-Age=2592000; Path=/; SameSite=Lax`; return named; }
   // The Android app joins the finale sector so the PC Supervisor sees its visits live. A phone that already used the
   // app stays the home ASHA ("finale"); a fresh install is a new ASHA of the same supervisor ("finale--<id>").
   if (isNativeApp()) {
