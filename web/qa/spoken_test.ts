@@ -3,6 +3,12 @@ import assert from "node:assert/strict";
 import { heardRole, heardYes, renamed, spelledName, spokenName } from "../src/spoken.ts";
 
 assert.equal(spokenName("मेरा नाम रवि है"), "रवि");
+for (const heard of ["तो मैंने already", "to maine already", "ok", "haan", "नहीं", "accha theek hai", "wait", "kya", "ye wo", "and the", "so", "yes no", "अच्छा तो"]) {
+  assert.equal(spokenName(heard), "", `${heard} is not a name`);
+}
+for (const [heard, name] of [["Ravi", "Ravi"], ["Ravi Kumar", "Ravi Kumar"], ["सुनीता देवी", "सुनीता देवी"], ["मेरा नाम मनवीर आनंद है", "मनवीर आनंद"],
+  ["haan Sunita Devi", "Sunita Devi"], ["Asha", "Asha"]]) assert.equal(spokenName(heard), name, heard);
+assert.equal(renamed("naam galat hai, तो मैंने already"), "");
 for (const heard of ["M A N V E E R", "m-a-n-v-e-e-r", "em ay en vee ee ee ar", "em ay en vee double e are",
   "एम ए एन वी ई ई आर", "एम ए एन वी डबल ई आर", "mera naam M A N V E E R hai", "spelling M. A. N. V. E. E. R."]) {
   assert.equal(spelledName(heard), "Manveer", heard);

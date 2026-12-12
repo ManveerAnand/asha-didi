@@ -1,7 +1,12 @@
 // What the new-face screen understands by voice: a name, its spelling, and the role. qa/spoken_test.ts checks it.
 const FILLERS = new Set(["मेरा", "नाम", "है", "मैं", "हूँ", "हूं", "जी", "my", "name", "is", "i", "am", "i'm", "mera", "naam", "hai", "main", "hoon", "ji",
   // a greeting to Didi is not a name: "hello didi" must not be saved as one
-  "hello", "hi", "hey", "namaste", "namaskar", "didi", "हेलो", "हैलो", "हलो", "नमस्ते", "नमस्कार", "दीदी"]);
+  "hello", "hi", "hey", "namaste", "namaskar", "didi", "हेलो", "हैलो", "हलो", "नमस्ते", "नमस्कार", "दीदी",
+  // a misheard reply is not a name: "तो मैंने already" -> "" and she is asked again
+  "to", "toh", "तो", "maine", "mene", "मैंने", "मैने", "already", "ऑलरेडी", "ओके", "ok", "okay", "haan", "han", "हाँ", "हां", "yes", "yeah", "येस",
+  "nahi", "nahin", "नहीं", "नही", "no", "नो", "accha", "acha", "अच्छा", "theek", "thik", "ठीक", "wait", "वेट", "ruko", "रुको",
+  "kya", "क्या", "ye", "yeh", "yah", "ये", "यह", "wo", "woh", "vo", "वो", "वह", "and", "aur", "और", "the", "so", "but", "then", "this", "that", "what",
+  "bhi", "भी", "please", "sorry", "thanks", "thank", "you", "bas", "बस", "abhi", "अभी", "kuch", "कुछ"]);
 const words = (heard: string) => heard.normalize("NFC").replace(/[।.,!?\-–_]/g, " ").split(/\s+/).filter(Boolean);
 
 /** "मेरा नाम रवि है" -> "रवि". Whole words only, so a name that contains one of these is left alone. */
