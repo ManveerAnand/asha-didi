@@ -463,7 +463,8 @@ export async function speak(text: string, localAudio?: HTMLAudioElement): Promis
   if (failed && !interrupted) {
     const fallbackText = text || lastSpeechText;
     const online = typeof navigator === "undefined" || navigator.onLine;
-    if (online && !isLocalOnlyMode() && classic.getSarvamStatus() === "ok") {
+    // ask (cached after the first call): duplex never fills the classic status, so "unknown" must not mean offline clips
+    if (online && !isLocalOnlyMode() && await classic.sarvamHealth() === "ok") {
       await classic.speak(fallbackText);
     } else {
       await classic.speakOffline(fallbackText);

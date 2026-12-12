@@ -85,19 +85,20 @@ def seed_if_empty():
                 ),
             )
 
-        def add_visit(visit_type, household_id, recorded_date, services, symptoms=(), transcript="", approve=False):
+        def add_visit(visit_type, household_id, recorded_date, services, symptoms=(), transcript="", approve=False, readings=None):
             _, _, _, _, month, age, _ = households[household_id - 1]
             child_age = max(0, age - (today - recorded_date).days) if age is not None else None
             recorded_at = f"{recorded_date.isoformat()}T00:00:00"
             visit_id = db.execute(
                 """
                 INSERT INTO visits (household_id, visit_type, pregnancy_month, child_age_days,
-                                    services_given, referral_made, visit_date, symptoms, transcript)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                    services_given, referral_made, visit_date, symptoms, transcript, readings)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     household_id, visit_type, month, child_age, json.dumps(services),
                     "referral_slip" in services, recorded_date.isoformat(), json.dumps(list(symptoms)), transcript,
+                    json.dumps(readings or {}),
                 ),
             ).lastrowid
             visit = {
@@ -131,7 +132,10 @@ def seed_if_empty():
             life_day = households[household_id - 1][5] + 1
             for scheduled in hbnc_days("institutional"):
                 if scheduled < life_day and not (household_id == 14 and scheduled == 28):
-                    add_visit("HBNC", household_id, today - timedelta(days=life_day - scheduled), ("weight_check",))
+                    # "vajan liya" needs the number too, or the recap mentions a weight the card cannot show
+                    weight = round(2.7 + 0.02 * household_id + 0.025 * scheduled, 2)
+                    add_visit("HBNC", household_id, today - timedelta(days=life_day - scheduled), ("weight_check",),
+                              readings={"weight_kg": weight})
 
         groups = [
             ("ANC", (7, 8, 9, 10), 20, ("bp_check", "ifa_tablets")),
