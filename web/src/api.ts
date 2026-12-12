@@ -106,12 +106,39 @@ export interface Visit extends Omit<DraftFields, "beneficiary_id" | "beneficiary
   visit_date: string;
   client_id: string | null;
   summary_text?: string;
+  summary_speech?: string;
 }
 
 export interface Alert extends SpokenText {
   rule_id: string;
   household_id: number;
   created_at: string;
+}
+
+/** One visit of the NHM schedule (HBNC day or ANC contact), with its status and sourced checklist. */
+export interface ScheduleEntry {
+  kind: "HBNC" | "ANC";
+  label: string;
+  label_hi: string;
+  window?: string;
+  window_hi?: string;
+  due_date: string;
+  status: "done" | "due_today" | "upcoming" | "missed";
+  late: boolean;
+  visit_id: number | null;
+  checklist: SpokenText[];
+  source: string | null;
+  summary_text?: string;
+  summary_speech?: string;
+}
+
+/** Her age or pregnancy month, moved on with the calendar; `estimated` when it is projected from an older statement. */
+export interface AgeEstimate extends SpokenText {
+  kind: "pregnancy" | "child";
+  estimated: boolean;
+  last_said_text: string | null;
+  months: number | null;
+  days: number | null;
 }
 
 export interface HouseholdDetail {
@@ -124,6 +151,7 @@ export interface HouseholdDetail {
     symptom_labels: (SpokenText & { code: Symptom })[];
   })[];
   next_due: TodayItem | null;
+  schedule?: ScheduleEntry[];
 }
 
 export interface Line {
