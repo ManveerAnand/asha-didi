@@ -107,9 +107,15 @@ export function watchForName(onWake: () => void, onListening: (on: boolean) => v
       const asked = await checkNativeMicPermission() === "granted" || (await requestNativeMicPermission({ skipNativeRationale: true })).granted;
       if (!asked) return giveUp();
     } else {
-      // a browser never prompts here: it listens only where the mic is already allowed
+      // the browser asks for the mic as the idle screen opens (owner's call); refused or no recogniser means the tap only
+      if (!Browser) return giveUp();
       const mic = await navigator.permissions?.query({ name: "microphone" as PermissionName }).catch(() => null);
-      if (mic?.state !== "granted") return giveUp();
+      if (mic?.state === "denied") return giveUp();
+      if (mic?.state !== "granted") {
+        const stream = await navigator.mediaDevices?.getUserMedia({ audio: true }).catch(() => null);
+        if (!stream) return giveUp();
+        stream.getTracks().forEach((track) => track.stop()); // only the permission was wanted; Web Speech opens its own mic
+      }
     }
     if (live) run();
   })();

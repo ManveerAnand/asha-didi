@@ -116,7 +116,7 @@ async def main():
                 await page.get_by_role("button", name="दीदी को जगाइए").click()
                 await expect(page.locator(".intro-line")).to_contain_text("आशा दीदी", timeout=5_000)
                 await shot(page, "intro-hello-390")
-                assert await page.evaluate("window.__streams.length") == 0, "camera opened before she asked"
+                assert await page.evaluate("window.__streams.filter(s => s.getVideoTracks().length).length") == 0, "camera opened before she asked"
                 await page.mouse.click(195, 700)
                 await expect(page.get_by_role("heading", name="तो चलिए, पहले आपको पहचान लूँ?")).to_be_visible()
                 await page.get_by_role("button", name="कैमरा चालू करें").click()

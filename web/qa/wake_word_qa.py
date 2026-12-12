@@ -76,8 +76,21 @@ def listening_hint(page):
     return page.locator(".intro-hint--listening")
 
 
-async def idle_page(browser, errors, requests, grant=True):
+# The browser's mic prompt, answered: counts the asks; "allow" hands back a silent stream, otherwise it is refused.
+ASK = """
+window.__asked = 0;
+navigator.mediaDevices.getUserMedia = async () => {
+  window.__asked++;
+  if ('%s' !== 'allow') throw new DOMException('denied', 'NotAllowedError');
+  return new MediaStream();
+};
+"""
+
+
+async def idle_page(browser, errors, requests, grant=True, answer=None):
     page = await new_page(browser, errors, STUB)
+    if answer:
+        await page.add_init_script(ASK % answer)
     page.on("request", lambda req: requests.append(req.url) if "/api/stt" in req.url or "/api/tts" in req.url else None)
     page.on("websocket", lambda ws: requests.append(ws.url))
     if grant:
@@ -162,10 +175,17 @@ async def main():
                 await expect(page.locator(".intro-line")).to_be_visible(timeout=3_000)
                 await page.context.close()
 
-                # The mic not allowed yet: a browser never asks on the idle screen. Tap only.
-                page = await idle_page(browser, errors, requests, grant=False)
+                # The mic not allowed yet: the idle screen asks once. Allowed: she listens.
+                page = await idle_page(browser, errors, requests, grant=False, answer="allow")
+                await expect(listening_hint(page)).to_be_visible(timeout=3_000)
+                assert await page.evaluate("window.__asked") == 1, "did not ask for the mic"
+                await page.context.close()
+
+                # Asked and refused: no listening, the tap only.
+                page = await idle_page(browser, errors, requests, grant=False, answer="refuse")
                 await expect(page.locator(".intro-hint")).to_have_text("Didi ko jagaiye")
                 await page.wait_for_timeout(1_500)
+                assert await page.evaluate("window.__asked") == 1, "did not ask for the mic"
                 assert await starts(page) == 0 and await page.locator(".intro-hint--listening").count() == 0, "listened without the mic allowed"
                 await page.screenshot(path=str(OUT / "idle-tap-390.png"))
                 await page.locator(".intro-hint").click()
