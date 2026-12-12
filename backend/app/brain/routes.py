@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 import logging
 import sqlite3
 import time
@@ -223,7 +224,9 @@ async def run_conversation(payload, budget):
         continuation = await converse_turn("agla ghar", "home", next_state, None, households, budget, allow_model=False)
     await asyncio.to_thread(store_turn, turn, continuation, household_add, session, session_id, transcript, budget,
                             payload.turn_id)
-    out = {"session_id": session_id, "reply": turn.reply, "actions": turn.actions,
+    # No em dashes on screen, from the model or a fixed line; speech keeps its words so baked clips still match.
+    reply = {**turn.reply, "text": re.sub(r"\s*—\s*", ", ", turn.reply["text"])}
+    out = {"session_id": session_id, "reply": reply, "actions": turn.actions,
            "expect_reply": turn.expect_reply, "brain": turn.brain}
     if turn.silent:
         out["silent"] = True

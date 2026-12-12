@@ -288,8 +288,8 @@ def test_keyless_phone_replay_in_one_session(client):
     items = schedule["items"]
     assert len(items) > 3
     assert due["reply"]["text"] == "Aaj ki visit list. " + " ".join(
-        f"{item['name']}. {item['reason_text']}" for item in items[:3]
-    ) + " Baaki list screen par hai."
+        f"{item['name']}. {item['reason_text'].replace(' — ', ', ')}" for item in items[:3]
+    ) + " Baaki list screen par hai."  # the screen text carries no em dashes
     assert due["reply"]["speech"] == schedule["speech"] + " बाकी सूची स्क्रीन पर है।"
 
     added = turn(client, "नया घर जोड़ो कविता मोहन की पत्नी उत्तर टोला तीन महीने गर्भवती", due)

@@ -20,3 +20,9 @@ def test_a_retried_turn_returns_its_first_result_and_saves_once(client):  # noqa
     again = post(client, "haan likh do", first["session_id"], turn_id="t2")
     assert again["reply"] == yes["reply"] and again["actions"] == yes["actions"]
     assert visits(client) == before + 1
+
+
+def test_screen_text_never_shows_an_em_dash(client):  # noqa: F811
+    # "Is ghar mein kya kaam hua — jaanch, tika ya salah?" is one of the fixed visit-type questions.
+    for words in ("Lalita ke ghar gayi", "Rekha ke ghar gayi", "Sunita ke ghar gayi", "Anjali ke ghar gayi"):
+        assert "\u2014" not in post(client, words)["reply"]["text"]
