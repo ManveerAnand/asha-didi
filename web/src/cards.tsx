@@ -58,6 +58,19 @@ export function AboutBody({ topic, points }: { topic: string; points: string[] }
     <ul className="checklist">{card.points.map((point) => <li key={point}><Icon name="check" size={20} />{point}</li>)}</ul></>;
 }
 
+/** One beat of her story as the stage shows it: the sentence she says, and the card that goes with it. */
+export type StoryBeat = { sentence: string; chars: number; icon: IconName; title: string; line: string; stat?: string };
+
+/** The beats of a show_about reply in the screen's language (empty for any other reply, or one without beats). */
+export function storyOf(actions: ConversationAction[]): StoryBeat[] {
+  const lang = getActiveLang();
+  const about = actions.find((action) => action.type === "show_about");
+  return about?.type !== "show_about" ? [] : (about.beats ?? []).map((beat) => ({
+    sentence: displaySpoken(beat.say, lang), chars: beat.say.speech.length, icon: beat.icon as IconName,
+    title: displaySpoken(beat.title, lang), line: displaySpoken(beat.line, lang), stat: beat.stat,
+  }));
+}
+
 type SlipKind = "danger" | "money" | "house" | "past" | "due" | `visit-${VisitType}`;
 
 /** Icon tile + title row shared by the household recap slips, so each kind reads apart at a glance. */
@@ -87,7 +100,8 @@ export function replyCards(actions: ConversationAction[], households: Household[
   const who = (name: string, detail: string) => slips.push({ body: <><strong className="slip-name">{name}</strong>{detail && <p>{detail}</p>}</> });
 
   for (const action of actions) {
-    if (action.type === "show_about") slips.push({ body: <AboutBody topic={action.topic} points={action.points} /> });
+    // with beats the story is the stage's own deck; an older reply without them is a plain checklist
+    if (action.type === "show_about") { if (!action.beats?.length) slips.push({ body: <AboutBody topic={action.topic} points={action.points} /> }); }
     else if (action.type === "show_draft") {
       const fields = action.draft.fields;
       const age = fields.visit_type === "ANC" && fields.pregnancy_month !== null ? `${fields.pregnancy_month} ${t("draftMonthUnit")}`

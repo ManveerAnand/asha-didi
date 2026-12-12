@@ -49,7 +49,7 @@ import { checkNativeMicPermission, requestNativeMicPermission } from "./voice/na
 import offlineLines from "./voice/offline-lines.json";
 // Voice streams over one WebSocket by default; `?duplex=0` (or local/Gemini mode) uses the classic ./voice functions.
 import { bargedIn, cancelSpeech, converse, endHold, listenOnce, setDuplexSilent, speak, startHold, stopListening } from "./voice/duplex";
-import { replyCards } from "./cards";
+import { replyCards, storyOf } from "./cards";
 import { LiveCard, liveFacts, type LivePhase } from "./live";
 import { hearMic, orbLevel } from "./speech-meter";
 import { readReplyMode, saveReplyMode, Stage, useHold, type ReplyMode, type StageView } from "./stage";
@@ -938,7 +938,7 @@ function App() {
         setSheet(null); // the typing sheet would close orb mode again
         setLastHeard(""); // the card stays up while she listens for the next question
         const text = displaySpoken(answer.line, langRef.current);
-        setStage({ actions: [{ type: "show_about", topic: about, card: answer.card.card, points: answer.card.points }], replied: true, text, speech: answer.line.speech });
+        setStage({ actions: [{ type: "show_about", topic: about, card: answer.card.card, points: answer.card.points, beats: answer.card.beats }], replied: true, text, speech: answer.line.speech });
       }
       void sayBaked(answer);
       return;
@@ -1748,7 +1748,8 @@ function App() {
 
   // Orb mode ends when the visit is saved, when she closes it, or after 8 s with nothing to show.
   // A sheet or a retry notice needs the screen at once.
-  const orbShows = !!stage && (showLive || replyCards(stage.actions, households).length > 0);
+  const story = useMemo(() => storyOf(stage?.actions ?? []), [stage?.actions, lang]);
+  const orbShows = !!stage && (showLive || story.length > 0 || replyCards(stage.actions, households).length > 0);
   useEffect(() => {
     if (!stage) return;
     if (sheet || failure) { setStage(null); return; }
@@ -1846,7 +1847,7 @@ function App() {
         onTour={openTour} tourAvailable={tourAvailable} /></Suspense>}
     </Sheet>}
     {stage && <Stage view={stageView} heard={partial || lastHeard} caption={stageView === "cards" ? (stage.miss ? stage.text : prompt || stage.text) : spokenCaption || stage.text}
-      speech={stage.speech} cards={replyCards(stage.actions, households)} footer={showLive && livePhase === "sealed" ? undefined : stageFooter}
+      speech={stage.speech} story={story} cards={replyCards(stage.actions, households)} footer={showLive && livePhase === "sealed" ? undefined : stageFooter}
       live={showLive && <LiveCard facts={facts} phase={livePhase} date={today ? shortDate(today.date) : ""} visits={today?.items ?? []} onLanded={landed} />}
       ask={showLive && livePhase === "card" ? t("liveAsk") : undefined} mode={replyMode}
       keepCards={stage.replied && stage.actions.some((action) => action.type === "show_household" || action.type === "show_about")}

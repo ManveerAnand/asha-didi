@@ -1,0 +1,122 @@
+/* Orb mode, the second half: what she is doing (state line), what she is saying (subtitle), and dark glass cards.
+   One look for every card on the stage: the story deck, the recap slips, the hisaab and the visit cards. */
+
+/* Toggles: icon and a word, struck through when off */
+.stage-toggles { position: absolute; z-index: 2; top: max(var(--space-3), env(safe-area-inset-top)); left: var(--space-3); display: flex; gap: var(--space-2); }
+.stage-toggle {
+  position: relative; display: flex; align-items: center; gap: 8px; height: var(--touch-min); padding: 0 14px 0 12px;
+  border: 1px solid rgba(245, 244, 241, 0.28); border-radius: 999px; background: rgba(245, 244, 241, 0.1); color: var(--on-stage);
+  font: inherit; font-size: 0.86rem; font-weight: 600; white-space: nowrap;
+}
+.stage-toggle.is-off { border-style: dashed; background: transparent; color: rgba(245, 244, 241, 0.7); }
+.stage-toggle.is-off svg { opacity: 0.6; }
+.stage-toggle.is-off::before { /* the strike across the icon */
+  content: ""; position: absolute; left: 10px; top: 50%; width: 26px; height: 2px; border-radius: 2px; background: #fca5a5;
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+/* State line */
+.stage-state {
+  display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 26px; margin: 0;
+  font-size: 0.95rem; font-weight: 600; letter-spacing: 0.02em; color: rgba(245, 244, 241, 0.86);
+}
+.stage-state--speaking { color: #fde9c4; }
+.stage-state--listening { color: #99f6e4; }
+.stage-state--muted { color: #fca5a5; }
+.stage-ripple { display: flex; align-items: center; gap: 3px; height: 22px; }
+.stage-ripple i { display: block; width: 3px; height: 22px; border-radius: 2px; background: currentColor; scale: 1 0.35; }
+.stage-think { display: flex; gap: 5px; }
+.stage-think i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: think 1.2s ease-in-out infinite; }
+.stage-think i:nth-child(2) { animation-delay: 0.15s; }
+.stage-think i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes think { 0%, 100% { opacity: 0.3; translate: 0 0; } 40% { opacity: 1; translate: 0 -4px; } }
+@media (prefers-reduced-motion: reduce) { .stage-think i { animation: none; } }
+
+/* Subtitle: the one sentence she is saying, two lines at most */
+.stage-words { flex: none; text-align: center; overflow-wrap: anywhere; }
+.stage--full .stage-words { min-height: calc(2 * 1.4 * 1.15rem * var(--user-text-scale)); }
+.stage-sub {
+  margin: 0; font-size: calc(1.15rem * var(--user-text-scale)); font-weight: 600; line-height: 1.4; color: #fff; text-wrap: balance;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.5); animation: sub-in 300ms var(--ease-calm);
+}
+.stage:not(.stage--full) .stage-sub { font-size: calc(1.45rem * var(--user-text-scale)); }
+.stage-sub--heard { color: rgba(245, 244, 241, 0.95); font-weight: 500; }
+@keyframes sub-in { from { opacity: 0; translate: 0 6px; } }
+
+/* Glass */
+.gcard, .stage .stage-cards > .slip {
+  color: var(--on-stage); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 22px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04) 62%), rgba(20, 26, 34, 0.78);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.gcard-icon, .stage .slip-icon {
+  display: grid; place-items: center; width: 52px; height: 52px; flex: none; border-radius: 16px;
+  border: 1px solid rgba(251, 191, 36, 0.45); background: linear-gradient(135deg, rgba(245, 158, 11, 0.3), rgba(20, 184, 166, 0.2)); color: #fcd34d;
+}
+.gcard[data-icon="warning"] .gcard-icon { border-color: rgba(248, 113, 113, 0.6); background: rgba(248, 113, 113, 0.2); color: #fca5a5; }
+
+/* The story deck */
+/* a story has room for a bigger orb: it is the only thing on the stage besides the card */
+.stage.stage--story { --orb-y: 150px; }
+.stage.stage--story .stage-orb-wrap { scale: 0.74; }
+.stage.stage--story .stage-space { height: 262px; }
+.stage-deck { position: relative; flex: 0 0 auto; height: 316px; margin-top: var(--space-1); touch-action: pan-y; }
+.gcard--beat {
+  --d: 0; position: absolute; inset: 46px 0 0; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 24px 26px;
+  background: radial-gradient(90% 70% at 0% 0%, rgba(245, 158, 11, 0.2), transparent 62%), radial-gradient(80% 60% at 100% 100%, rgba(20, 184, 166, 0.16), transparent 66%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03) 62%), rgba(20, 26, 34, 0.86);
+  transform-origin: 50% 0; z-index: calc(20 + var(--d));
+  transform: translateY(calc(var(--d) * 15px)) scale(calc(1 + var(--d) * 0.055)); opacity: calc(1 + var(--d) * 0.34);
+  transition: transform 650ms var(--ease-calm), opacity 650ms var(--ease-calm); animation: deal-in 650ms var(--ease-calm) backwards;
+}
+.gcard--beat.is-after { transform: translateY(80px) scale(0.97); opacity: 0; pointer-events: none; }
+.gcard--beat:not(.is-front) > * { visibility: hidden; } /* only the strip of an earlier card shows, never its words */
+.gcard--beat h3 { margin: 0; font-size: calc(1.75rem * var(--user-text-scale)); line-height: 1.25; font-weight: 700; color: #fff; text-wrap: balance; }
+.gcard--beat p { margin: 0; font-size: calc(1.12rem * var(--user-text-scale)); line-height: 1.4; font-weight: 500; color: rgba(245, 244, 241, 0.78); }
+.gcard--beat .gcard-icon { width: 60px; height: 60px; margin-bottom: 10px; border-radius: 18px; box-shadow: 0 0 28px rgba(245, 158, 11, 0.28); }
+.gcard-stat {
+  font-size: calc(3.8rem * var(--user-text-scale)); line-height: 1; font-weight: 800; letter-spacing: -0.01em;
+  background: linear-gradient(135deg, #fde9c4, #fb9a3c 70%); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.gcard--stat h3 { font-size: calc(1.2rem * var(--user-text-scale)); font-weight: 600; color: rgba(245, 244, 241, 0.92); }
+@keyframes deal-in { from { opacity: 0; translate: 0 40px; } }
+.stage-dots { display: flex; flex: none; justify-content: center; gap: 10px; padding: 12px 0 4px; }
+.stage-dots button { position: relative; width: 8px; height: 8px; padding: 0; border: 0; border-radius: 4px; background: rgba(245, 244, 241, 0.34); transition: width 300ms var(--ease-calm), background 300ms; }
+.stage-dots button::after { content: ""; position: absolute; inset: -18px -6px; }
+.stage-dots button.is-on { width: 24px; background: #fbbf24; }
+.stage-dots button:disabled { opacity: 1; }
+
+/* The other replies (recap, today, hisaab, visit) in the same glass */
+.stage .stage-cards > .slip { gap: 6px; padding: 14px 18px; }
+.stage .slip h3 { font-size: 0.9rem; font-weight: 600; letter-spacing: 0.02em; color: rgba(245, 244, 241, 0.72); }
+.stage .slip .slip-name { color: #fff; font-size: 1.3rem; }
+.stage .stage-cards > .slip p, .stage .stage-cards > .slip .slip-meta {  color: rgba(245, 244, 241, 0.78); }
+.stage .slip-icon { width: 46px; height: 46px; border-radius: 14px; }
+.stage .slip-money {
+  font-size: 2.9rem; line-height: 1.05; background: linear-gradient(135deg, #fde9c4, #fb9a3c 70%); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.stage .stage-cards > .slip--money { border-color: rgba(251, 191, 36, 0.32); }
+.stage .slip--house .slip-icon { border-color: rgba(94, 234, 212, 0.5); background: rgba(20, 184, 166, 0.2); color: #5eead4; }
+.stage .stage-cards > .slip--past { background: rgba(255, 255, 255, 0.05); }
+.stage .stage-cards > .slip--due { border-color: rgba(251, 191, 36, 0.45); }
+.stage .slip--due h3 { color: #fcd34d; }
+.stage .slip--visit-ANC .slip-icon, .stage .slip--visit-OTHER .slip-icon, .stage .slip--visit-FP_REFERRAL .slip-icon { border-color: rgba(251, 191, 36, 0.45); background: linear-gradient(135deg, rgba(245, 158, 11, 0.3), rgba(20, 184, 166, 0.2)); color: #fcd34d; }
+.stage .slip--visit-HBNC .slip-icon { border-color: rgba(94, 234, 212, 0.5); background: rgba(20, 184, 166, 0.2); color: #5eead4; }
+.stage .slip--visit-IMMUNISATION .slip-icon { border-color: rgba(134, 239, 172, 0.5); background: rgba(34, 197, 94, 0.18); color: #86efac; }
+.stage .stage-cards > .slip--danger { border-color: rgba(248, 113, 113, 0.65); background: linear-gradient(160deg, rgba(248, 113, 113, 0.3), rgba(185, 28, 28, 0.18)), rgba(20, 26, 34, 0.82); }
+.stage .stage-cards > .slip--danger h3, .stage .stage-cards > .slip--danger p, .stage .stage-cards > .slip--danger .slip-meta { color: #fee2e2; }
+.stage .slip--danger .slip-icon { border-color: rgba(254, 202, 202, 0.7); background: rgba(254, 226, 226, 0.14); color: #fecaca; }
+.stage .slip--danger .button { background: #fff; color: #7f1d1d; }
+.stage .slip-pill { background: #fbbf24; color: #1f2a37; }
+.stage .slip-pill--today { background: rgba(255, 255, 255, 0.14); color: #fff; border-color: rgba(255, 255, 255, 0.3); }
+.stage .slip-pill--danger { background: #fee2e2; color: #7f1d1d; }
+.stage .slip-chip { border-color: rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.08); color: var(--on-stage); }
+.stage .slip-chip--symptom { border-color: rgba(248, 113, 113, 0.55); background: rgba(248, 113, 113, 0.18); color: #fecaca; }
+.stage .checklist svg { color: #5eead4; }
+.stage .reading { border-color: rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.07); color: var(--on-stage); }
+.stage .reading--ok { border-color: rgba(134, 239, 172, 0.5); background: rgba(34, 197, 94, 0.14); }
+.stage .reading--watch { border-color: rgba(251, 191, 36, 0.55); background: rgba(245, 158, 11, 0.16); }
+.stage .reading--danger { border-color: rgba(248, 113, 113, 0.7); background: rgba(220, 38, 38, 0.5); color: #fff; }
+.stage .stage-note, .stage .stage-ask { margin: 0; color: #fff; }

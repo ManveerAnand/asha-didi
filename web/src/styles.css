@@ -399,7 +399,7 @@ html:has(.stage) { overflow: hidden; } /* the page behind must not scroll or fla
   background: var(--ink-stage); color: var(--on-stage); animation: stage-in 600ms ease-in-out;
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; /* a held finger rests on this */
 }
-.stage--full { --orb-y: 112px; }
+.stage--full { --orb-y: 126px; }
 .stage-veil { position: fixed; z-index: 39; inset: 0; background: var(--ink-stage); pointer-events: none; }
 .stage-orb-wrap {
   position: absolute; left: var(--orb-x); top: var(--orb-y); width: 0; height: 0;
@@ -409,7 +409,7 @@ html:has(.stage) { overflow: hidden; } /* the page behind must not scroll or fla
   content: ""; position: absolute; left: -340px; top: -340px; width: 680px; height: 680px; pointer-events: none;
   background: radial-gradient(closest-side, rgba(112, 138, 178, 0.24), transparent);
 }
-.stage--full .stage-orb-wrap { scale: 0.55; }
+.stage--full .stage-orb-wrap { scale: 0.62; }
 .stage-orb { position: absolute; left: -100px; top: -100px; width: 200px; height: 200px; padding: 0; border: 0; border-radius: 50%; background: none; }
 .stage-orb .orb { position: absolute; top: 50%; left: 50%; translate: -50% -50%; }
 /* proto-C's two orbit rings, each carrying a spark */
@@ -424,30 +424,18 @@ html:has(.stage) { overflow: hidden; } /* the page behind must not scroll or fla
 .stage--live .stage-footer { order: 3; }
 .stage-wave { position: absolute; left: -50vw; top: -65px; width: 100vw; height: 130px; pointer-events: none; }
 .stage-space { flex: none; height: calc(34dvh + 128px); transition: height 700ms var(--ease-calm); }
-.stage--full .stage-space { height: 188px; }
+.stage--full .stage-space { height: 212px; }
 .stage-body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); width: min(100%, var(--app-width)); }
-.stage-close.icon-button, .stage-mode {
-  position: absolute; z-index: 2; top: max(var(--space-3), env(safe-area-inset-top)); display: grid; place-items: center;
+.stage-close.icon-button {
+  position: absolute; z-index: 2; top: max(var(--space-3), env(safe-area-inset-top)); right: var(--space-3); display: grid; place-items: center;
   width: var(--touch-min); height: var(--touch-min); border: 1px solid rgba(245, 244, 241, 0.22); border-radius: 50%;
   background: rgba(245, 244, 241, 0.08); color: var(--on-stage);
 }
-.stage-close.icon-button { right: var(--space-3); }
-.stage-mode { left: var(--space-3); }
-.stage-mic { left: calc(var(--space-3) + var(--touch-min) + var(--space-2)); }
-.stage-muted { position: absolute; z-index: 2; top: max(var(--space-3), env(safe-area-inset-top)); left: calc(var(--space-3) + 2 * var(--touch-min) + var(--space-3)); display: flex; align-items: center; height: var(--touch-min); margin: 0; color: var(--on-stage); font-size: var(--text-sm); font-weight: 600; opacity: 0.8; }
-.stage-mode[aria-pressed="true"] { background: var(--on-stage); color: var(--ink-stage); }
-.stage-words { flex: none; max-height: 24dvh; overflow-y: auto; overflow-wrap: anywhere; scrollbar-width: none; text-align: center; }
-.stage-caption { font-size: calc(1.7rem * var(--user-text-scale)); font-weight: 700; line-height: 1.45; }
-.stage-caption span { color: rgba(245, 244, 241, 0.55); transition: color var(--dur-med), text-shadow var(--dur-med); }
-.stage-caption span.stage-word { color: #fff; text-shadow: 0 0 18px var(--action); }
 .stage-note { font-size: var(--text-lg); font-weight: 600; }
 .stage-ask { font-size: calc(1.5rem * var(--user-text-scale)); font-weight: 700; line-height: 1.35; }
-.stage--full .stage-words { padding-bottom: 14px; mask-image: linear-gradient(#000 calc(100% - 26px), transparent); }
-.stage--full .stage-caption { font-size: calc(1.25rem * var(--user-text-scale)); }
 .stage-hint { text-align: center; color: rgba(245, 244, 241, 0.62); font-size: var(--text-sm); font-weight: 500; }
 .stage-cards { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-2); padding: 2px; }
 .stage-cards > * { flex: none; animation: card-in 600ms var(--ease-calm) calc(200ms + var(--i, 0) * 150ms) backwards; }
-:where(.stage-cards > *) { color: var(--ink-primary); }
 .stage-footer { display: grid; flex: none; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--space-2); margin-top: auto; }
 .stage .button--outline { border-color: rgba(245, 244, 241, 0.4); background: transparent; color: var(--on-stage); }
 @keyframes stage-in { from { background-color: rgba(18, 22, 28, 0); } }
