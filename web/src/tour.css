@@ -6,6 +6,3 @@
   border-radius: var(--radius-lg); background: #232a33; color: var(--on-stage); font-size: var(--text-lg); font-weight: 600; line-height: 1.5; text-align: center; pointer-events: none;
 }
 .app:has(> .stage--listening) .stage-hint { visibility: hidden; }
-/* The word Didi is saying on the tour card (tour.tsx SpokenTitle). */
-.tour-word--now { border-radius: 4px; background: rgba(251, 171, 79, 0.6); box-shadow: 0 0 0 2px rgba(251, 171, 79, 0.6); transition: background 0.12s; }
-@media (prefers-reduced-motion: reduce) { .tour-word--now { transition: none; } }
