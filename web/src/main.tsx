@@ -974,6 +974,23 @@ function App() {
     };
   }, []);
 
+  // While "offline", keep asking the server: a web view can miss the online event after the screen sleeps.
+  useEffect(() => {
+    if (online) return;
+    const probe = () => {
+      if (!isLocalOnlyMode() && document.visibilityState === "visible") {
+        void api.reachable().then((up) => { if (up) window.dispatchEvent(new Event("online")); });
+      }
+    };
+    probe();
+    const timer = window.setInterval(probe, 10_000);
+    document.addEventListener("visibilitychange", probe);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", probe);
+    };
+  }, [online]);
+
   useEffect(() => {
     if ((!desktop && page !== "home") || !today?.items.some((item) => item.household_id === confirmedHousehold && item.done_today)) return;
     const timer = window.setTimeout(() => setConfirmedHousehold(null), 650);
@@ -1145,18 +1162,27 @@ function App() {
     return nextPage === "home" && response.actions.some((action) => action.type === "show_today");
   }
 
-  function submit(transcript: string, selectedHousehold?: number, startHousehold = false, isSample = false) {
+  function submit(transcript: string, selectedHousehold?: number, startHousehold = false, isSample = false, assumeOnline = false) {
     if (actionLocked.current) return;
     const screen = activePage.current === "anm" ? "home" : activePage.current;
     const draft = pendingDraft(panels);
     const guide = tourStage.current;
     const guided = guide === 3 || guide === 4;
-    if ((!online || isLocalOnlyMode()) && !guided) {
+    const goOffline = () => {
       stopVoice();
       setBrain("rules");
       setTypingSeed("");
       setEditFieldHint("");
       offlineHeard(transcript);
+    };
+    if (isLocalOnlyMode() && !guided) return goOffline();
+    if (!online && !guided && !assumeOnline) {
+      // "Offline" may be stale (Android web views miss the online event after the screen sleeps): ask the server first.
+      void api.reachable().then((up) => {
+        if (!up) return goOffline();
+        window.dispatchEvent(new Event("online"));
+        submit(transcript, selectedHousehold, startHousehold, isSample, true);
+      });
       return;
     }
     const target = draft?.fields.beneficiary_id;

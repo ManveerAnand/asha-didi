@@ -394,6 +394,9 @@ export const api = {
   /** The spoken line for an opened house, and a session in which her next words are about that house. */
   recap: (id: number) => request<{ session_id: string; reply: SpokenText }>(`/households/${id}/recap`, {}),
   today: () => request<Today>("/today"),
+  /** True when the server answers within 2 s: the phone's own offline signal can stay stale after the screen sleeps. */
+  reachable: () => request<{ ok: boolean }>(`/health?probe=${Date.now()}`, undefined, { timeoutMs: 2_000 })
+    .then((health) => !!health.ok, () => false),
   converse: (session_id: string | null, transcript: string, screen: ConversationScreen, household_id?: number, guided?: boolean,
     turn_id?: string) => {
     if (isLocalOnlyMode()) return Promise.reject(new ApiError(0, "local-only"));
