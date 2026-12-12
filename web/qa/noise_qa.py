@@ -530,7 +530,7 @@ async def run_browser_checks(temp_dir: Path) -> None:
         # 1. Tap-to-talk with 10 dB SNR noisy Hindi WAV.
         await page.locator(".mic-button").click()
         # Wait specifically for the Draft review card (not Today's home list heading).
-        await expect(page.locator(".stage").get_by_role("button", name="हाँ, लिख दीजिए")).to_be_visible(timeout=20_000)
+        await expect(page.get_by_role("button", name="हाँ, लिख दीजिए")).to_be_visible(timeout=20_000)
         await expect(page.get_by_role("heading", name="ललिता देवी").first).to_be_visible(timeout=5_000)
 
         # Check getUserMedia constraints.
@@ -554,7 +554,7 @@ async def run_browser_checks(temp_dir: Path) -> None:
         await page.wait_for_timeout(500)
         stt_mode["mode"] = "garbled_raw"
         await page.locator(".mic-button").click()
-        await expect(page.locator(".stage").get_by_text("सुनाई नहीं दिया")).to_be_visible(timeout=12_000)
+        await expect(page.get_by_text("सुनाई नहीं दिया").first).to_be_visible(timeout=12_000)
         assert await page.locator(".draft-card").count() == 0, "Garbled transcript must never create a draft!"
         garble_events = await page.evaluate("() => (window.__ashaDebugLog || []).filter(e => e.event === 'stt:garbled')")
         assert garble_events, "Expected stt:garbled diagnostic event"

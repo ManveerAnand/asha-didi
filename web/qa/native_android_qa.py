@@ -56,6 +56,13 @@ try {{
 }} catch (e) {{}}
 
 window.androidBridge = {{}};
+// the real app also has a Notice plugin (Do Not Disturb, background watch); this page stands in for it
+window.__noticeStub = {{
+  state: () => Promise.resolve({{ dnd: false, permission: "granted" }}),
+  requestPermission: () => Promise.resolve({{ permission: "granted" }}),
+  watch: () => Promise.resolve(),
+  addListener: () => Promise.resolve({{ remove: () => Promise.resolve() }}),
+}};
 window.Capacitor = {{
   PluginHeaders: [
     {{
@@ -66,6 +73,7 @@ window.Capacitor = {{
         {{ name: "requestMicPermission", rtype: "promise" }},
         {{ name: "start", rtype: "promise" }},
         {{ name: "stop", rtype: "promise" }},
+        {{ name: "whenUnmuted", rtype: "promise" }},
         {{ name: "openOfflinePackSettings", rtype: "promise" }},
         {{ name: "addListener", rtype: "callback" }},
         {{ name: "removeListener", rtype: "callback" }},
@@ -96,6 +104,7 @@ window.Capacitor = {{
       st.packOpens += 1;
       return Promise.resolve({{ opened: true, triggeredDownload: true, target: "google_offline_pack" }});
     }}
+    if (methodName === "whenUnmuted") return Promise.resolve();
     if (methodName === "stop") {{
       st.stops.push(options || {{}});
       while (st.timers.length) clearTimeout(st.timers.pop());
@@ -310,7 +319,8 @@ async def run_checks():
                     lambda route: route.abort("failed"),
                 )
 
-                await page.locator(".stage-close").click()  # orb mode is still open from the last turn
+                if await page.locator(".stage-close").count():  # orb mode opens only on a hold; a tap leaves the plain screen
+                    await page.locator(".stage-close").click()
                 await page.get_by_role("button", name="सेटिंग्स और भाषा").click()
                 await expect(page.get_by_role("heading", name="ऑफ़लाइन हिंदी आवाज़ पैक")).to_be_visible(timeout=5000)
                 await page.get_by_role("button", name="हिंदी पैक डाउनलोड खोलें").click()
