@@ -1504,9 +1504,9 @@ function App() {
     saveReplyMode(next);
     replyModeRef.current = next;
     setReplyModeState(next);
-    // Silencing Didi mid-sentence leaves her answer on screen as slips.
+    // Silencing Didi mid-sentence leaves her answer on screen as cards. Turning the voice back on says nothing again:
+    // it applies from her next reply, never a replay of the one on the screen.
     if (next === "visual" && phase === "speaking") stopVoice();
-    else if (next === "voice" && stage?.replied && stage.speech) void say({ text: stage.text, speech: stage.speech }, false, voiceEpoch.current, false);
   }
 
   const micHold = useHold({
