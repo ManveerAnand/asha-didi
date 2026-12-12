@@ -42,7 +42,7 @@ import { speak as speakMicClosed, cacheNameClips, lastRecordedAudio, listenOffli
 import { checkNativeMicPermission, requestNativeMicPermission } from "./voice/native-speech";
 import offlineLines from "./voice/offline-lines.json";
 // Voice streams over one WebSocket by default; `?duplex=0` (or local/Gemini mode) uses the classic ./voice functions.
-import { bargedIn, cancelSpeech, converse, endHold, listenOnce, speak, startHold, stopListening } from "./voice/duplex";
+import { bargedIn, cancelSpeech, converse, endHold, listenOnce, setDuplexSilent, speak, startHold, stopListening } from "./voice/duplex";
 import { replyCards } from "./cards";
 import { LiveCard, liveFacts, type LivePhase } from "./live";
 import { hearMic, orbLevel } from "./speech-meter";
@@ -241,6 +241,7 @@ function App() {
   const [replyMode, setReplyModeState] = useState<ReplyMode>(readReplyMode);
   const replyModeRef = useRef(replyMode);
   replyModeRef.current = replyMode;
+  setDuplexSilent(replyMode === "visual");
   const holdReleased = useRef(false);
   const openedByVoice = useRef<number | null>(null); // that house's reply is already speaking its recap
   const voiceEpoch = useRef(0);
@@ -1175,11 +1176,28 @@ function App() {
         setVoiceMessage(t("voiceWaitMoment", undefined, langRef.current));
         void speakOffline("एक सेकंड");
       }, 1500);
+      const turnKey = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      const ask = (via: typeof api.converse) =>
+        via(startHousehold ? null : sessionId.current, transcript, screen, selectedHousehold, guided || undefined, turnKey);
       try {
-        // The duplex socket opens the mic to connect, so an example takes the plain request.
-        response = await (example.current ? api.converse : converse)(startHousehold ? null : sessionId.current, transcript, screen, selectedHousehold, guided || undefined);
+        try {
+          // The duplex socket opens the mic to connect, so an example takes the plain request.
+          response = await ask(example.current ? api.converse : converse);
+        } catch (error) {
+          // A network blip: one quiet retry before the offline flow (the same turn id never applies a turn twice).
+          // A busy server already answered within its 8 s deadline, so 429/503 go straight to the phone's own brain.
+          if (!(error instanceof ApiError) || error.status !== 0 || !navigator.onLine || isLocalOnlyMode()) throw error;
+          await new Promise((resolve) => window.setTimeout(resolve, 800));
+          if (epoch !== voiceEpoch.current) return;
+          response = await ask(api.converse);
+        }
       } catch (error) {
         window.clearTimeout(waitTimer);
+        if (error instanceof ApiError && (error.status === 422 || error.status === 409)) {
+          // Retrying the same words cannot help (nothing heard, or another turn landed first): ask her to say it again.
+          void say(offlineLines["not-heard"], true, epoch, false);
+          return;
+        }
         if (!previous && !guided && error instanceof ApiError && (error.status === 429 || error.status === 503 || error.status === 0)) {
           // Never show 429 or try-later walls: degrade silently to the local rules brain + stitched Bulbul clips.
           setBrain("rules");

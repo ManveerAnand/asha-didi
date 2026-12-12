@@ -53,3 +53,31 @@ def test_stream_caps_concurrent_connections_per_ip_and_total(monkeypatch):
             assert closed_total.value.code == 4429
     finally:
         stream.reset_stream_slots()
+
+
+def test_silent_turn_sends_the_reply_but_no_speech(monkeypatch):
+    import asyncio
+    from app.voice import stream
+
+    async def fake_converse(payload):
+        return {"reply": {"text": "Theek hai.", "speech": "ठीक है।"}}
+
+    monkeypatch.setattr(stream, "converse", fake_converse)
+    monkeypatch.setattr(stream, "demo", None)
+    sent, spoken = [], []
+
+    class Client:
+        async def send_text(self, text):
+            sent.append(text)
+
+    session = stream.Session(Client(), "key")
+
+    async def start_speaking(text, turn_id):
+        spoken.append(text)
+
+    session.start_speaking = start_speaking
+    request = {"session_id": None, "transcript": "haan", "screen": "home"}
+    asyncio.run(session.turn({"type": "turn", "turn": 1, "silent": True, "request": request}))
+    assert len(sent) == 1 and not spoken
+    asyncio.run(session.turn({"type": "turn", "turn": 2, "request": request}))
+    assert spoken == ["ठीक है।"]

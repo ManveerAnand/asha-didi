@@ -126,7 +126,7 @@ async def main():
                 await page.locator(".mic-button").click()
                 await expect(page.get_by_text("आवाज़ फ़ोन में रख रही हूँ").first).to_be_visible(timeout=10_000)
                 await page.wait_for_timeout(2500)
-                await page.locator(".stage-orb").click()  # orb mode covers the mic; tapping the orb stops
+                await page.locator(".mic-button").click()  # a tap is plain listening; a second tap stops
                 await expect(page.get_by_role("button", name="सिर्फ़ घर चुना, बाकी आवाज़ से नेट आने पर")).to_be_visible(timeout=10_000)
                 await page.select_option("#household", label="ममता देवी")
                 await page.locator(".symptom-pick", has_text="बीपी ज़्यादा").click()

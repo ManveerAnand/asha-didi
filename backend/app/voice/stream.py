@@ -225,7 +225,8 @@ class Session:
             if token is not None:
                 current_workspace.reset(token)
         await self.send({"type": "turn", "turn": turn_id, "status": 200, "result": result})
-        await self.start_speaking(result["reply"]["speech"], turn_id)
+        if not message.get("silent"):  # silent replies: the phone shows the slips and asks only for a danger line
+            await self.start_speaking(result["reply"]["speech"], turn_id)
 
     async def upstream(self, stt):
         async for raw in stt:

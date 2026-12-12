@@ -30,12 +30,14 @@ const MERGE_MS = 2200; // a story has thinking pauses; cutting her off mid-visit
 const MERGE_CONTINUES_MS = 3800; // her last word promises more ("aur", "phir", "BP", "ka")
 const START_WAIT_MS = 8500;
 const LISTEN_LIMIT_MS = 60_000; // a full visit story can run past 25 s
-const TURN_TIMEOUT_MS = 18_000; // a turn the server never answers must not leave her stuck on "soch rahi hoon"
+const TURN_TIMEOUT_MS = 11_000; // past the server's own 8 s deadline: a silent socket must not leave her stuck on "soch rahi hoon"
 const CONTINUES = /(?:^|\s)(?:aur|or|phir|fir|ki|ka|ke|ko|mein|me|se|par|bp|बीपी|और|फिर|की|का|के|को|में|से|पर|तो|to|ki\s+wajah|matlab|yaani|यानी)[\s,.]*$/i;
 const log: DuplexEvent[] = [];
 let socket: WebSocket | undefined;
 let opening: Promise<WebSocket> | undefined;
 let broken = !enabled;
+let brokenAt = 0;
+const RETRY_DUPLEX_MS = 60_000; // one failure must not cost the whole demo its duplex voice
 let capture: { stream: MediaStream; context: AudioContext } | undefined;
 let player: AudioContext | undefined;
 let sources: AudioBufferSourceNode[] = [];
@@ -52,6 +54,9 @@ let barged = false;
 let turnId = 0;
 let lastSpeechText = "";
 let speechFailed = false;
+let silent = false;
+/** Silent replies: the server sends no speech after a turn (a danger line is still asked for with speak()). */
+export function setDuplexSilent(on: boolean) { silent = on; }
 const turns = new Map<number, Turn>();
 let speechDone: ((interrupted: boolean) => void) | undefined;
 let speech: Promise<boolean> | undefined; // settles when the streamed reply finished or was interrupted
@@ -182,6 +187,7 @@ async function play(data: ArrayBuffer) {
 
 function fail() {
   broken = true;
+  brokenAt = Date.now();
   socket = undefined;
   gate = "idle";
   stopPlayback();
@@ -201,6 +207,7 @@ async function open(): Promise<WebSocket> {
   const health = await classic.sarvamHealth();
   if (health !== "ok") {
     broken = true;
+    brokenAt = Date.now();
     throw new Error("no-credits");
   }
   opening = (async () => {
@@ -298,7 +305,10 @@ async function open(): Promise<WebSocket> {
 }
 
 // The duplex socket is Sarvam STT and TTS, so local-only and Gemini modes use the classic functions.
-const bypass = () => broken || isLocalOnlyMode() || isGeminiMode();
+const bypass = () => {
+  if (broken && enabled && Date.now() - brokenAt > RETRY_DUPLEX_MS) broken = false;
+  return broken || isLocalOnlyMode() || isGeminiMode();
+};
 
 // Streaming STT emits lone exclamations ("अरे", "हैं") from breaths and room noise; they are never a turn.
 const NOISE = /^(?:\s|[.,!?।]|arre|are|arey|oh|o|hai|hain|hmm|hm|um|uh|अरे|ओह|ओ|है|हैं|हम्म|ह्म्म|अं)*$/i;
@@ -408,19 +418,19 @@ export function cancelHold(): void {
 export const startHoldOffline = classic.startHoldOffline;
 
 export async function converse(session_id: string | null, transcript: string, screen: ConversationScreen,
-  household_id?: number, guided?: boolean): Promise<ConversationReply> {
-  if (bypass()) return api.converse(session_id, transcript, screen, household_id, guided);
+  household_id?: number, guided?: boolean, turn_id?: string): Promise<ConversationReply> {
+  if (bypass()) return api.converse(session_id, transcript, screen, household_id, guided, turn_id);
   if (socket?.readyState !== WebSocket.OPEN) {
     // Reconnect transparently after Sarvam's 60 s idle close, keeping session_id and draft intact.
-    try { await open(); } catch { return api.converse(session_id, transcript, screen, household_id, guided); }
+    try { await open(); } catch { return api.converse(session_id, transcript, screen, household_id, guided, turn_id); }
   }
   if (!socket || socket.readyState !== WebSocket.OPEN) {
-    return api.converse(session_id, transcript, screen, household_id, guided);
+    return api.converse(session_id, transcript, screen, household_id, guided, turn_id);
   }
   const id = ++turnId;
-  beginSpeech(); // the server streams speech right after the reply, before React calls speak()
+  if (!silent) beginSpeech(); // the server streams speech right after the reply, before React calls speak()
   mark("turn-sent");
-  socket.send(JSON.stringify({ type: "turn", turn: id, request: { session_id, transcript, screen, household_id, guided: !!guided } }));
+  socket.send(JSON.stringify({ type: "turn", turn: id, silent, request: { session_id, transcript, screen, household_id, guided: !!guided, turn_id } }));
   try {
     return await new Promise<ConversationReply>((resolve, reject) => {
       turns.set(id, { resolve, reject });
@@ -432,10 +442,11 @@ export async function converse(session_id: string | null, transcript: string, sc
     });
   } catch (err) {
     // Socket closed as we sent the turn, or the server never answered: preserve the draft via REST /api/converse.
-    if (err instanceof Error && err.message === "reconnect") {
+    // The same turn_id makes the REST replay safe: a turn the server already ran returns its first result.
+    if (err instanceof Error && (err.message === "reconnect" || err.message === "network")) {
       gate = "idle";
       speech = undefined;
-      return api.converse(session_id, transcript, screen, household_id, guided);
+      return api.converse(session_id, transcript, screen, household_id, guided, turn_id);
     }
     throw err;
   }

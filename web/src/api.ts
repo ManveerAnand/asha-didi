@@ -394,10 +394,11 @@ export const api = {
   /** The spoken line for an opened house, and a session in which her next words are about that house. */
   recap: (id: number) => request<{ session_id: string; reply: SpokenText }>(`/households/${id}/recap`, {}),
   today: () => request<Today>("/today"),
-  converse: (session_id: string | null, transcript: string, screen: ConversationScreen, household_id?: number, guided?: boolean) => {
+  converse: (session_id: string | null, transcript: string, screen: ConversationScreen, household_id?: number, guided?: boolean,
+    turn_id?: string) => {
     if (isLocalOnlyMode()) return Promise.reject(new ApiError(0, "local-only"));
     return request<ConversationReply>("/converse", {
-      session_id, transcript, screen, household_id, guided, engine_mode: getEngineMode(),
+      session_id, transcript, screen, household_id, guided, engine_mode: getEngineMode(), turn_id,
     });
   },
   referral: (visitId: number) => request<Visit>(`/visits/${visitId}/referral`, {}),

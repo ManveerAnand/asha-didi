@@ -40,6 +40,7 @@ class ConverseInput(BaseModel):
     guided: bool = False
     screen: Literal["home", "draft", "result", "hisaab", "household"] = "home"
     engine_mode: Literal["auto", "online", "local", "gemini"] = "auto"
+    turn_id: str | None = Field(default=None, max_length=64)  # a retried turn returns its first result, never runs twice
 
 
 @contextmanager
@@ -49,7 +50,7 @@ def session_db(budget):
     if remaining_ms <= 0:
         raise TimeoutError
     with connect() as db:
-        db.execute(f"PRAGMA busy_timeout = {min(200, remaining_ms)}")
+        db.execute(f"PRAGMA busy_timeout = {min(2000, remaining_ms)}")
         db.execute("ROLLBACK")
         db.execute("BEGIN IMMEDIATE")
         db.set_progress_handler(lambda: time.monotonic() >= deadline, 100)
@@ -205,6 +206,9 @@ async def run_conversation(payload, budget):
         raise HTTPException(422, "transcript is empty")
     session, state, draft, households = await asyncio.to_thread(load_session, payload.session_id, budget)
     session_id = payload.session_id if session else uuid4().hex
+    replay = state.get("last_turn") if session and payload.turn_id else None
+    if replay and replay["id"] == payload.turn_id:
+        return {"session_id": session_id, **{key: value for key, value in replay.items() if key != "id"}}
     turn = await converse_turn(transcript, payload.screen, state, draft, households, budget,
                                household_id=payload.household_id,
                                allow_model=not payload.guided and payload.engine_mode != "local",
@@ -217,7 +221,8 @@ async def run_conversation(payload, budget):
         # Prepare the response before locking SQLite, then publish it only if the old visit saves.
         next_state = {key: value for key, value in turn.state.items() if key not in DRAFT_STATE_KEYS}
         continuation = await converse_turn("agla ghar", "home", next_state, None, households, budget, allow_model=False)
-    await asyncio.to_thread(store_turn, turn, continuation, household_add, session, session_id, transcript, budget)
+    await asyncio.to_thread(store_turn, turn, continuation, household_add, session, session_id, transcript, budget,
+                            payload.turn_id)
     out = {"session_id": session_id, "reply": turn.reply, "actions": turn.actions,
            "expect_reply": turn.expect_reply, "brain": turn.brain}
     if turn.silent:
@@ -225,7 +230,7 @@ async def run_conversation(payload, budget):
     return out
 
 
-def store_turn(turn, continuation, household_add, session, session_id, transcript, budget):
+def store_turn(turn, continuation, household_add, session, session_id, transcript, budget, turn_id=None):
     with session_db(budget) as db:
         now = time.time()
         db.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
@@ -247,6 +252,10 @@ def store_turn(turn, continuation, household_add, session, session_id, transcrip
         turn.state["reply_sent_at"] = time.time()
         turn.state["last_reply"] = turn.reply
         turn.state["turns"] = [*turn.state.get("turns", []), {"user": transcript, "reply": turn.reply}][-12:]
+        if turn_id:
+            turn.state["last_turn"] = {"id": turn_id, "reply": turn.reply, "actions": turn.actions,
+                                       "expect_reply": turn.expect_reply, "brain": turn.brain,
+                                       **({"silent": True} if turn.silent else {})}
         db.execute(
             """
             INSERT INTO sessions (session_id, state, revision, expires_at) VALUES (?, ?, 1, ?)
