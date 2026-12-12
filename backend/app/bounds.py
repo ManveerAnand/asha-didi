@@ -1,0 +1,71 @@
+"""Range checks for every number a draft can carry, from the rules or the model alike.
+
+Outside `hard` a value is dropped and Didi asks again ("shayad sunne mein galti hui").
+Outside `plausible` it is kept, and the read-back first says a number sounded unusual.
+"""
+import json
+from pathlib import Path
+
+BOUNDS = json.loads((Path(__file__).parent / "data" / "bounds.json").read_text(encoding="utf-8"))
+LABELS = BOUNDS["labels"]
+MISHEARD = "misheard:"
+
+
+def _range(spec, visit_type):
+    if isinstance(spec, dict):
+        return spec.get(visit_type) or spec["default"]
+    return spec
+
+
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and value == value
+
+
+def screen(fields):
+    """Returns (fields with impossible numbers removed, misheard keys, unusual keys)."""
+    visit_type = fields.get("visit_type")
+    misheard, unusual = [], []
+    readings = {}
+    for key, value in (fields.get("readings") or {}).items():
+        spec = BOUNDS["readings"].get(key)
+        if spec is None or value is None:
+            continue  # an unknown key from the model is not a reading
+        low, high = spec["hard"]
+        if not _number(value) or not low <= value <= high:
+            misheard.append(key)
+            continue
+        low, high = _range(spec["plausible"], visit_type)
+        if not low <= value <= high:
+            unusual.append(key)
+        readings[key] = value
+    fields = {**fields, "readings": readings}
+    for key, spec in BOUNDS["fields"].items():
+        value = fields.get(key)
+        if value is None:
+            continue
+        low, high = spec["hard"]
+        if not _number(value) or not low <= value <= high or value != int(value):
+            misheard.append(key)
+            fields[key] = None
+            continue
+        fields[key] = int(value)
+        low, high = _range(spec["plausible"], visit_type)
+        if not low <= value <= high:
+            unusual.append(key)
+    if "bp_sys" in misheard and "bp_dia" in readings:
+        readings.pop("bp_dia")  # half a BP is not a BP
+    if "bp_dia" in readings and "bp_sys" in readings and readings["bp_dia"] >= readings["bp_sys"]:
+        readings.pop("bp_dia")
+        misheard.append("bp_dia")
+    return fields, list(dict.fromkeys(misheard)), list(dict.fromkeys(unusual))
+
+
+def misheard_question(key):
+    text, speech = LABELS.get(key, ("woh number", "वो नंबर"))
+    return {
+        "text": f"Maaf kijiye, shayad mujhse sunne mein galti hui. {text[0].upper() + text[1:]} ek baar phir bataiye?",
+        "speech": f"माफ़ कीजिए, शायद मुझसे सुनने में गलती हुई। {speech} एक बार फिर बताइए?",
+    }
+
+
+UNUSUAL_NOTE = {"text": "Ek number thoda alag laga, dhyaan se suniye.", "speech": "एक नंबर थोड़ा अलग लगा, ध्यान से सुनिए।"}

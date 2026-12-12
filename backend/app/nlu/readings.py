@@ -171,7 +171,7 @@ def readings_in(transcript: str) -> dict:
         low = int(match.group(2)) if match.group(2) else None
         if low is not None and not 40 <= low < high:
             low = None  # "BP 130 aur 28 hafte": keep the top number, drop the stray one
-        if 70 <= high <= 250:
+        if 70 <= high <= 400:  # above 260 is caught by app/bounds.py and asked again
             found["bp_sys"] = high
             if low is not None:
                 found["bp_dia"] = low
@@ -179,11 +179,11 @@ def readings_in(transcript: str) -> dict:
                 found.pop("bp_dia", None)
     for match in WEIGHT.finditer(text):
         value = _number(match.group(1))
-        if 0.5 <= value <= 150:
+        if value > 0:  # an explicit "N kilo": out-of-range values are caught by app/bounds.py and asked again
             found["weight_kg"] = value
     for match in HB.finditer(text):
         value = _number(match.group(1))
-        if 3 <= value <= 20:
+        if value > 0:
             found["hb"] = value
     for key, pattern in COUNTS.items():
         low, high = COUNT_RANGES[key]

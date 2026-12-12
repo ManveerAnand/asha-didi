@@ -1360,6 +1360,9 @@ def question_for(
         text = _join([candidate["name"] for candidate in candidates], "ya")
         speech = _join([candidate.get("name_hi") or candidate["name"] for candidate in candidates], "या")
         return _pair(f"{text}?", f"{speech}?")
+    if missing[0].startswith("misheard:"):
+        from app.bounds import misheard_question
+        return misheard_question(missing[0].split(":", 1)[1])
     variants = _QUESTION_VARIANTS.get(missing[0])
     if not variants:
         return None

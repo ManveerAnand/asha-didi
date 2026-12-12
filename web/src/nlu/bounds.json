@@ -1,0 +1,33 @@
+{
+  "_note": "hard: never saved outside this (matches the Readings/DraftFieldsInput models). plausible: saved, but the read-back first says a number sounded unusual. Per visit type where it differs.",
+  "readings": {
+    "temp_f": {"hard": [90, 110], "plausible": [94, 106]},
+    "mother_temp_f": {"hard": [90, 110], "plausible": [94, 106]},
+    "bp_sys": {"hard": [60, 260], "plausible": [80, 200]},
+    "bp_dia": {"hard": [30, 180], "plausible": [40, 130]},
+    "weight_kg": {"hard": [0.3, 200], "plausible": {"HBNC": [1, 6], "IMMUNISATION": [1.5, 25], "ANC": [30, 120], "default": [1, 150]}},
+    "hb": {"hard": [2, 22], "plausible": [5, 17]},
+    "pads_per_day": {"hard": [0, 30], "plausible": [0, 15]},
+    "feeds_per_day": {"hard": [0, 30], "plausible": [0, 20]},
+    "urine_per_day": {"hard": [0, 30], "plausible": [0, 20]},
+    "rr": {"hard": [10, 150], "plausible": [20, 90]}
+  },
+  "fields": {
+    "pregnancy_month": {"hard": [1, 9], "plausible": [1, 9]},
+    "child_age_days": {"hard": [0, 6000], "plausible": {"HBNC": [0, 60], "default": [0, 1825]}}
+  },
+  "labels": {
+    "temp_f": ["bukhar ka number", "बुखार का नंबर"],
+    "mother_temp_f": ["maa ka bukhar", "माँ का बुखार"],
+    "bp_sys": ["BP", "बीपी"],
+    "bp_dia": ["BP", "बीपी"],
+    "weight_kg": ["vajan", "वज़न"],
+    "hb": ["khoon ki jaanch, Hb", "ख़ून की जाँच, एच बी"],
+    "pads_per_day": ["pad ki ginti", "पैड की गिनती"],
+    "feeds_per_day": ["doodh pilane ki ginti", "दूध पिलाने की गिनती"],
+    "urine_per_day": ["peshab ki ginti", "पेशाब की गिनती"],
+    "rr": ["saans ki ginti", "साँस की गिनती"],
+    "pregnancy_month": ["mahina", "महीना"],
+    "child_age_days": ["bachche ki umar", "बच्चे की उम्र"]
+  }
+}

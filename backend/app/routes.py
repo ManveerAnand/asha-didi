@@ -2,14 +2,14 @@ import json
 import os
 from datetime import date, datetime, timedelta
 from html import escape
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app import claims, danger, notices, workspace
+from app import bounds, claims, danger, notices, workspace
 from app.db import connect, workspace as current_workspace
 from app.nlu.readings import OTHER
 from app.nlu.speech import save_confirmation as _save_confirmation
@@ -668,10 +668,14 @@ def draft_details(draft, households, *, last_opener=None, last_closer=None, last
             ("negated_symptoms", negated_symptoms),
         ) if v is not None
     }
+    heard = readback(fields, household, **rb_kwargs)
+    if draft.get("unusual"):
+        note = bounds.UNUSUAL_NOTE
+        heard = {"text": f"{note['text']} {heard['text']}", "speech": f"{note['speech']} {heard['speech']}"}
     return {
         **draft,
         "question": question_for(draft["missing"], draft["candidates"], **q_kwargs),
-        "readback": readback(fields, household, **rb_kwargs),
+        "readback": heard,
     }
 
 
@@ -693,7 +697,20 @@ def draft_values(result):
     return (*json_fields, result["source"])
 
 
+def _known_codes(fields):
+    """Drops codes the models do not know (a model can invent one) instead of failing the whole turn."""
+    fields = dict(fields)
+    for key in ("symptoms", "services_given", "other"):
+        allowed = set(get_args(get_args(DraftFieldsInput.model_fields[key].annotation)[0]))
+        if isinstance(fields.get(key), list):
+            fields[key] = [code for code in fields[key] if code in allowed]
+    if fields.get("visit_type") not in (None, *get_args(VisitType)):
+        fields["visit_type"] = None
+    return fields
+
+
 def prepare_draft(fields, households, *, candidates=None, missing=None, low_confidence=None, source="rules"):
+    fields, misheard, unusual = bounds.screen(_known_codes(fields))
     try:
         fields = DraftFieldsInput.model_validate(fields).model_dump()
     except ValidationError as exc:
@@ -724,13 +741,29 @@ def prepare_draft(fields, households, *, candidates=None, missing=None, low_conf
             missing.append("pregnancy_month")
         elif fields["visit_type"] == "HBNC" and fields["child_age_days"] is None:
             missing.append("child_age_days")
+    # A dropped number blocks the save until she says it again; stale ones from an earlier turn go.
+    missing = [bounds.MISHEARD + key for key in misheard[:1]] + [
+        key for key in missing if not key.startswith(bounds.MISHEARD)]
     return {
         "fields": fields,
         "candidates": candidates or [],
         "missing": missing,
         "low_confidence": low_confidence or [],
         "source": source,
+        **({"unusual": unusual} if unusual else {}),
     }
+
+
+def screen_result(result):
+    """The same range check for a draft result built without prepare_draft (the rules brain's own extractions)."""
+    fields, misheard, unusual = bounds.screen(_known_codes(result["fields"]))
+    if not misheard and not unusual:
+        return {**result, "fields": fields}
+    marked = [key for key in result["missing"] if key.startswith(bounds.MISHEARD)]
+    missing = (marked or [bounds.MISHEARD + key for key in misheard[:1]]) + [
+        key for key in result["missing"] if not key.startswith(bounds.MISHEARD)]
+    unusual = list(dict.fromkeys([*result.get("unusual", ()), *unusual]))
+    return {**result, "fields": fields, "missing": missing, **({"unusual": unusual} if unusual else {})}
 
 
 def create_draft(fields, transcript, **metadata):

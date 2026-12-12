@@ -672,6 +672,7 @@ class Turn:
         return True
 
     def stage_draft(self, result, *, first_question=None):
+        result = routes.screen_result(result)
         prior_draft = self.draft
         narrated = (self.state.get("draft_utterances") or [self.draft["transcript"]]) if self.draft else []
         narrated = [*narrated, self.transcript][-12:]

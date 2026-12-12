@@ -61,6 +61,11 @@ def offline_speech():
         yield line["speech"]
     yield "वहाँ क्या हुआ?"
     yield "एक सेकंड"
+    # Range checks (app/bounds.py): a misheard number is asked again, an unusual one is flagged.
+    from app import bounds
+    yield bounds.UNUSUAL_NOTE["speech"]
+    for key in bounds.LABELS:
+        yield bounds.misheard_question(key)["speech"]
     # Natural readback openers & rotated closers.
     for _, op_hi in nlu_speech.READBACK_OPENERS:
         if op_hi:

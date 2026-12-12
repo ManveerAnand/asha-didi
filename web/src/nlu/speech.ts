@@ -2,6 +2,7 @@
 import { applyCorrection, extract, type Extraction, type Fields, type NluHousehold } from "./extract.ts";
 import { numberWordsHi, numberWordsRoman } from "./numbers.ts";
 import { readingSymptoms } from "./readings.ts";
+import { MISHEARD, misheardQuestion, screen, UNUSUAL_NOTE } from "./bounds.ts";
 
 export interface Spoken { text: string; speech: string }
 
@@ -1137,6 +1138,7 @@ export function questionFor(
   if (missing[0] === "beneficiary" && candidates.length > 1) {
     return pair(`${join(candidates.map((c) => c.name), "ya")}?`, `${join(candidates.map((c) => c.name_hi || c.name), "या")}?`);
   }
+  if (missing[0].startsWith(MISHEARD)) return misheardQuestion(missing[0].slice(MISHEARD.length));
   const variants = QUESTION_VARIANTS[missing[0]];
   if (!variants) return null;
   const [text, speech] = pickVariant(variants, {
@@ -1151,11 +1153,15 @@ export interface OfflineDraft extends Extraction { readback: Spoken; question: S
 
 /** A draft like POST /visits/draft, or like a correction turn when `previous` fields are given. */
 export function draftFrom(transcript: string, households: NluHousehold[], today = new Date(), previous?: Fields): OfflineDraft {
-  const { fields, candidates, missing, low_confidence } = previous
-    ? applyCorrection(previous, transcript, households) : extract(transcript, households, today);
+  const extraction = previous ? applyCorrection(previous, transcript, households) : extract(transcript, households, today);
+  const { candidates, low_confidence } = extraction;
+  const { fields, misheard, unusual } = screen(extraction.fields);
+  const missing = [...misheard.slice(0, 1).map((key) => MISHEARD + key), ...extraction.missing];
   if (fields.visit_type !== null && fields.visit_type !== "ANC") fields.pregnancy_month = null;
   fields.symptoms = [...new Set([...fields.symptoms, ...readingSymptoms(fields.readings, fields.visit_type)])];
   const household = households.find((h) => h.id === fields.beneficiary_id) ?? null;
   const shown = household ? [] : candidates;
-  return { fields, candidates: shown, missing, low_confidence, readback: readback(fields, household), question: questionFor(missing, shown) };
+  const heard = readback(fields, household);
+  const flagged = unusual.length ? pair(`${UNUSUAL_NOTE.text} ${heard.text}`, `${UNUSUAL_NOTE.speech} ${heard.speech}`) : heard;
+  return { fields, candidates: shown, missing, low_confidence, readback: flagged, question: questionFor(missing, shown) };
 }

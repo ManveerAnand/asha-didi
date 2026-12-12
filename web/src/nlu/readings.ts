@@ -163,7 +163,7 @@ export function readingsIn(transcript: string): Readings {
     const high = Number(match[1]);
     let low = match[2] ? Number(match[2]) : null;
     if (low !== null && !(low >= 40 && low < high)) low = null; // "BP 130 aur 28 hafte": keep the top number
-    if (high >= 70 && high <= 250) {
+    if (high >= 70 && high <= 400) {
       found.bp_sys = high;
       if (low !== null) found.bp_dia = low;
       else delete found.bp_dia;
@@ -171,11 +171,11 @@ export function readingsIn(transcript: string): Readings {
   }
   for (const match of text.matchAll(WEIGHT)) {
     const value = number(match[1]);
-    if (value >= 0.5 && value <= 150) found.weight_kg = value;
+    if (value > 0) found.weight_kg = value; // out-of-range values are caught by bounds.ts and asked again
   }
   for (const match of text.matchAll(HB)) {
     const value = number(match[1]);
-    if (value >= 3 && value <= 20) found.hb = value;
+    if (value > 0) found.hb = value;
   }
   for (const [key, pattern, low, high] of COUNTS) {
     for (const match of text.matchAll(pattern)) {
