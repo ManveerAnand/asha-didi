@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from app.brain.smalltalk import about_topic
+from app.brain.smalltalk import ABOUT, about_beats, about_topic
 
 ROOT = Path(__file__).resolve().parents[2]
 PHRASES = [
@@ -26,10 +26,12 @@ def test_about_json_is_the_same_on_the_phone():
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is needed to run the TypeScript matcher")
-def test_typescript_about_matcher_matches_python():
+def test_typescript_about_matcher_and_stories_match_python():
+    variants = [(topic, i) for topic, entry in ABOUT.items() for i in range(len(entry["variants"]))]
     run = subprocess.run(
         ["node", "--experimental-strip-types", "--no-warnings", str(ROOT / "web" / "qa" / "about_parity.ts")],
-        input=json.dumps({"phrases": PHRASES}), capture_output=True, text=True, encoding="utf-8", check=True, timeout=60,
+        input=json.dumps({"phrases": PHRASES, "beats": variants}), capture_output=True, text=True, encoding="utf-8", check=True, timeout=60,
     )
     got = json.loads(run.stdout)
-    assert [(p, g) for p, g in zip(PHRASES, got, strict=True)] == [(p, about_topic(p)) for p in PHRASES]
+    assert [(p, g) for p, g in zip(PHRASES, got["topics"], strict=True)] == [(p, about_topic(p)) for p in PHRASES]
+    assert got["beats"] == [about_beats(ABOUT[topic], i) for topic, i in variants]

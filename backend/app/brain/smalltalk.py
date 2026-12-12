@@ -4,10 +4,12 @@ These are answered by rules, never by the model, so that the same question alway
 shape of answer. The answer is built from the same /api/today list the screen shows, in the same order.
 """
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app import routes
+from app.claims import number_words_hi as rupees_words_hi
 from app.db import connect
 from app.nlu import lexicon as lex
 from app.nlu.intent import classify, is_side_talk
@@ -97,6 +99,45 @@ def about_topic(transcript, households=()):
 THANKS_REPLIES = tuple(tuple(reply) for reply in _ABOUT_FILE["thanks"])  # the phone plays baked clips of the same lines
 
 
+SENTENCE = re.compile(r"(?<=[.!?:।])\s+")  # the same cut as sentences() in web/src/nlu/about.ts
+
+
+def about_beats(entry, index):
+    """The chosen variant as a story: each sentence with the card it shows (icon, title, line, or a big stat)."""
+    text, speech, order = entry["variants"][index]
+    beats = []
+    for said, spoken, at in zip(SENTENCE.split(text), SENTENCE.split(speech), order, strict=True):
+        card = entry["beats"][at]
+        beats.append({"say": pair(said, spoken), "icon": card["icon"], "title": pair(*card["title"]), "line": pair(*card["line"]),
+                      **({"stat": card["stat"]} if "stat" in card else {})})
+    return beats
+
+
+def houses_beat(schedule):
+    """Today's houses as one live sentence and a big number; None when there is nothing on the list."""
+    total, done, pending = progress(schedule["items"])
+    if not total:
+        return None
+    left = len(pending)
+    say, _ = summary(schedule)
+    title = pair("ghar aaj", "घर आज") if left else pair("ghar ho gaye", "घर हो गए")
+    line = (pair("Sab baaki", "सब बाकी") if not done else pair("Bahut badhiya", "बहुत बढ़िया") if not left
+            else pair(f"{done} ho gaya, {left} baaki", f"{done} हो गया, {left} बाकी"))
+    return {"say": say, "icon": "home", "title": title, "line": line, "stat": str(total)}
+
+
+def stuck_beat():
+    """The month's stuck money as one live sentence and a big amount; None when nothing is stuck (or it cannot be read)."""
+    try:
+        stuck = int(routes.hisaab().get("pending_followup_total") or 0)
+    except Exception:
+        return None
+    if stuck <= 0:
+        return None
+    return {"say": pair(f"Is mahine ₹{stuck:,} atke hain.", f"इस महीने {rupees_words_hi(stuck)} रुपये अटके हैं।"),
+            "icon": "purse", "title": pair("atka hua", "अटका हुआ"), "line": pair("", ""), "stat": f"₹{stuck:,}"}
+
+
 def about_reply(turn, topic):
     if topic == "sleep":
         turn.say_silent(expect_reply=False)
@@ -110,11 +151,13 @@ def about_reply(turn, topic):
         return
     entry = ABOUT[topic]
     used[topic] = (used.get(topic, -1) + 1) % len(entry["variants"])  # rotate: never the same line twice running
-    line = pair(*entry["variants"][used[topic]])
-    if topic == "intro":
-        status, _ = summary(routes.today())  # one live fact: she knows today's work
-        line = join(line, status)
-    turn.say(line, {"type": "show_about", "topic": topic, "card": entry["card"], "points": entry["points"]},
+    line = pair(*entry["variants"][used[topic]][:2])
+    beats = about_beats(entry, used[topic])
+    live = houses_beat(routes.today()) if topic == "intro" else stuck_beat() if topic == "money" else None  # one live fact
+    if live:
+        line = join(line, live["say"])
+        beats.append(live)
+    turn.say(line, {"type": "show_about", "topic": topic, "card": entry["card"], "points": entry["points"], "beats": beats},
              expect_reply=True)
 
 

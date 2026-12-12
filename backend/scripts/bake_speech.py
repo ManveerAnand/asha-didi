@@ -293,7 +293,7 @@ INTRO_LINES = {
 
 
 ABOUT_FILE = APP_DIR / "data" / "about.json"
-ABOUT_PHONE_VARIANTS = 2  # the phone plays the first two baked variants of a topic (web/src/nlu/about.ts BAKED)
+ABOUT_PHONE_VARIANTS = 2  # the phone plays the first two variants of a topic as clips, or entry["baked"] (web/src/nlu/about.ts)
 
 
 def about_clips():
@@ -303,7 +303,7 @@ def about_clips():
     for prefix, key in (("greet", "greetings"), ("wake", "wakes"), ("thanks", "thanks")):
         clips.update({f"{prefix}-{i}": speech for i, (_, speech) in enumerate(data[key])})
     for topic, entry in data["topics"].items():
-        clips.update({f"about-{topic}-{i}": speech for i, (_, speech) in enumerate(entry["variants"][:ABOUT_PHONE_VARIANTS])})
+        clips.update({f"about-{topic}-{i}": speech for i, (_, speech, *_) in enumerate(entry["variants"][:entry.get("baked", ABOUT_PHONE_VARIANTS)])})
     return clips
 
 

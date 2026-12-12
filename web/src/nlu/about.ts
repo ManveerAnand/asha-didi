@@ -1,10 +1,13 @@
 // Mirror of backend/app/brain/smalltalk.py about_topic(): what Didi answers about herself, without the server.
 // about.json is a copy of backend/app/data/about.json (a backend test keeps them identical and checks the matching).
+import type { AboutBeat } from "../api.ts";
 import DATA from "./about.json" with { type: "json" };
 import { contains, normalizedSet, normalizeToken, tokenize } from "./lexicon.ts";
 
 type Pair = readonly [string, string];
-type Topic = { match: string; card: string; title: Pair; points: string[]; points_hi: string[]; variants: Pair[] };
+type Card = { icon: string; title: Pair; line: Pair; stat?: string };
+// A variant is [text, speech, order]: its sentences, and which of `beats` each one shows.
+type Topic = { match: string; card: string; title: Pair; points: string[]; points_hi: string[]; variants: [string, string, number[]][]; beats: Card[]; baked?: number };
 const { topics: TOPICS, greetings: GREETINGS, wakes: WAKES, thanks: THANKS_LINES, no_answer: NO_ANSWER, commands: COMMANDS } = DATA as unknown as {
   topics: Record<string, Topic>; greetings: Pair[]; wakes: Pair[]; thanks: Pair[]; no_answer: Pair; commands: { start: string; show: string };
 };
@@ -42,23 +45,45 @@ export const isStart = (transcript: string) => {
 export const isShow = (transcript: string) => contains(tokenize(transcript), COMMANDS.show);
 
 // Clip names: greet-N, wake-N, thanks-N, no-answer, about-<topic>-N (baked by backend/scripts/bake_speech.py --about).
-// The phone has two baked clips of every topic (the server rotates through all of them); rotation never repeats a line twice running.
-const BAKED = 2;
+// The phone has baked clips of the first `baked` (default two) variants of a topic; the server rotates through all of them.
+// Rotation never repeats a line twice running, and never opens with the same word as the last opener (greeting, wake or answer).
 const used: Record<string, number> = {};
 const next = (key: string, count: number) => (used[key] = ((used[key] ?? -1) + 1) % count);
 const as = ([text, speech]: Pair): Line => ({ text, speech });
+let lastOpener = "";
+const openWord = ([text]: Pair) => text.split(/\s+/)[0].toLowerCase().replace(/[^\p{L}]/gu, "");
+function opener(key: string, pool: Pair[]): number {
+  let i = next(key, pool.length);
+  for (let tries = 1; tries < pool.length && openWord(pool[i]) === lastOpener; tries++) i = next(key, pool.length);
+  lastOpener = openWord(pool[i]);
+  return i;
+}
 
 export type Spoken = { line: Line; clip: string };
-export const greeting = (): Spoken => { const i = next("greeting", GREETINGS.length); return { line: as(GREETINGS[i]), clip: `greet-${i}` }; };
-export const wakeLine = (): Spoken => { const i = next("wake", WAKES.length); return { line: as(WAKES[i]), clip: `wake-${i}` }; };
+export const greeting = (): Spoken => { const i = opener("greeting", GREETINGS); return { line: as(GREETINGS[i]), clip: `greet-${i}` }; };
+export const wakeLine = (): Spoken => { const i = opener("wake", WAKES); return { line: as(WAKES[i]), clip: `wake-${i}` }; };
 export const noAnswer = (): Spoken => ({ line: as(NO_ANSWER), clip: "no-answer" });
 
-/** The baked answer for "thanks" or a topic, plus its card. */
-export function aboutAnswer(topic: string): Spoken & { card?: { topic: string; card: string; points: string[] } } {
+/** The sentences of a line: the same cut as SENTENCE in backend/app/brain/smalltalk.py. */
+export const sentences = (text: string) => text.split(/(?<=[.!?:।])\s+/u);
+
+/** One variant as a story: each sentence with the card it shows (the server sends the same list in show_about). */
+export function aboutBeats(topic: string, index: number): AboutBeat[] {
+  const entry = TOPICS[topic];
+  const [text, speech, order] = entry.variants[index];
+  const said = sentences(text), spoken = sentences(speech);
+  return order.map((at, j) => {
+    const card = entry.beats[at];
+    return { say: { text: said[j], speech: spoken[j] }, icon: card.icon, title: as(card.title), line: as(card.line), ...(card.stat ? { stat: card.stat } : {}) };
+  });
+}
+
+/** The baked answer for "thanks" or a topic, plus its card and its story. */
+export function aboutAnswer(topic: string): Spoken & { card?: { topic: string; card: string; points: string[]; beats: AboutBeat[] } } {
   if (topic === "thanks") { const i = next("thanks", THANKS_LINES.length); return { line: as(THANKS_LINES[i]), clip: `thanks-${i}` }; }
   const entry = TOPICS[topic];
-  const i = next(topic, Math.min(entry.variants.length, BAKED));
-  return { line: as(entry.variants[i]), clip: `about-${topic}-${i}`, card: { topic, card: entry.card, points: entry.points } };
+  const i = opener(topic, entry.variants.slice(0, Math.min(entry.variants.length, entry.baked ?? 2)).map(([text, speech]) => [text, speech] as Pair));
+  return { line: as([entry.variants[i][0], entry.variants[i][1]]), clip: `about-${topic}-${i}`, card: { topic, card: entry.card, points: entry.points, beats: aboutBeats(topic, i) } };
 }
 
 /** The card's title and points in the screen's language: Devanagari only on the Hindi screen. */

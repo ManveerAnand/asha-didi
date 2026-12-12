@@ -11,6 +11,9 @@ export type ClaimCode = "JSY_ANC" | "JSY_DELIVERY" | "HRP_VISIT" | "HRP_OUTCOME"
   | "FULL_IMMUNISATION" | "COMPLETE_IMMUNISATION" | "FP_REFERRAL" | "FP_ANTARA" | "FP_NSV";
 export type ClaimStatus = "condition_pending" | "ready" | "awaiting_anm" | "approved" | "queried" | "paid";
 
+/** One sentence of a story about herself, and the card shown while she says it (`stat`: a big number over the title). */
+export interface AboutBeat { say: SpokenText; icon: string; title: SpokenText; line: SpokenText; stat?: string }
+
 export interface SpokenText {
   text: string;
   speech: string;
@@ -224,7 +227,7 @@ export type ConversationAction =
   | { type: "navigate"; to: "settings" | "back" }
   | { type: "household_added"; household: HouseholdCard }
   | { type: "cancelled" }
-  | { type: "show_about"; topic: string; card: string; points: string[] }
+  | { type: "show_about"; topic: string; card: string; points: string[]; beats?: AboutBeat[] }
   | { type: "sleep" }
   | { type: "nod" };
 
