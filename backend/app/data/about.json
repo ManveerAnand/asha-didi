@@ -4,6 +4,8 @@
     "intro": {
       "match": "introduce|introduction|apna parichay|parichay dijiye|parichay do|aap kaun|tum kaun|who are you|apne baare mein|khud ke baare|present|panel|panelist|mentor|judges|jury|shall we begin|should we begin|lets begin|let's begin|let us begin|shuru karein|shuru karte|demonstration|demo shuru|अपना परिचय|परिचय दीजिए|आप कौन|तुम कौन|अपने बारे में|शुरू करें|शुरू करते",
       "card": "intro",
+      "title": ["Main kya karti hoon", "मैं क्या करती हूँ"],
+      "points_hi": ["विज़िट बोलकर लिखवाइए", "ख़तरा तुरंत पकड़ा जाता है", "हर विज़िट का पैसा हिसाब में"],
       "facts": [
         "ASHA Didi is a voice companion for ASHA workers in Bihar.",
         "The ASHA just speaks about her home visit; Didi writes it, catches danger signs and keeps the incentive account.",
@@ -32,6 +34,8 @@
     "how": {
       "match": "kaise kaam|kaise samajh|kaise karti|how you understand|how do you understand|how can you understand|samajhti kaise|how do you work|how does it work|how you work|kaise chalti|andar kya|architecture|kaise bani|कैसे काम|कैसे समझ|कैसे करती|कैसे चलती|अंदर क्या",
       "card": "how",
+      "title": ["Main kaise samajhti hoon", "मैं कैसे समझती हूँ"],
+      "points_hi": ["आवाज़ से टेक्स्ट: सार्वम", "पहले अपने नियम: ~0.1 सेकंड", "ए आई सिर्फ़ जब नियम अटकें"],
       "facts": [
         "Speech becomes text with Sarvam.",
         "Our own rules read the sentence first, in about a tenth of a second.",
@@ -60,6 +64,8 @@
     "reliable": {
       "match": "reliable|reliability|bharosa|bharose|trust|bharosemand|bharosemand|bharosa kyun|galat to nahi|galti to nahi|bharosa kaise|why should|bharosa karein|भरोसा|भरोसे|भरोसेमंद|विश्वास|गलत तो नहीं",
       "card": "reliable",
+      "title": ["Bharosa kyun", "भरोसा क्यों"],
+      "points_hi": ["ख़तरा: पक्की नियम तालिका", "पैसा: एनएचएम 2025-26 रेट", "'हाँ' के बिना कुछ सेव नहीं", "अजीब नंबर दोबारा पूछा जाता है"],
       "facts": [
         "Danger signs come from a fixed table of rules checked against government guidance, not from AI.",
         "Rupee amounts come from the NHM rate table; a model reply with a number not in our data is thrown away.",
@@ -90,6 +96,8 @@
     "offline": {
       "match": "internet|no network|network na|without network|net nahi|net na ho|net band|no net|offline|network nahi|without internet|bina net|signal nahi|इंटरनेट|नेट नहीं|नेट ना हो|नेट बंद|ऑफ़लाइन|ऑफलाइन|नेटवर्क नहीं|बिना नेट|सिग्नल नहीं",
       "card": "offline",
+      "title": ["Bina net ke", "बिना नेट के"],
+      "points_hi": ["समझ फ़ोन पर भी", "विज़िट फ़ोन में रुकती है", "नेट आते ही एक ही बार जाती है"],
       "facts": [
         "The same understanding code runs on the phone, so a visit can be spoken and saved without internet in the Android app.",
         "Offline visits queue on the phone and go to the server when the net returns; each has its own id so it is written only once.",
@@ -118,6 +126,8 @@
     "danger": {
       "match": "khatra kaise|khatre ke lakshan|danger sign|danger kaise|khatra kaun|risk kaise|ख़तरा कैसे|खतरा कैसे|ख़तरे के लक्षण|खतरे के लक्षण",
       "card": "danger",
+      "title": ["Khatra kaise pakadti hoon", "ख़तरा कैसे पकड़ती हूँ"],
+      "points_hi": ["गर्भवती, नवजात, प्रसूता: अलग नियम", "बीपी 140/90 या ऊपर: आज ही पीएचसी", "दवाई या बीमारी का नाम नहीं"],
       "facts": [
         "Danger rules cover pregnancy, newborn and after-delivery mothers.",
         "For example BP 140/90 or above in pregnancy means take her to the PHC today.",
@@ -146,6 +156,8 @@
     "money": {
       "match": "paisa kaise|paise kaise|incentive kaise|claim kaise|hisaab kaise|money kaise|payment kaise|पैसा कैसे|पैसे कैसे|क्लेम कैसे|हिसाब कैसे",
       "card": "money",
+      "title": ["Paisa kaise judta hai", "पैसा कैसे जुड़ता है"],
+      "points_hi": ["हर रुपया कोड से", "एनएचएम रेट तालिका", "किस विज़िट से पैसा अटका, ये भी"],
       "facts": [
         "Every rupee is added by code from the NHM 2025-26 rate table.",
         "Didi tracks which visit a claim is waiting on, for example all six newborn visits before the newborn-care claim."
@@ -173,6 +185,8 @@
     "privacy": {
       "match": "privacy|photo|data safe|data kahan|chehra kahan|face data|surakshit|प्राइवेसी|फ़ोटो|फोटो|डेटा कहाँ|चेहरा कहाँ|सुरक्षित",
       "card": "privacy",
+      "title": ["Aapka data", "आपका डेटा"],
+      "points_hi": ["चेहरे की फ़ोटो नहीं रखी जाती", "सिर्फ़ पहचान के नंबर", "हर आशा का डेटा अलग"],
       "facts": [
         "Face sign-in stores only a list of numbers describing the face, never the photo.",
         "Each ASHA's data stays in her own workspace."
@@ -196,6 +210,8 @@
     "medicine": {
       "match": "dawai batao|dawai bata|kaunsi dawai|medicine|dawa kaun|prescribe|दवाई बताओ|कौन सी दवाई|दवा कौन",
       "card": "danger",
+      "title": ["Dawai ke baare mein", "दवाई के बारे में"],
+      "points_hi": ["दवाई डॉक्टर बताते हैं", "ख़तरा हो तो पीएचसी"],
       "facts": [
         "Didi never suggests medicine or names a disease; she sends danger cases to the PHC."
       ],
@@ -217,6 +233,8 @@
     "supervisor": {
       "match": "supervisor|anm|sector|approve kaun|supervisor ko|सुपरवाइज़र|सुपरवाइजर|ए एन एम",
       "card": "supervisor",
+      "title": ["Supervisor tak", "सुपरवाइज़र तक"],
+      "points_hi": ["विज़िट तुरंत सुपरवाइज़र तक", "मंज़ूरी या सवाल", "हर आशा अलग दिखती है"],
       "facts": [
         "When an ASHA saves a visit, it appears on the supervisor's screen without a refresh.",
         "The supervisor can approve or ask a question, and the ASHA gets a notice.",
@@ -241,6 +259,8 @@
     "limits": {
       "match": "go wrong|goes wrong|went wrong|can fail|fail ho|galat ho sakta|galat ho sakti|kya galat|kahan galti|kahan fail|kab fail|issues|problem kya|kamzori|limitation|kya nahi kar|kahan atak|kab galat|where can it fail|what can go wrong|weakness|कहाँ गलती|कहाँ ग़लती|कब फेल|कमज़ोरी|कमजोरी|कहाँ अटक|कब ग़लत|कब गलत",
       "card": "limits",
+      "title": ["Kahan chook sakti hoon", "कहाँ चूक सकती हूँ"],
+      "points_hi": ["शोर में ग़लत सुन सकती हूँ: इसलिए पढ़कर सुनाती हूँ", "ए आई बंद हो: नियम चलते रहते हैं", "नाम से जगाना चूके: टैप कीजिए"],
       "facts": [
         "In a noisy room she can mishear; that is why every visit is read back and nothing saves without haan, and impossible numbers are asked again.",
         "Waking by name can miss in noise; a tap always works.",
@@ -267,5 +287,10 @@
         "Naam se jagana chooke: tap kijiye"
       ]
     }
-  }
+  },
+  "greetings": [["Namaste! Boliye.", "नमस्ते! बोलिए।"], ["Ji, main sun rahi hoon. Boliye.", "जी, मैं सुन रही हूँ। बोलिए।"], ["Haan ji, boliye.", "हाँ जी, बोलिए।"]],
+  "wakes": [["Ji, boliye.", "जी, बोलिए।"], ["Haan, main yahin hoon.", "हाँ, मैं यहीं हूँ।"], ["Ji, sun rahi hoon.", "जी, सुन रही हूँ।"]],
+  "thanks": [["Khushi hui!", "ख़ुशी हुई!"], ["Hamesha!", "हमेशा!"], ["Koi baat nahi.", "कोई बात नहीं।"]],
+  "no_answer": ["Yeh main abhi nahi bata paungi. Pehle pehchaan kar loon?", "ये मैं अभी नहीं बता पाऊँगी। पहले पहचान कर लूँ?"],
+  "commands": {"start": "shuru karein|shuru karte|shuru kijiye|shuru karo|shuru kar|chaliye|chalte hain|chalein|begin|start|शुरू करें|शुरू करते|शुरू कीजिए|शुरू करो|चलिए|चलते हैं|चलें", "show": "kaise kaam karti|kaise kaam karte|dikhao|dikhaiye|dikhaye|show me|how do you work|how you work|how does it work|कैसे काम करती|कैसे काम करते|दिखाओ|दिखाइए|दिखाएँ"}
 }

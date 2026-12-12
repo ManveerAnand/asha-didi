@@ -62,7 +62,8 @@ SMALL = lex.normalized_set(
     "दीदी जी आप तुम तू सब ठीक है हैं हो बा बाटे और अच्छा बहुत ओके तो"
 )
 OPEN_STATES = ("duplicate", "switch_visit", "pending", "new_household")
-ABOUT = json.loads((Path(__file__).parents[1] / "data" / "about.json").read_text(encoding="utf-8"))["topics"]
+_ABOUT_FILE = json.loads((Path(__file__).parents[1] / "data" / "about.json").read_text(encoding="utf-8"))
+ABOUT = _ABOUT_FILE["topics"]
 # Most specific first: "kahan galti ho sakti hai" is limits, not an introduction.
 ABOUT_ORDER = ("medicine", "limits", "reliable", "offline", "privacy", "danger", "money", "supervisor", "how", "intro")
 SLEEP = (
@@ -93,7 +94,7 @@ def about_topic(transcript, households=()):
     return next((topic for topic in ABOUT_ORDER if lex.contains(words, ABOUT[topic]["match"])), None)
 
 
-THANKS_REPLIES = (("Khushi hui!", "ख़ुशी हुई!"), ("Hamesha!", "हमेशा!"), ("Koi baat nahi.", "कोई बात नहीं।"))
+THANKS_REPLIES = tuple(tuple(reply) for reply in _ABOUT_FILE["thanks"])  # the phone plays baked clips of the same lines
 
 
 def about_reply(turn, topic):
