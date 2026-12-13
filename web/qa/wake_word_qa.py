@@ -120,10 +120,6 @@ async def main():
                 # The name wakes her; other talk does not; silence and no-speech restart quietly.
                 page = await idle_page(browser, errors, requests)
                 await expect(listening_hint(page)).to_have_text(HINT, timeout=5_000)
-                await expect(page.locator(".intro-hint--listening .intro-mic")).to_have_css("animation-name", "mic-pulse")
-                await page.emulate_media(reduced_motion="reduce")
-                await expect(page.locator(".intro-hint--listening .intro-mic")).to_have_css("animation-name", "none")
-                await page.emulate_media(reduced_motion="no-preference")
                 await page.screenshot(path=str(OUT / "idle-listening-390.png"))
                 await page.evaluate("window.__say('hello, kya haal hai')")
                 await page.evaluate("window.__say('आशा ने दवा दी')")

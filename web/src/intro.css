@@ -30,10 +30,7 @@ body:has(.face) { background: var(--ink-stage); }
 
 .intro-hint { position: absolute; top: 62%; inset-inline: var(--space-4); max-width: 340px; margin-inline: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--touch-min); font-size: var(--text-lg); font-weight: 500; line-height: 1.35; text-decoration: none; opacity: 0.85; }
 /* The mic only lights and pulses while she really is listening for her name; a tap always works. */
-.intro-mic { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; opacity: 0.45; }
 .intro-hint--listening { opacity: 1; }
-.intro-hint--listening .intro-mic { opacity: 1; color: var(--action); background: rgba(245, 158, 11, 0.14); animation: mic-pulse 1.8s ease-out infinite; }
-@keyframes mic-pulse { 0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.5); } 100% { box-shadow: 0 0 0 14px rgba(245, 158, 11, 0); } }
 /* Skip stays up for the whole story; the camera ask ends it */
 .intro-skip { position: absolute; z-index: 3; top: max(var(--space-2), env(safe-area-inset-top)); left: var(--space-3); display: inline-flex; align-items: center; gap: 6px; min-height: 46px; padding: 0 var(--space-4); border: 1px solid rgba(245, 244, 241, 0.4); border-radius: var(--radius-pill); background: rgba(245, 244, 241, 0.14); color: var(--on-stage); font: inherit; font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
 .intro-skip:hover { background: rgba(245, 244, 241, 0.22); }
@@ -87,7 +84,6 @@ body:has(.face) { background: var(--ink-stage); }
 @media (prefers-reduced-motion: reduce) {
   .face--intro .face-orb { transition: none; animation: none; }
   .intro-card--away { animation: none; opacity: 0; }
-  .intro-hint--listening .intro-mic { animation: none; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.4); }
 }
 
 .intro-sound { position: absolute; z-index: 3; top: calc(max(var(--space-2), env(safe-area-inset-top)) + 56px); left: var(--space-3); display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid rgba(245, 244, 241, 0.22); border-radius: 50%; background: rgba(245, 244, 241, 0.08); color: var(--on-stage); }

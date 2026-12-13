@@ -213,7 +213,7 @@ export function useStory(on: boolean) {
 /** Under the sleeping orb: wake her by a tap or by voice. The mic pulses while she is really listening for her name. */
 function WakeHint({ listening, onWake }: { listening: boolean; onWake: () => void }) {
   return <button type="button" className={`text-button intro-hint${listening ? " intro-hint--listening" : ""}`} onClick={onWake}>
-    <span className="intro-mic"><Icon name="mic" size={20} /></span>{t("introWakeHint")}
+    {t("introWakeHint")}
   </button>;
 }
 
