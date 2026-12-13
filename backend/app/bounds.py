@@ -60,6 +60,13 @@ def screen(fields):
     return fields, list(dict.fromkeys(misheard)), list(dict.fromkeys(unusual))
 
 
+def half_bp(readings):
+    """A BP is two numbers: when only one was heard, the half still missing is asked for like a misheard number."""
+    if "bp_sys" in readings and "bp_dia" not in readings:
+        return "bp_dia"
+    return "bp_sys" if "bp_dia" in readings and "bp_sys" not in readings else None
+
+
 def misheard_question(key):
     text, speech = LABELS.get(key, ("woh number", "वो नंबर"))
     return {

@@ -739,6 +739,7 @@ def with_checks(marked, missing, fields, households, prior_fields):
 def prepare_draft(fields, households, *, candidates=None, missing=None, low_confidence=None, source="rules",
                   prior_fields=None):
     fields, misheard, unusual = bounds.screen(_known_codes(fields))
+    misheard = [*misheard, *filter(None, [bounds.half_bp(fields["readings"])])]
     try:
         fields = DraftFieldsInput.model_validate(fields).model_dump()
     except ValidationError as exc:
@@ -784,6 +785,7 @@ def prepare_draft(fields, households, *, candidates=None, missing=None, low_conf
 def screen_result(result, households=(), prior_fields=None):
     """The same range check for a draft result built without prepare_draft (the rules brain's own extractions)."""
     fields, misheard, unusual = bounds.screen(_known_codes(result["fields"]))
+    misheard = [*misheard, *filter(None, [bounds.half_bp(fields["readings"])])]
     marked = [key for key in result["missing"] if key.startswith(bounds.MISHEARD)]
     missing = with_checks(marked or [bounds.MISHEARD + key for key in misheard[:1]], result["missing"],
                           fields, households, prior_fields)

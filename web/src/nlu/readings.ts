@@ -15,7 +15,13 @@ const HB_WORDS = "hb|hemoglobin|haemoglobin|himoglobin|एचबी|हीमो
 const SEP = String.raw`[^\d]{0,24}?`;
 
 const TEMPERATURE = new RegExp(`(?:(?:${TEMP_WORDS})${SEP}${NUM}|${NUM}\\s*(?:(?:ka|ki|ke|का|की|के)\\s+)?(?:${TEMP_WORDS}))`, "giu");
-const BP = new RegExp(`(?:${BP_WORDS})${SEP}(\\d{2,3})(?:\\s*(?:/|by|bai|bata|batta|bate|बाय|बटा|बटे|पर|over|से|aur|और|-)\\s*(\\d{2,3}))?`, "giu");
+const BP = new RegExp(String.raw`(?:${BP_WORDS})${SEP}(\d{1,3})(?:\.(?<point>\d{1,2})(?!\d)|\.?\s*(?:(?<by>/|by|bai|bata|batta|bate|बाय|बटा|बटे|over)|(?<conj>पर|से|aur|और|-))\s*(?<low>\d{1,3}))?`, "giu");
+// "diastole 90" or "neeche wala 90" names the one slot it fills; a BP cue before it must not take it for the systolic.
+const DIA_WORDS = String.raw`diastol\w*|diastolic|dia|lower|neeche\s+wala|neeche\s+wali|niche\s+wala|डायस्टोल\w*|डायस्टोलिक|लोअर|नीचे\s+वाला|नीचे\s+वाली|निचला`;
+const SYS_WORDS = String.raw`systol\w*|systolic|sys|upper|upar\s+wala|upar\s+wali|सिस्टोल\w*|सिस्टोलिक|अपर|ऊपर\s+वाला|ऊपर\s+वाली|ऊपरी`;
+const BP_SLOTS: [keyof Readings, RegExp][] = ([["bp_dia", DIA_WORDS], ["bp_sys", SYS_WORDS]] as const).map(([key, words]) => [
+  key, new RegExp(String.raw`(?<![\wऀ-ॿ])(?:${words})(?![a-zऀ-ॿ])${SEP}(\d{2,3})`, "giu"),
+]);
 const BARE_BP = /(?<!\d)(\d{2,3})\s*(?:\/|by|bai|bata|batta|bate|बाय|बटा|बटे|पर|over|से|-)\s*(\d{2,3})(?!\d)/iu;
 const WEIGHT = new RegExp(`${NUM}\\s*(?:${WEIGHT_UNITS})(?![a-z])`, "giu");
 const HB = new RegExp(`(?<![\\w\\u0900-\\u097f])(?:${HB_WORDS})(?![a-z\\u0900-\\u097f])${SEP}${NUM}`, "giu");
@@ -44,7 +50,7 @@ const POINT_WORDS = new Set(["point", "पॉइंट", "दशमलव"]);
 const READING_CUES = new Set((
   "bp by bai over bukhar bukhaar fever temperature temp taapmaan tapman taap degree digri "
   + "kg kilo kilogram wajan vajan wazan vazan weight hb hemoglobin haemoglobin himoglobin "
-  + "saans sans saas breath rr pad pads baar bar bata batta bate "
+  + "saans sans saas breath rr pad pads baar bar bata batta bate diastole diastolic systole systolic lower upper "
   + "बीपी बाय बटा बटे पर से बुखार तापमान ताप डिग्री किलो केजी किलोग्राम वजन वज़न एचबी हीमोग्लोबिन हिमोग्लोबिन "
   + "साँस सांस सास पैड बार"
 ).split(" "));
@@ -152,16 +158,28 @@ const number = (text: string) => Number(text.replaceAll(" ", "").replace(/\s*(?:
 const round1 = (value: number) => Math.round(value * 10) / 10;
 
 export function readingsIn(transcript: string): Readings {
-  const text = spokenToDigits(transcript.replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - 0x966)));
+  let text = spokenToDigits(transcript.replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - 0x966)));
   const found: Readings = {};
   for (const match of text.matchAll(TEMPERATURE)) {
     let value = number(match[1] ?? match[2]);
     if (value >= 34 && value <= 43) value = round1(value * 9 / 5 + 32);
     if (value >= 93 && value <= 108) found.temp_f = value;
   }
+  const slots: Readings = {};
+  for (const [key, pattern] of BP_SLOTS) {
+    for (const match of text.matchAll(pattern)) slots[key] = Number(match[1]);
+    text = text.replace(pattern, " ");
+  }
   for (const match of text.matchAll(BP)) {
     const high = Number(match[1]);
-    let low = match[2] ? Number(match[2]) : null;
+    const { point, by, low: lowText } = match.groups!;
+    let low = Number(point ?? lowText ?? 0) || null;
+    if (point || by) {
+      // An explicit pair ("130 by 4", "1. by 90", STT's "130.4") is kept as heard: bounds.ts asks again.
+      found.bp_sys = high;
+      if (low !== null) found.bp_dia = low;
+      continue;
+    }
     if (low !== null && !(low >= 40 && low < high)) low = null; // "BP 130 aur 28 hafte": keep the top number
     if (high >= 70 && high <= 400) {
       found.bp_sys = high;
@@ -169,6 +187,7 @@ export function readingsIn(transcript: string): Readings {
       else delete found.bp_dia;
     }
   }
+  Object.assign(found, slots);
   for (const match of text.matchAll(WEIGHT)) {
     const value = number(match[1]);
     if (value > 0) found.weight_kg = value; // out-of-range values are caught by bounds.ts and asked again
@@ -217,10 +236,21 @@ function bareReadingCorrection(transcript: string, old: Readings): Readings {
     const cand = val >= 34 && val <= 43 ? round1(val * 9 / 5 + 32) : val;
     if (cand >= 93 && cand <= 108) return { mother_temp_f: cand };
   }
-  if (old.bp_sys !== undefined && val >= 70 && val <= 250 && Number.isInteger(val)) return { bp_sys: val };
+  if (old.bp_sys !== undefined && val >= 40 && val <= 250 && Number.isInteger(val)) return { bp_sys: val }; // mergeReadings places it in the systolic or the diastolic slot
   if (old.weight_kg !== undefined && val >= 0.5 && val <= 150) return { weight_kg: val };
   if (old.hb !== undefined && val >= 3 && val <= 20) return { hb: val };
   return {};
+}
+
+/** A lone BP number updates the one slot it fits (the diastolic if it sits below the systolic), never both. */
+function placeLoneBp(fresh: Readings, old: Readings): Readings {
+  const { bp_sys: sys } = fresh, { bp_sys: oldSys, bp_dia: oldDia } = old;
+  if (sys === undefined || fresh.bp_dia !== undefined || oldSys === undefined) return fresh;
+  if (sys >= 40 && sys < oldSys && (oldDia === undefined || Math.abs(sys - oldDia) < Math.abs(sys - oldSys))) {
+    const { bp_sys: _, ...rest } = fresh;
+    return { ...rest, bp_dia: sys };
+  }
+  return fresh;
 }
 
 export function readingSymptoms(readings: Readings, visitType: string | null): string[] {
@@ -328,7 +358,7 @@ export function mergeReadings<T extends { readings: Readings; other: string[]; s
   if (found.length || denied.length) fields.other = [...new Set([...(fields.other ?? []), ...found])].filter((code) => !denied.includes(code));
   const old = fields.readings ?? {};
   const direct = readingsIn(transcript);
-  const fresh = Object.keys(direct).length ? direct : bareReadingCorrection(transcript, old);
+  const fresh = placeLoneBp(Object.keys(direct).length ? direct : bareReadingCorrection(transcript, old), old);
   if (Object.keys(fresh).length) {
     const stale = keepSymptoms ? [] : readingSymptoms(old, fields.visit_type);
     fields.readings = { ...old, ...fresh };

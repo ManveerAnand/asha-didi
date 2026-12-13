@@ -15,6 +15,12 @@ const pick = (spec: Spec["plausible"], visitType: string | null): Range =>
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const inside = (value: number, [low, high]: Range) => value >= low && value <= high;
 
+/** A BP is two numbers: when only one was heard, the half still missing is asked for like a misheard number. */
+export function halfBp(readings: { bp_sys?: number; bp_dia?: number }): string | null {
+  if (readings.bp_sys !== undefined && readings.bp_dia === undefined) return "bp_dia";
+  return readings.bp_dia !== undefined && readings.bp_sys === undefined ? "bp_sys" : null;
+}
+
 export function screen(fields: Fields): { fields: Fields; misheard: string[]; unusual: string[] } {
   const misheard: string[] = [], unusual: string[] = [];
   const readings: Record<string, number> = {};

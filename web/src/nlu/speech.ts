@@ -3,7 +3,7 @@ import { applyCorrection, extract, type Extraction, type Fields, type NluHouseho
 import { CHECK, checkQuestion, contradiction, pregnancyProjection } from "./age.ts";
 import { numberWordsHi, numberWordsRoman } from "./numbers.ts";
 import { readingSymptoms } from "./readings.ts";
-import { MISHEARD, misheardQuestion, screen, UNUSUAL_NOTE } from "./bounds.ts";
+import { halfBp, MISHEARD, misheardQuestion, screen, UNUSUAL_NOTE } from "./bounds.ts";
 
 export interface Spoken { text: string; speech: string }
 
@@ -1290,6 +1290,8 @@ export function draftFrom(transcript: string, households: NluHousehold[], today 
   const extraction = previous ? applyCorrection(previous, transcript, households) : extract(transcript, households, today);
   const { candidates, low_confidence } = extraction;
   const { fields, misheard, unusual } = screen(extraction.fields);
+  const half = halfBp(fields.readings);
+  if (half && !misheard.includes(half)) misheard.push(half);
   if (fields.visit_type !== null && fields.visit_type !== "ANC") fields.pregnancy_month = null;
   fields.symptoms = [...new Set([...fields.symptoms, ...readingSymptoms(fields.readings, fields.visit_type)])];
   const household = households.find((h) => h.id === fields.beneficiary_id) ?? null;

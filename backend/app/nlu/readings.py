@@ -13,7 +13,17 @@ _HB_WORDS = r"hb|hemoglobin|haemoglobin|himoglobin|एचबी|हीमोग�
 _SEP = r"[^\d]{0,24}?"
 
 TEMPERATURE = re.compile(rf"(?:(?:{_TEMP_WORDS}){_SEP}{_NUM}|{_NUM}\s*(?:(?:ka|ki|ke|का|की|के)\s+)?(?:{_TEMP_WORDS}))", re.I)
-BP = re.compile(rf"(?:{_BP_WORDS}){_SEP}(\d{{2,3}})(?:\s*(?:/|by|bai|bata|batta|bate|बाय|बटा|बटे|पर|over|से|aur|और|-)\s*(\d{{2,3}}))?", re.I)
+BP = re.compile(
+    rf"(?:{_BP_WORDS}){_SEP}(\d{{1,3}})(?:\.(?P<point>\d{{1,2}})(?!\d)|\.?\s*(?:(?P<by>/|by|bai|bata|batta|bate|बाय|बटा|बटे|over)"
+    rf"|(?P<conj>पर|से|aur|और|-))\s*(?P<low>\d{{1,3}}))?", re.I,
+)
+# "diastole 90" or "neeche wala 90" names the one slot it fills; a BP cue before it must not take it for the systolic.
+_DIA_WORDS = r"diastol\w*|diastolic|dia|lower|neeche\s+wala|neeche\s+wali|niche\s+wala|डायस्टोल\w*|डायस्टोलिक|लोअर|नीचे\s+वाला|नीचे\s+वाली|निचला"
+_SYS_WORDS = r"systol\w*|systolic|sys|upper|upar\s+wala|upar\s+wali|सिस्टोल\w*|सिस्टोलिक|अपर|ऊपर\s+वाला|ऊपर\s+वाली|ऊपरी"
+BP_SLOTS = {
+    key: re.compile(rf"(?<![\wऀ-ॿ])(?:{words})(?![a-zऀ-ॿ]){_SEP}(\d{{2,3}})", re.I)
+    for key, words in (("bp_dia", _DIA_WORDS), ("bp_sys", _SYS_WORDS))
+}
 BARE_BP = re.compile(r"(?<!\d)(\d{2,3})\s*(?:/|by|bai|bata|batta|bate|बाय|बटा|बटे|पर|over|से|-)\s*(\d{2,3})(?!\d)", re.I)
 WEIGHT = re.compile(rf"{_NUM}\s*(?:{_WEIGHT_UNITS})(?![a-z])", re.I)
 # Whole word only: "HBNC visit, 4 baar doodh" is not Hb 4.
@@ -43,7 +53,7 @@ _POINT_WORDS = {"point", "पॉइंट", "दशमलव"}
 _READING_CUES = frozenset(
     "bp by bai over bukhar bukhaar fever temperature temp taapmaan tapman taap degree digri "
     "kg kilo kilogram wajan vajan wazan vazan weight hb hemoglobin haemoglobin himoglobin "
-    "saans sans saas breath rr pad pads baar bar bata batta bate "
+    "saans sans saas breath rr pad pads baar bar bata batta bate diastole diastolic systole systolic lower upper "
     "बीपी बाय बटा बटे पर से बुखार तापमान ताप डिग्री किलो केजी किलोग्राम वजन वज़न एचबी हीमोग्लोबिन हिमोग्लोबिन "
     "साँस सांस सास पैड बार".split()
 )
@@ -167,9 +177,20 @@ def readings_in(transcript: str) -> dict:
             value = round(value * 9 / 5 + 32, 1)
         if 93 <= value <= 108:
             found["temp_f"] = value
+    slots = {}
+    for key, pattern in BP_SLOTS.items():
+        for match in pattern.finditer(text):
+            slots[key] = int(match.group(1))
+        text = pattern.sub(" ", text)
     for match in BP.finditer(text):
         high = int(match.group(1))
-        low = int(match.group(2)) if match.group(2) else None
+        low = int(match.group("point") or match.group("low") or 0) or None
+        if match.group("point") or match.group("by"):
+            # An explicit pair ("130 by 4", "1. by 90", STT's "130.4") is kept as heard: app/bounds.py asks again.
+            found["bp_sys"] = high
+            if low is not None:
+                found["bp_dia"] = low
+            continue
         if low is not None and not 40 <= low < high:
             low = None  # "BP 130 aur 28 hafte": keep the top number, drop the stray one
         if 70 <= high <= 400:  # above 260 is caught by app/bounds.py and asked again
@@ -178,6 +199,7 @@ def readings_in(transcript: str) -> dict:
                 found["bp_dia"] = low
             else:
                 found.pop("bp_dia", None)
+    found.update(slots)
     for match in WEIGHT.finditer(text):
         value = _number(match.group(1))
         if value > 0:  # an explicit "N kilo": out-of-range values are caught by app/bounds.py and asked again
@@ -224,13 +246,23 @@ def _bare_reading_correction(transcript: str, old: dict) -> dict:
         cand = round(val * 9 / 5 + 32, 1) if 34 <= val <= 43 else val
         if 93 <= cand <= 108:
             return {"mother_temp_f": cand}
-    if "bp_sys" in old and 70 <= val <= 250 and val == int(val):
-        return {"bp_sys": int(val)}
+    if "bp_sys" in old and 40 <= val <= 250 and val == int(val):
+        return {"bp_sys": int(val)}  # merge_readings places it in the systolic or the diastolic slot
     if "weight_kg" in old and 0.5 <= val <= 150:
         return {"weight_kg": val}
     if "hb" in old and 3 <= val <= 20:
         return {"hb": val}
     return {}
+
+
+def _place_lone_bp(new: dict, old: dict) -> dict:
+    """A lone BP number updates the one slot it fits (the diastolic if it sits below the systolic), never both."""
+    sys, old_sys, old_dia = new.get("bp_sys"), old.get("bp_sys"), old.get("bp_dia")
+    if sys is None or "bp_dia" in new or old_sys is None:
+        return new
+    if 40 <= sys < old_sys and (old_dia is None or abs(sys - old_dia) < abs(sys - old_sys)):
+        return {**{key: value for key, value in new.items() if key != "bp_sys"}, "bp_dia": sys}
+    return new
 
 
 def reading_symptoms(readings: dict, visit_type: str | None) -> list[str]:
@@ -313,7 +345,7 @@ def merge_readings(fields: dict, transcript: str, *, keep_symptoms: bool = False
     if found or denied:
         fields["other"] = [code for code in dict.fromkeys([*(fields.get("other") or []), *found]) if code not in denied]
     old = fields.get("readings") or {}
-    new = readings_in(transcript) or _bare_reading_correction(transcript, old)
+    new = _place_lone_bp(readings_in(transcript) or _bare_reading_correction(transcript, old), old)
     if new:
         stale = set() if keep_symptoms else set(reading_symptoms(old, fields.get("visit_type")))
         fields["readings"] = {**old, **new}

@@ -194,7 +194,9 @@ def test_a_misheard_hb_or_bp_never_raises_an_alarm(village):
     for said in ("Lalita ka Hb 1 aaya, 6 mahine", "Lalita ka Hb 30 aaya, 6 mahine"):
         draft = parse(said, village)
         assert "severe_anaemia" not in draft["fields"]["symptoms"], said
-    assert readings_in("BP 55 by 40") == {}  # below 70 is read as noise, not as a reading
+    # An impossible pair is kept as heard, then dropped by the bounds: no reading, no alarm, and she is asked again.
+    fields, misheard, _ = bounds.screen({"visit_type": "ANC", "readings": readings_in("BP 55 by 40")})
+    assert fields["readings"] == {} and misheard == ["bp_sys"]
 
 
 def test_hb_is_a_whole_word_and_hbnc_is_not_haemoglobin():

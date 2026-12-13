@@ -10,5 +10,13 @@
   ["Lalita chaar mahine", "chakkar aa raha hai, ulti nahi"],
   ["Rani ke bachche ko dekha", "6 mahine ka hai, tika lagaya"],
   ["Mamta Devi chhe mahine, BP check kiya", "chhe mahine"],
-  ["Mamta Devi chhe mahine, BP check kiya", "nahi teen mahine"]
+  ["Mamta Devi chhe mahine, BP check kiya", "nahi teen mahine"],
+  ["Mamta teen mahine BP 130", "diastole 90 tha"],
+  ["Mamta teen mahine BP 130", "neeche wala 85"],
+  ["Mamta teen mahine BP 130/90", "BP 1. by 90 hai"],
+  ["Mamta teen mahine BP 130/90", "BP 130.4"],
+  ["Mamta teen mahine BP 130/90", "systolic 150"],
+  ["Mamta teen mahine BP 130/90", "BP 120"],
+  ["Mamta teen mahine BP 130", "BP 90"],
+  ["Mamta teen mahine, diastole 90", "BP 135"]
 ]

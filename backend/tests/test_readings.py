@@ -93,3 +93,31 @@ def test_spoken_child_age_beats_the_register(client, text, days):
 @pytest.mark.parametrize("text, intent", [("ना रे", "no"), ("na re", "no"), ("haan re", "yes"), ("re", "unknown")])
 def test_bhojpuri_re_particle(text, intent):
     assert classify(text, draft_open=True) == intent
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("diastole 90 tha", {"bp_dia": 90}),
+    ("neeche wala 85", {"bp_dia": 85}),
+    ("BP lower 90", {"bp_dia": 90}),
+    ("systolic 135 aur diastolic 90", {"bp_sys": 135, "bp_dia": 90}),
+    ("BP 135/90.", {"bp_sys": 135, "bp_dia": 90}),
+    # A garbled pair is kept as heard so app/bounds.py asks again, never read as a clean BP.
+    ("BP 1. by 90 hai", {"bp_sys": 1, "bp_dia": 90}),
+    ("BP 130.4", {"bp_sys": 130, "bp_dia": 4}),
+    ("BP 130 by 4", {"bp_sys": 130, "bp_dia": 4}),
+])
+def test_bp_slots_and_garbled_pairs(text, expected):
+    assert readings_in(text) == expected
+
+
+@pytest.mark.parametrize("old, said, expected", [
+    ({"bp_sys": 130}, "diastole 90 tha", {"bp_sys": 130, "bp_dia": 90}),
+    ({"bp_sys": 130, "bp_dia": 90}, "systolic 150", {"bp_sys": 150, "bp_dia": 90}),
+    ({"bp_sys": 130}, "BP 90", {"bp_sys": 130, "bp_dia": 90}),  # a lone number below the systolic is the diastolic
+    ({"bp_sys": 130, "bp_dia": 90}, "BP 120", {"bp_sys": 120, "bp_dia": 90}),  # nearer the systolic
+    ({"bp_sys": 130, "bp_dia": 90}, "nahi 150 tha", {"bp_sys": 150, "bp_dia": 90}),
+    ({"bp_sys": 130, "weight_kg": 4.2}, "diastole 90", {"bp_sys": 130, "bp_dia": 90, "weight_kg": 4.2}),
+])
+def test_a_lone_bp_number_updates_one_slot(old, said, expected):
+    fields = {"visit_type": "HBNC", "symptoms": [], "other": [], "readings": old}
+    assert merge_readings(fields, said)["readings"] == expected
