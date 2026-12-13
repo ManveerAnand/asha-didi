@@ -110,12 +110,9 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('backend/requirements.txt') }}
 
       - name: Install Playwright Chromium browser
-        run: |
-          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
-            python -m playwright install chromium --with-deps
-          else
-            python -m playwright install-deps chromium
-          fi
+        # Always run: playwright is unpinned, so a cache hit can hold an older browser build than the one it launches.
+        # The install skips the download when the right build is already cached.
+        run: python -m playwright install chromium --with-deps
 
       - name: Run offline PWA end-to-end proof
         run: |
