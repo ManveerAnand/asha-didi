@@ -1,7 +1,7 @@
 // Camera scan that picks the app: ASHA or Supervisor.
 // Matching runs on the device (face-match.ts). Only descriptors are kept; no frame is stored or uploaded.
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { apiUrl } from "./api-base";
+import { apiUrl, isNativeApp } from "./api-base";
 import { bornFromOrb, Threads } from "./born";
 import { isGeminiMode, isLocalOnlyMode } from "./engine";
 import { enrolFace, isNewDevice, loadFaceModels, scanFace, setSignedIn, signedInName, type ScanStage } from "./face-match";
@@ -106,7 +106,13 @@ function greetingAudio(text: string) {
 
 const greeted = () => { try { return sessionStorage.getItem(GREETED_KEY) === "1"; } catch { return true; } };
 
-function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: Role) => void; fallback?: Role; onStranger?: () => void; switched?: boolean }) {
+// On the website a page reload replays the demo: "already signed in this session" is forgotten and the story is forced for this load.
+// Nothing is deleted (role, user, faces, village), so the same face goes straight back in. The app has no reload button.
+// shortcut: a hard refresh and a normal one look the same to the browser, and back/forward (bfcache) is not a reload.
+const reloaded = !isNativeApp() && (performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined)?.type === "reload";
+if (reloaded) { try { sessionStorage.removeItem(GREETED_KEY); } catch { /* storage unavailable */ } }
+
+function FaceScan({ onRole, fallback, onStranger, switched, replay }: { onRole: (role: Role) => void; fallback?: Role; onStranger?: () => void; switched?: boolean; replay?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const orbBox = useRef<HTMLDivElement>(null);
   // A new launch always starts asleep. A device that has never signed anyone in gets the story on her wake; a device that
@@ -114,11 +120,12 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
   // claims link opened mid-session go straight to the camera.
   const [started, setStarted] = useState(() => !!switched || (!!fallback && greeted()));
   // Only a new launch with no role or user saved needs the face store to tell: null until it has.
-  const [fresh, setFresh] = useState<boolean | null>(() => (readRole() || read(ROLE_KEY) ? false : null));
+  const [fresh, setFresh] = useState<boolean | null>(() => (replay ? true : readRole() || read(ROLE_KEY) ? false : null));
   useEffect(() => { if (fresh === null) void isNewDevice().then(setFresh); }, []);
-  const opening = useIntro(!started && fresh === false, () => { stopClip(); setStarted(true); });
-  const story = useStory(!started && fresh === true);
-  const intro = fresh ? story : opening;
+  const [asked, setAsked] = useState(false); // "dikhao aap kya karti ho": a known device is told the story too
+  const opening = useIntro(!started && fresh === false && !asked, () => { stopClip(); setStarted(true); }, () => setAsked(true));
+  const story = useStory(!started && (fresh === true || asked), asked);
+  const intro = fresh || asked ? story : opening;
   const [, setLangTick] = useState(0);
   const [name, setName] = useState("");
   const [hearing, setHearing] = useState(false);
@@ -303,7 +310,7 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
       <LivingOrb state={orb.state} size={orb.size} level={hearing || (!started && intro.phase === "listening") ? orbLevel : intro.level}
         paused={step === "scanning"} /* hidden then: the GPU and CPU belong to face matching */ />
     </div>
-    {!started ? fresh === null ? null : fresh ? <StoryScene opening={story} onCamera={() => { stopClip(); setStarted(true); }} />
+    {!started ? fresh === null ? null : fresh || asked ? <StoryScene opening={story} onCamera={() => { stopClip(); setStarted(true); }} />
       : <IntroStory opening={opening} onCamera={() => { stopClip(); setStarted(true); }} /> : <>
       <h1 aria-live="polite">{title}</h1>
       <div className={`face-oval face-oval--${step}${step === "scanning" ? ` face-oval--${scanStage}` : ""}`} hidden={!!found || step === "denied" || asking}>
@@ -366,12 +373,13 @@ export function RoleGate({ asha }: { asha: ReactNode }) {
   const [anmLink, setAnmLink] = useState(() => window.location.hash === "#/anm");
   const [quick, setQuick] = useState(() => !!role && !greeted() && !!signedInName(role));
   const [switched, setSwitched] = useState(false); // Settings > switch user: scan now, no welcome speech
+  const [replay, setReplay] = useState(reloaded); // only the first scan after a website reload tells the story
   // An ASHA device opening the claims link is scanned again, whatever the session says: the claims are not hers.
   const scanQuick = quick || (anmLink && role !== "supervisor" && !!role && !!signedInName(role));
 
   useEffect(() => {
     const navigate = () => setAnmLink(window.location.hash === "#/anm");
-    const rescan = () => { setAnmLink(false); setQuick(false); setSwitched(true); setRole(null); };
+    const rescan = () => { setAnmLink(false); setQuick(false); setReplay(false); setSwitched(true); setRole(null); };
     window.addEventListener("hashchange", navigate);
     window.addEventListener(SWITCH_EVENT, rescan);
     return () => {
@@ -385,8 +393,9 @@ export function RoleGate({ asha }: { asha: ReactNode }) {
   applyTextScale(readTextScale());
   if (!scanQuick && role === "supervisor") return <Suspense fallback={null}><Supervisor /></Suspense>;
   // keyed so a stranger on the quick path remounts as a fresh scan (she is already awake) instead of keeping the scan's state
-  return <FaceScan key={scanQuick ? "quick" : "full"} fallback={scanQuick ? role ?? undefined : undefined} switched={switched}
-    onStranger={() => { setQuick(false); setSwitched(true); setRole(null); }} onRole={(next) => {
+  return <FaceScan key={scanQuick ? "quick" : "full"} fallback={scanQuick ? role ?? undefined : undefined} switched={switched} replay={replay}
+    onStranger={() => { setQuick(false); setReplay(false); setSwitched(true); setRole(null); }} onRole={(next) => {
+    setReplay(false);
     write(ROLE_KEY, next);
     forget(NEXT_KEY);
     try { sessionStorage.setItem(GREETED_KEY, "1"); } catch { /* storage unavailable */ }

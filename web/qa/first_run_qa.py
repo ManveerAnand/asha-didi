@@ -111,9 +111,9 @@ async def main():
                 # Hinglish by default, with the three-way switch. A new device sleeps with one wake hint (tap or voice, tap first),
                 # no camera button and no guest entry; a tap wakes her and she tells the story with its live cards.
                 await expect(page.locator(".lang-switch [aria-pressed='true']")).to_have_text("Hinglish")
-                await expect(page.locator(".intro-hint")).to_have_text("Orb ko chhuiye, ya boliye “Namaste Didi”")
+                await expect(page.locator(".intro-hint")).to_have_text("Orb ko chhuiye, ya boliye Namaste Didi")
                 await page.locator(".lang-switch").get_by_role("button", name="हिं").click()
-                await expect(page.locator(".intro-hint")).to_have_text("गोले को छुइए, या बोलिए “नमस्ते दीदी”")
+                await expect(page.locator(".intro-hint")).to_have_text("गोले को छुइए, या बोलिए नमस्ते दीदी")
                 assert await page.locator(".face .button--gold, .intro-skip").count() == 0, "a sleeping new device offered a way past the story"
                 await page.locator(".intro-hint").click()
                 skip = page.get_by_role("button", name="कहानी छोड़ें और कैमरे पर जाएँ")

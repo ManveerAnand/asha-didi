@@ -1,5 +1,5 @@
 // Before sign-in she sleeps until a tap or her name. A device that knows someone gets one greeting and then listens (greet-N);
-// a device that has never signed anyone in gets the story: voiced cards that build as she speaks (w1..w7).
+// a device that has never signed anyone in, a page reload on the website, or "dikhao aap kya karti ho" gets the story: voiced cards that build as she speaks (w1..w7).
 // Both are baked clips in public/audio/intro (backend/scripts/bake_speech.py --about, --intro). The camera is the next step.
 import { useEffect, useRef, useState } from "react";
 import { displaySpoken, getActiveLang, saveLang, t, type Lang } from "./i18n";
@@ -7,7 +7,7 @@ import "./face.css"; // first, so the intro overrides below win however the modu
 import "./intro.css";
 import { LiveCard, type Fact, type LivePhase } from "./live";
 import type { OrbLevel, OrbState } from "./orb";
-import { aboutTopic, greeting, isStart, noAnswer, wantsStart, type Spoken } from "./nlu/about";
+import { aboutTopic, greeting, isShow, isStart, noAnswer, wantsStart, type Spoken } from "./nlu/about";
 import { hearMic, orbLevel } from "./speech-meter";
 import { cancelSpeech, listenOnce, speak, stopListening } from "./voice";
 import { afterName, watchForName } from "./wake";
@@ -53,7 +53,7 @@ export function useWakeWord(on: boolean, wake: (heard: string) => void) {
  * Before sign-in she sleeps until her name or a tap, greets once, and then listens. What she hears goes to: rest, the camera,
  * or a plain "I cannot say yet, let me know you first". Everything about the work is in the app, after the face.
  */
-export function useIntro(on: boolean, onCamera: () => void) {
+export function useIntro(on: boolean, onCamera: () => void, onStory: () => void) {
   const [beat, setBeat] = useState<Beat>("idle");
   const [said, setSaid] = useState<Saying | null>(null);
   const [hearing, setHearing] = useState("");
@@ -63,6 +63,8 @@ export function useIntro(on: boolean, onCamera: () => void) {
   const level = useRef(0) as OrbLevel;
   const goCamera = useRef(onCamera);
   goCamera.current = onCamera;
+  const goStory = useRef(onStory);
+  goStory.current = onStory;
 
   const halt = () => { turn.current++; stopClip(); stopListening(); cancelSpeech(); };
   useEffect(() => { if (on) return halt; }, [on]);
@@ -92,10 +94,11 @@ export function useIntro(on: boolean, onCamera: () => void) {
   const rest = () => { halt(); setBeat("idle"); setSaid(null); setPhase("quiet"); setHearing(""); };
 
   /** One thing she heard: what she does about it, and whether the visit goes on. `first` is the rest of the sentence that woke her. */
-  async function handle(text: string, mine: number, first: boolean): Promise<"on" | "rest" | "camera"> {
+  async function handle(text: string, mine: number, first: boolean): Promise<"on" | "rest" | "camera" | "story"> {
     const topic = aboutTopic(text);
     diag("intro:heard", { text: text.slice(0, 80), topic: topic ?? "-", first });
     if (topic === "sleep") return "rest";
+    if (isShow(text)) return "story";
     if (first || isStart(text)) return "camera";
     await say(mine, noAnswer());
     return "on";
@@ -125,6 +128,7 @@ export function useIntro(on: boolean, onCamera: () => void) {
       if (mine !== turn.current) return;
       if (outcome === "rest") return rest();
       if (outcome === "camera") { halt(); return goCamera.current(); }
+      if (outcome === "story") { halt(); return goStory.current(); }
     }
   }
 
@@ -139,7 +143,7 @@ export function useIntro(on: boolean, onCamera: () => void) {
   // "Hello Asha Didi, shall we begin?" goes straight on; a bare name, or anything else after it, is only a greeting.
   const wake = (heard = "") => {
     const after = afterName(heard);
-    if (beat === "idle") void session(wantsStart(after) || aboutTopic(after) === "sleep" ? after : undefined);
+    if (beat === "idle") void session(wantsStart(after) || isShow(after) || aboutTopic(after) === "sleep" ? after : undefined);
   };
   const listening = useWakeWord(on && beat === "idle", wake);
   // The browser held the sound back: the tap that allows it greets her again.
@@ -172,8 +176,8 @@ const STORY_ORB: Record<StoryBeat, OrbState> = {
   idle: "idle", wake: "welcome", w1: "welcome", w2: "speaking", w3: "speaking", w4: "speaking", w5: "speaking", w6: "speaking", w7: "welcome", ask: "idle",
 };
 
-/** The first-run story, run once she is woken. `skip` jumps to the camera ask. */
-export function useStory(on: boolean) {
+/** The first-run story, run once she is woken (or at once, with `now`: she was asked to show it). `skip` jumps to the camera ask. */
+export function useStory(on: boolean, now = false) {
   const [beat, setBeat] = useState<StoryBeat>("idle");
   const [muted, setMuted] = useState(false);
   const [run, setRun] = useState(0);
@@ -202,7 +206,8 @@ export function useStory(on: boolean) {
   }, [talking]);
 
   const wake = () => { if (!run) setRun(1); };
-  const listening = useWakeWord(on && !run, () => wake());
+  useEffect(() => { if (on && now) wake(); }, [on, now]);
+  const listening = useWakeWord(on && !run && !now, () => wake());
   // The browser held the sound back: the tap that allows it starts the story again.
   const replay = () => { setMuted(false); setRun(run + 1); };
   const skip = () => { stop(); setBeat("ask"); void playClip("w7"); };

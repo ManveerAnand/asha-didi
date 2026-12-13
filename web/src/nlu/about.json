@@ -572,6 +572,6 @@
   "no_answer": ["Yeh main abhi nahi bata paungi. Pehle pehchaan kar loon?", "ये मैं अभी नहीं बता पाऊँगी। पहले पहचान कर लूँ?"],
   "commands": {
     "start": "shuru karein|shuru karte|shuru kijiye|shuru karo|shuru kar|chaliye|chalte hain|chalein|begin|start|शुरू करें|शुरू करते|शुरू कीजिए|शुरू करो|चलिए|चलते हैं|चलें",
-    "show": "kaise kaam karti|kaise kaam karte|dikhao|dikhaiye|dikhaye|show me|how do you work|how you work|how does it work|कैसे काम करती|कैसे काम करते|दिखाओ|दिखाइए|दिखाएँ"
+    "show": "kaise kaam karti|kaise kaam karte|dikhao|dikhaiye|dikhaye|show me|how do you work|how you work|how does it work|कैसे काम करती|कैसे काम करते|दिखाओ|दिखाइए|दिखाएँ|kya karti|kya karte|what do you do|what can you do|apne baare|apne bare|demo|क्या करती|क्या करते|अपने बारे"
   }
 }

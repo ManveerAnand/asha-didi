@@ -139,7 +139,7 @@ async def intro(browser, errors):
     context, page = await open_page(browser, errors, "about-intro", KNOWN)
     await expect(page.locator(".face--asleep")).to_be_visible()
     await expect(page.get_by_role("button", name="कैमरा चालू करें")).to_be_visible()
-    await expect(page.locator(".intro-hint")).to_have_text("गोले को छुइए, या बोलिए “नमस्ते दीदी”")
+    await expect(page.locator(".intro-hint")).to_have_text("गोले को छुइए, या बोलिए नमस्ते दीदी")
     await shot(page, "intro-asleep")
     await page.wait_for_timeout(2500)
     assert await clips(page) == [] and await page.locator(".intro-line").count() == 0, "she spoke by herself"
@@ -155,7 +155,7 @@ async def intro(browser, errors):
     await shot(page, "intro-awake")
 
     # nothing about herself before the face: a plain "cannot say yet, let me know you first", never a card or a story
-    for ask in ("aap par bharosa kyun karein", "kaise kaam karti ho, dikhao", "thank you for your help Asha Didi"):
+    for ask in ("aap par bharosa kyun karein", "thank you for your help Asha Didi"):
         before = len(await clips(page))
         await hear(page, ask)
         await played(page, "no-answer", before)
@@ -185,13 +185,35 @@ async def intro(browser, errors):
     await expect(page.locator(".intro-line")).to_have_count(0, timeout=5_000)
     await context.close()
 
+    # asked to show what she does, she tells the story (on a device that knows someone too), then the camera ask
+    for ask in ("Didi, dikhao aap kya karti ho", "aap kya karti ho", "apne baare mein batao", "demo dikhao", "kaise kaam karti ho",
+                "show me what you can do", "what do you do", "दिखाओ आप क्या करती हो", "अपने बारे में बताओ"):
+        context, page = await open_page(browser, errors, "about-intro-show", KNOWN)
+        await page.locator(".intro-hint").click()
+        await played(page, "greet-")
+        await hear(page, ask)
+        await played(page, "w1")
+        await expect(page.get_by_role("button", name="कहानी छोड़ें और कैमरे पर जाएँ")).to_be_visible()
+        assert not await page.evaluate("window.__listening()"), f"she listened during the story: {ask}"
+        await page.get_by_role("button", name="कहानी छोड़ें और कैमरे पर जाएँ").click()
+        await expect(page.get_by_role("button", name="कैमरा चालू करें")).to_be_visible()
+        await context.close()
+
+    # asleep, the ask comes in the same breath as her name: the story at once, no greeting
+    for ask in ("Namaste Didi, apne baare mein batao", "दीदी, दिखाओ आप क्या करती हो"):
+        context, page = await open_page(browser, errors, "about-intro-show-wake", KNOWN)
+        await hear(page, ask)
+        await played(page, "w1")
+        assert not [n for n in await clips(page) if n.startswith("greet-")], f"greeted before the story: {ask}"
+        await context.close()
+
 
 async def story(browser, errors):
     """A device that has never signed anyone in: asleep with the wake hint and no camera button; a tap tells the story
     (w1, w2, ...) with Skip on screen, and Skip ends it at the camera ask. No greeting and no listening before the face."""
     context, page = await open_page(browser, errors, "about-story")
     await expect(page.locator(".face--asleep")).to_be_visible()
-    await expect(page.locator(".intro-hint")).to_have_text("गोले को छुइए, या बोलिए “नमस्ते दीदी”")
+    await expect(page.locator(".intro-hint")).to_have_text("गोले को छुइए, या बोलिए नमस्ते दीदी")
     assert await page.locator(".face .button--gold, .intro-skip").count() == 0, "a way past the story while asleep"
     await page.wait_for_timeout(2500)
     assert await clips(page) == [], "she spoke by herself"

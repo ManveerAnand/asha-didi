@@ -93,7 +93,7 @@ def heading(page, name):
     return page.get_by_role("heading", name=name, exact=True)
 
 
-WAKE_HINT = "गोले को छुइए, या बोलिए “नमस्ते दीदी”"
+WAKE_HINT = "गोले को छुइए, या बोलिए नमस्ते दीदी"
 
 
 async def open_camera(page):
@@ -331,7 +331,7 @@ async def main():
                 assert await stranger.locator(NO_BOARD).count() == 0, "a stranger got the claims through the link"
                 await stranger.context.close()
 
-                # a supervisor face opens the board; a reload in the same session does not scan again
+                # a supervisor face opens the board; a website reload replays the demo (asleep, the story) and the same face is back in
                 sup = await open_page(browser, errors, "collins1", demo="gate", hash="#/anm")
                 await open_camera(sup)
                 await expect(heading(sup, "नमस्ते रवि जी!")).to_be_visible(timeout=30_000)
@@ -339,8 +339,12 @@ async def main():
                 assert await sup.evaluate("location.hash") == "#/anm"
                 await shot(sup, "link-supervisor-390")
                 await sup.reload()
+                await expect(sup.locator(".intro-hint")).to_be_visible(timeout=30_000)
+                assert await sup.locator(".supervisor-nav").count() == 0, "the reload kept her signed in"
+                await open_camera(sup)  # replay_qa.py covers the story itself
+                await expect(heading(sup, "नमस्ते रवि जी!")).to_be_visible(timeout=30_000)
                 await expect(sup.locator(".supervisor-nav")).to_be_visible(timeout=10_000)
-                assert await sup.locator(".face").count() == 0, "the reload scanned again"
+                assert await sup.evaluate("location.hash") == "#/anm"
                 await sup.context.close()
 
                 # an ASHA on the link is sent to her own app with the hash cleared, and keeps her sign-in
