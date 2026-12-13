@@ -664,7 +664,8 @@ def intent(payload: TranscriptInput):
     return {"intent": classify(payload.transcript)}
 
 
-def draft_details(draft, households, *, last_opener=None, last_closer=None, last_question=None, negated_symptoms=None):
+def draft_details(draft, households, *, last_opener=None, last_closer=None, last_question=None, negated_symptoms=None,
+                  suppress_danger=False):
     from app.nlu.speech import question_for, readback
 
     fields = draft["fields"]
@@ -677,6 +678,8 @@ def draft_details(draft, households, *, last_opener=None, last_closer=None, last
             ("negated_symptoms", negated_symptoms),
         ) if v is not None
     }
+    if suppress_danger:
+        rb_kwargs["suppress_danger"] = True
     heard = readback(fields, household, **rb_kwargs)
     if draft.get("unusual"):
         note = bounds.UNUSUAL_NOTE

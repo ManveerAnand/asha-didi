@@ -346,6 +346,9 @@ def rules_turn(turn, intent=None, *, skip_pending=False):
                           "ठीक है, अभी नहीं लिखा। क्या बदलना है, या हटा दूँ?"))
             return
         result = correct_spoken_draft(turn.draft["fields"], turn.transcript, turn.households)
+        named = next((h for h in turn.households if h["id"] == result["fields"]["beneficiary_id"]), None)
+        if named and named["id"] != turn.draft["fields"]["beneficiary_id"]:  # just identified: the register knows her age
+            result = complete_fields(result["fields"], named, result)
         ids = {h["id"] for h in result["candidates"]} or {result["fields"]["beneficiary_id"]}
         if turn.guard_draft_identity([h for h in turn.households if h["id"] in ids]):
             return

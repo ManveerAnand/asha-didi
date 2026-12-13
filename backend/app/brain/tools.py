@@ -1,3 +1,5 @@
+import hashlib
+import json
 import re
 import time
 from collections import Counter
@@ -12,13 +14,13 @@ from app.nlu import lexicon as lex
 from app.nlu.extract import (VISIT_TYPES, _CATEGORY_VISIT, _beneficiary, _household_age, _name_token, _quantity,
                              apply_correction, spoken_child_days)
 from app.nlu.numbers import DAY_UNITS, MONTH_UNITS, number_words_hi, number_words_roman, parse_number
-from app.nlu.intent import asks_stuck_money
+from app.nlu.intent import asks_stuck_money, explicit_save
 from app.nlu.readings import merge_readings, reading_symptoms
 from app.nlu.speech import (
     _SERVICE_LABELS, _SYMPTOM_LABELS, _VISIT_LABELS, READBACK_ASK, child_age, correction_confirmation,
-    detect_readback_parts, enforce_single_question, strip_readback_closer, unclear_reply,
+    _active_danger, detect_readback_parts, enforce_single_question, strip_readback_closer, unclear_reply,
 )
-from .grounding import normalize_glossary_reply, render_hisaab_reply
+from .grounding import claimed_actions, normalize_glossary_reply, render_hisaab_reply
 
 
 CATEGORIES = {
@@ -41,7 +43,8 @@ EMPTY_FIELDS = {
     "child_age_days": None, "symptoms": [], "services_given": [], "referral_made": False, "readings": {}, "other": [],
 }
 DRAFT_STATE_KEYS = ("draft_id", "pending", "duplicate", "switch_visit", "correcting_identity",
-                    "draft_utterances", "resume_after_confirmation", "opening_question", "name_visit", "confirm_prompted")
+                    "draft_utterances", "resume_after_confirmation", "opening_question", "name_visit", "confirm_prompted",
+                    "danger_spoken")
 NAME_VISIT_TYPES = {**_CATEGORY_VISIT, "child": "IMMUNISATION"}
 SLIP_GIVEN = (
     "parchi di|parchi de di|parchi diya|parcha diya|slip di|slip de di|slip diya|gave a referral slip|"
@@ -187,12 +190,25 @@ def words(value):
     return tuple(map(_name_token, lex.tokenize(value)))
 
 
-def has_recent_readback(draft, state):
-    return (
-        state.get("last_readback_draft_id") == draft["draft_id"]
-        and state.get("last_readback_turn_index") == state.get("turn_index")
-        and state.get("confirm_offered")
-    )
+def has_recent_readback(draft, state, *, explicit=False):
+    """Her yes answers a readback she just heard. An explicit save command ("darj karo") also answers one she heard a
+    few turns ago, if nothing in the draft changed since."""
+    if state.get("last_readback_draft_id") != draft["draft_id"]:
+        return False
+    if state.get("last_readback_turn_index") == state.get("turn_index") and state.get("confirm_offered"):
+        return True
+    return (explicit and state.get("last_readback_digest") == draft_digest(draft)
+            and state.get("turn_index", 0) - state.get("last_readback_turn_index", 0) <= 4)
+
+
+def household_name_tokens(households):
+    return {lex.normalize_token(word) for household in households for key in ("name", "name_hi", "husband_name", "father_name")
+            for word in lex.tokenize(household.get(key) or "")}
+
+
+def draft_digest(draft):
+    """What was read back, as one value: the same digest later means nothing changed since she heard it."""
+    return hashlib.md5(json.dumps([draft["draft_id"], draft["fields"]], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 def duplicate_choice(transcript):
@@ -532,8 +548,26 @@ class Turn:
         self.awaiting_confirmation = False
         self.readback_spoken = False
 
+    def danger_marker(self):
+        kind = _active_danger(self.draft["fields"])[0]
+        return [self.draft["draft_id"], kind] if kind else None
+
+    def spoken_readback(self):
+        """The full readback, without the danger lead once she has heard it for this draft (the card stays on screen)."""
+        marker = self.danger_marker()
+        if marker and self.state.get("danger_spoken") == marker:
+            return routes.draft_details(
+                self.draft, self.households, last_opener=self.state.get("last_readback_opener"),
+                last_closer=self.state.get("last_readback_closer"), suppress_danger=True,
+            )["readback"]
+        return self.draft["readback"]
+
+    def note_danger_spoken(self):
+        if marker := self.danger_marker():
+            self.state["danger_spoken"] = marker
+
     def review_draft(self, *, introduction=None, question=None, unclear=False):
-        reply = self.draft["readback"]
+        reply = self.spoken_readback()
         if question:
             base = strip_readback_closer(reply)
             reply = pair(f"{base['text']} {question['text']}", f"{base['speech']} {question['speech']}")
@@ -544,6 +578,8 @@ class Turn:
         self.say(reply, expect_reply=True, unclear=unclear)
         self.state.pop("confirm_prompted", None)
         self.awaiting_confirmation = self.readback_spoken = not self.draft["missing"]
+        if self.readback_spoken:
+            self.note_danger_spoken()
 
     def examples(self):
         if isinstance(self.state.get("duplicate"), dict):
@@ -624,6 +660,29 @@ class Turn:
         self.state["last_reply_unclear"] = self.unclear
         if "?" in self.reply["text"]:
             self.state["last_question"] = self.reply
+
+    def ground_reply(self):
+        """She may say a visit was written, changed or removed only when it was, this turn; else she says where it stands."""
+        if not self.reply or self.silent:
+            return
+        done = {a["type"] for a in self.actions}
+        saved = bool(done & {"confirmed", "household_added"})
+        changed = saved or self.draft_dirty or "cancelled" in done
+        claims = claimed_actions(self.reply)
+        if not (("save" in claims and not saved) or ("change" in claims and not changed)):
+            return
+        draft = self.draft
+        if not draft:
+            self.say(pair("Abhi kuch save nahi hua.", "अभी कुछ सेव नहीं हुआ।"))
+        elif draft["missing"] or draft["candidates"]:
+            self.say(pair(f"Abhi save nahi hua. {draft['question']['text']}" if draft["question"] else "Abhi save nahi hua.",
+                          f"अभी सेव नहीं हुआ। {draft['question']['speech']}" if draft["question"] else "अभी सेव नहीं हुआ।"),
+                     expect_reply=True)
+        elif self.state.get("last_readback_digest") == draft_digest(draft):  # she already heard exactly this draft
+            self.say(pair("Abhi save nahi hua. Likh doon?", "अभी सेव नहीं हुआ। लिख दूँ?"), expect_reply=True)
+            self.awaiting_confirmation = self.readback_spoken = True
+        else:
+            self.review_draft(introduction=pair("Abhi save nahi hua.", "अभी सेव नहीं हुआ।"))
 
     def start_household_visit(self, matches):
         if len(matches) > 1:
@@ -738,7 +797,8 @@ class Turn:
             self.draft["question"] = question
         # For a small single-field correction on an already-complete draft (with no new danger),
         # confirm only the changed field instead of re-reading the entire visit aloud.
-        spoken_reply = self.draft["question"] or self.draft["readback"]
+        spoken_reply = self.draft["question"] or self.spoken_readback()
+        full_readback = not self.draft["question"]
         if (not self.draft["question"] and prior_draft and not prior_draft.get("missing")
                 and not self.draft["missing"] and not result["candidates"]):
             short_corr = correction_confirmation(
@@ -749,6 +809,7 @@ class Turn:
             )
             if short_corr:
                 spoken_reply = short_corr
+                full_readback = False
         op_hi, cl_hi = detect_readback_parts(spoken_reply)
         if not self.draft["missing"]:
             self.state["last_readback_opener"] = op_hi
@@ -774,6 +835,8 @@ class Turn:
                 f"{order['text']} {self.reply['text']}", f"{order['speech']} {self.reply['speech']}",
             )
         self.awaiting_confirmation = self.readback_spoken = not self.draft["missing"]
+        if full_readback and not result["candidates"] and not self.draft["missing"]:
+            self.note_danger_spoken()
         return self.draft
 
     def find_households(self, query):
@@ -896,7 +959,8 @@ class Turn:
         bare = len([word for word in lex.tokenize(self.transcript) if word != "|"]) == 1
         too_soon = (bare and not self.state.get("confirm_prompted")
                     and replied_at is not None and time.time() - replied_at < 1.0)
-        if not has_recent_readback(self.draft, self.state):
+        if not has_recent_readback(self.draft, self.state,
+                                   explicit=explicit_save(self.transcript, household_name_tokens(self.households))):
             self.review_draft()
             return {"accepted": False, "reason": "fresh_readback_required"}
         if too_soon:  # a lone "haan" may have been said over the readback; ask once, don't repeat it all

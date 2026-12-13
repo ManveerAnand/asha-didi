@@ -28,6 +28,30 @@ _NON_QUANTITY_KEYS = frozenset({
     "date", "due_date", "due_by", "payable_on", "created_at", "month", "phone_last4",
 })
 
+# What she may only say when it really happened this turn: that the visit was written down, or changed.
+_SAVE_CLAIM = re.compile(
+    r"\b(?:likh|darj|darz|save|sev|record|entry)\b[^.?!|]{0,14}?\b(?:liya|diya|li|di|kiya|ho\s+(?:gaya|gayi|gaye)|hua|hui)\b"
+    r"|\b(?:saved|recorded)\b"
+    r"|(?:लिख|दर्ज|सेव|रिकॉर्ड)[^।.?!|]{0,14}?(?:लिया|दिया|ली|दी|किया|हो\s*(?:गया|गई|गयी|गए)|हुआ|हुई)",
+    re.I,
+)
+_CHANGE_CLAIM = re.compile(
+    r"\b(?:kar|badal|jod|hata|bhar)\s+(?:diya|di|liya|li)\b|(?:कर|बदल|जोड़|हटा)\s+(?:दिया|दी|लिया|ली)", re.I,
+)
+_DENIED = re.compile(r"\b(?:nahi|nahin|nhi|not|abhi\s+tak)\b|नहीं|नही", re.I)
+
+
+def claimed_actions(reply: dict) -> set[str]:
+    """{"save", "change"} for what the reply says is already done; a negated claim ("save nahi hua") is no claim."""
+    claims = set()
+    for value in (reply.get("text") or "", reply.get("speech") or ""):
+        if any(not _DENIED.search(match.group()) for match in _SAVE_CLAIM.finditer(value)):
+            claims.add("save")
+        if any(not _DENIED.search(value[max(0, match.start() - 14):match.end()]) for match in _CHANGE_CLAIM.finditer(value)):
+            claims.add("change")
+    return claims
+
+
 # Build comprehensive Devanagari + Roman Hindi number word lookup for compound parsing.
 _HI_CARDINALS: dict[str, int] = {}
 for _n, _w in enumerate(HINDI_UNDER_100):

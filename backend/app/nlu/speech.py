@@ -1039,8 +1039,11 @@ def readback(
     last_opener: str | None = None,
     last_closer: str | None = None,
     negated_symptoms: list[str] | None = None,
+    suppress_danger: bool = False,
 ) -> dict:
-    """Realise a visit draft into warm, grammatical Hindi + Hinglish readback sentences."""
+    """Realise a visit draft into warm, grammatical Hindi + Hinglish readback sentences.
+
+    `suppress_danger` leaves out the danger lead she has already heard: its reading and symptoms are read as plain facts."""
     person = _person_ref(fields, household)
     has_name = person["has_name"]
     is_child_named = person["is_child_named"]
@@ -1059,7 +1062,7 @@ def readback(
         visit_type == "IMMUNISATION" and (not has_name or not is_child_named)
     )
 
-    danger_kind, consumed_danger_symptoms, _ = _active_danger(fields)
+    danger_kind, consumed_danger_symptoms, _ = (None, [], "") if suppress_danger else _active_danger(fields)
     has_danger = danger_kind is not None
 
     # Context-chosen opener & closer, rotated if last_opener / last_closer would repeat.

@@ -29,19 +29,19 @@ async def close_clients() -> None:
     _clients.clear()
 
 from app.nlu.extract import _household_age, apply_correction
-from app.nlu.intent import classify, is_filler, is_no_symptoms, is_silent_turn, is_uncertain, readback_assent
+from app.nlu.intent import classify, explicit_save, is_filler, is_no_symptoms, is_silent_turn, is_uncertain, readback_assent
 from app.nlu.lexicon import ASK_MORE, contains, normalize_token, tokenize
 from app.nlu.speech import enforce_single_question, unclear_reply
 
 from . import llm, smalltalk
-from .grounding import normalize_glossary_reply, validate_tool_grounded_reply
+from .grounding import claimed_actions, normalize_glossary_reply, validate_tool_grounded_reply
 from .rules_brain import (
     ADD, ASK, PRONOUN_REF, is_work_query, names_nobody, nav_target, open_request, parse_household, pending_turn,
     has_visit_facts, report_request, rule_extract, rules_turn, select_household,
 )
 from .tools import (
-    DRAFT_STATE_KEYS, IDENTITY, TOOLS, Turn, find_matches, has_recent_readback, household_question, identity_query,
-    name_visit_matches, pair, split_visits,
+    DRAFT_STATE_KEYS, IDENTITY, TOOLS, Turn, find_matches, has_recent_readback, household_name_tokens, household_question,
+    identity_query, name_visit_matches, pair, split_visits,
 )
 
 
@@ -54,10 +54,6 @@ CLARIFICATIONS = (
 _UNSAFE_MEDICAL_RE = re.compile(
     r"\b(?:paracetamol|antibiotic|amoxicillin|azithromycin|ibuprofen|dosage|prescrib\w*|diagnos\w*|cancer|typhoid|malaria|pneumonia|mg)\b"
     r"|पैरासिटामोल|एंटीबायोटिक|दवाई खिला|खुराक|कैंसर|टाइफाइड|मलेरिया|निमोनिया",
-    re.I,
-)
-_FAKE_SAVE_RE = re.compile(
-    r"\b(?:likh liya|darj ho ga|darj kar diya|save ho ga|saved|recorded)\b|लिख लिया|दर्ज हो ग|दर्ज कर दिया|सेव हो ग",
     re.I,
 )
 _CODE_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.S)
@@ -145,7 +141,7 @@ def _is_safe_model_reply(reply: dict, *, wrote: bool = False) -> bool:
         return False
     if _UNSAFE_MEDICAL_RE.search(combined):
         return False
-    if not wrote and _FAKE_SAVE_RE.search(combined):
+    if not wrote and "save" in claimed_actions(reply):
         return False
     return True
 
@@ -416,12 +412,11 @@ async def converse_turn(transcript, screen, state, draft, households, budget, *,
         if turn:
             return turn
     intent = classify(transcript, draft_open=draft is not None)
-    if intent == "unknown" and draft and has_recent_readback(draft, state):
-        name_tokens = {
-            normalize_token(word) for household in households for key in ("name", "name_hi", "husband_name", "father_name")
-            for word in tokenize(household.get(key) or "")
-        }
-        if readback_assent(transcript, name_tokens):
+    if intent == "unknown" and draft:
+        name_tokens = household_name_tokens(households)
+        # A bare save command ("submit karo", "khatam karo, darj karo ise") answers the open readback, never the model.
+        if ((has_recent_readback(draft, state) and readback_assent(transcript, name_tokens))
+                or (explicit_save(transcript, name_tokens) and has_recent_readback(draft, state, explicit=True))):
             intent = "yes"
     clear_response = intent in {"yes", "no", "cancel"}
     waiting = state.get("switch_visit") if draft and household_id is None else None

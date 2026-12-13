@@ -17,7 +17,7 @@ from app.db import connect
 
 from .agent import converse_turn
 from .llm import TurnBudget
-from .tools import DRAFT_STATE_KEYS, grounded_referral, no_dashes, pair, persist_draft, recap_line, specific_question
+from .tools import DRAFT_STATE_KEYS, draft_digest, grounded_referral, no_dashes, pair, persist_draft, recap_line, specific_question
 
 
 router = APIRouter(prefix="/api")
@@ -243,6 +243,7 @@ def store_turn(turn, continuation, household_add, session, session_id, transcrip
             persist_draft(db, turn)
         if turn.write and not household_add:
             apply_write(db, turn, continuation)
+        turn.ground_reply()
         turn.finish_reply()
         if turn.reply:  # the one place every reply is final, model or fixed line
             turn.reply = no_dashes(turn.reply)
@@ -252,6 +253,7 @@ def store_turn(turn, continuation, household_add, session, session_id, transcrip
         if turn.readback_spoken:
             turn.state["last_readback_draft_id"] = turn.state["draft_id"]
             turn.state["last_readback_turn_index"] = index
+            turn.state["last_readback_digest"] = draft_digest(turn.draft)
         turn.state["reply_sent_at"] = time.time()
         turn.state["last_reply"] = turn.reply
         turn.state["turns"] = [*turn.state.get("turns", []), {"user": transcript, "reply": turn.reply}][-12:]

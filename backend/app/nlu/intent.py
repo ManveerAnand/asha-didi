@@ -36,6 +36,17 @@ _FILLER_ASSENT = lex.normalized_set("haan han ha हाँ हां हँ ह�
 # Exclamations and stray copulas the streaming recogniser emits on their own; never a request.
 _EXCLAIM = lex.normalized_set("arre are arey oye oh o ae hey अरे अरी ओए ओह ओ ए हे")
 _COPULA = lex.normalized_set("hai hain है हैं")
+# Little words that carry no content of their own: a turn made only of these is a fragment, never a request.
+_FUNCTION_WORDS = lex.normalized_set(
+    "to toh phir fir hum ham log aur bhi ka ki ke ko mein me se par pe tab ab jab yaar yar "
+    "तो फिर हम लोग और भी ही का की के को में से पर पे तब अब जब यार"
+)
+# What may surround a save command ("I know na, khatam karo yaar, submit karo ise") without being content.
+_SAVE_TALK = lex.normalized_set(
+    "i know it this just now please plz do done finish finished khatam khatm khtm khatm yaar yar bas jaldi fatafat "
+    "chalo chaliye na naa ise isko isse yeh ye ab toh to hi bhi bhai arre aur "
+    "ख़त्म खत्म ख़तम खतम यार बस जल्दी फटाफट चलो चलिए ना इसे इसको इससे ये यह अब तो ही भी भाई अरे और"
+)
 _NO_SYMPTOMS = {
     tuple(lex.normalize_token(word) for word in lex.tokenize(phrase))
     for phrase in (
@@ -112,6 +123,13 @@ def is_filler(transcript: str) -> bool:
             or (bool(tokens & _EXCLAIM) and tokens <= noise | _COURTESY))
 
 
+def is_fragment(transcript: str) -> bool:
+    """Only function words ("to phir hum log"): nothing was asked, said or answered, so Didi stays quiet."""
+    tokens = {lex.normalize_token(word) for word in lex.tokenize(transcript) if word != "|"}
+    return (bool(tokens & _FUNCTION_WORDS) and not tokens & _ASSENT  # "ji" alone is a yes
+            and tokens <= _FUNCTION_WORDS | _FILLERS | _COURTESY | _EXCLAIM | _COPULA)
+
+
 def is_side_talk(transcript: str) -> bool:
     """Detect brief side remarks to family members so Didi stays silent instead of interrupting."""
     words = lex.tokenize(transcript)
@@ -143,11 +161,10 @@ def is_silent_turn(transcript: str, *, draft_open: bool = False, expecting_answe
     if is_filler(transcript) or is_side_talk(transcript) or is_incomplete_thought(transcript):
         return True
     # Bare "haan" / "हाँ" with no open draft or pending question is a thinking breath, not a command.
-    if not draft_open and not expecting_answer:
-        tokens = {lex.normalize_token(w) for w in lex.tokenize(transcript) if w != "|"}
-        if tokens and tokens <= _FILLER_ASSENT:
-            return True
-    return False
+    tokens = {lex.normalize_token(w) for w in lex.tokenize(transcript) if w != "|"}
+    if not draft_open and not expecting_answer and tokens and tokens <= _FILLER_ASSENT:
+        return True
+    return is_fragment(transcript)
 
 
 def is_no_symptoms(transcript: str) -> bool:
@@ -179,6 +196,24 @@ def readback_assent(transcript: str, name_tokens: set[str]) -> bool:
     known = _ASSENT | _ACK_SUPPORT | _COURTESY | _SAVE | _IMPERATIVE | _SAVE_SUPPORT | _DEFER | _FILLERS
     noise = [word for word in core if word not in known]
     return len(noise) <= 1 and all(len(word) <= 3 and parse_number(word, allow_ordinal=True) is None for word in noise)
+
+
+def explicit_save(transcript: str, name_tokens: set[str]) -> bool:
+    """A save command with nothing else in it ("submit karo", "khatam karo, darj karo ise"), said to an open readback.
+
+    Wider than readback_assent (which needs a leading haan) but just as strict about content: no number, field,
+    name, symptom, denial or question, and every word must be a known save word or conversational filler."""
+    words = lex.tokenize(transcript)
+    core = tuple(lex.normalize_token(word) for word in words if word != "|")
+    tokens = set(core)
+    if not tokens & _SAVE or "?" in transcript or _denies_write(words):
+        return False
+    if (tokens & (_DENIAL - _SAVE_TALK | _STOP - _SAVE_TALK | _FIELD_WORDS | _CONTRAST | name_tokens)
+            or any(char.isnumeric() for word in core for char in word)
+            or lex.contains(words, _VISIT_CUES) or symptoms_in(words)[1]):
+        return False
+    known = _ASSENT | _ACK_SUPPORT | _COURTESY | _SAVE | _IMPERATIVE | _SAVE_SUPPORT | _DEFER | _FILLERS | _SAVE_TALK
+    return tokens <= known
 
 
 def _denies_write(words: tuple[str, ...]) -> bool:
