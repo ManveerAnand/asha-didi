@@ -112,7 +112,10 @@ jobs:
       - name: Install Playwright Chromium browser
         # Always run: playwright is unpinned, so a cache hit can hold an older browser build than the one it launches.
         # The install skips the download when the right build is already cached.
-        run: python -m playwright install chromium --with-deps
+        # ffmpeg turns a baked clip into the fake mic input for engine_mode_qa; the runner image no longer ships it.
+        run: |
+          python -m playwright install chromium --with-deps
+          sudo apt-get install -y -qq ffmpeg
 
       - name: Run offline PWA end-to-end proof
         run: |
