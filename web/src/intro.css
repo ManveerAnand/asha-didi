@@ -28,9 +28,12 @@ body:has(.face) { background: var(--ink-stage); }
 /* In the app: she was told to rest. The same sleeping orb, over everything. */
 .face--sleeping { position: fixed; inset: 0; z-index: 80; background: var(--ink-stage); }
 
-.intro-hint { position: absolute; top: 62%; inset-inline: var(--space-4); max-width: 340px; margin-inline: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--touch-min); font-size: var(--text-lg); font-weight: 500; line-height: 1.35; text-decoration: none; opacity: 0.85; }
-/* The mic only lights and pulses while she really is listening for her name; a tap always works. */
-.intro-hint--listening { opacity: 1; }
+.intro-hint { position: absolute; top: 57%; inset-inline: var(--space-4); max-width: 340px; margin-inline: auto; min-height: var(--touch-min); padding: var(--space-2); border: 0; background: none; color: rgba(245, 244, 241, 0.62); font: inherit; font-size: var(--text-base); font-weight: 400; line-height: 1.5; letter-spacing: 0.01em; text-align: center; cursor: pointer; animation: hint-breathe 4.5s ease-in-out infinite; }
+.intro-hint:focus-visible { outline: 2px solid var(--action); outline-offset: 4px; border-radius: var(--radius-sm); }
+/* the words to say, in her warm colour; a touch brighter while she is really listening for them */
+.intro-hint-say { font-style: normal; font-weight: 600; color: #fdba74; white-space: nowrap; }
+.intro-hint--listening .intro-hint-say { color: var(--action); }
+@keyframes hint-breathe { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
 /* Skip stays up for the whole story; the camera ask ends it */
 .intro-skip { position: absolute; z-index: 3; top: max(var(--space-2), env(safe-area-inset-top)); left: var(--space-3); display: inline-flex; align-items: center; gap: 6px; min-height: 46px; padding: 0 var(--space-4); border: 1px solid rgba(245, 244, 241, 0.4); border-radius: var(--radius-pill); background: rgba(245, 244, 241, 0.14); color: var(--on-stage); font: inherit; font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
 .intro-skip:hover { background: rgba(245, 244, 241, 0.22); }
@@ -82,6 +85,7 @@ body:has(.face) { background: var(--ink-stage); }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .intro-hint { animation: none; }
   .face--intro .face-orb { transition: none; animation: none; }
   .intro-card--away { animation: none; opacity: 0; }
 }

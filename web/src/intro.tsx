@@ -210,10 +210,11 @@ export function useStory(on: boolean) {
   return { beat, level, orb: STORY_ORB[beat], phase: "quiet" as const, muted, listening, replay, wake, tap: wake, skip, scene };
 }
 
-/** Under the sleeping orb: wake her by a tap or by voice. The mic pulses while she is really listening for her name. */
+/** Under the sleeping orb: wake her by a tap or by voice. It breathes with her; the words to say are in her colour. */
 function WakeHint({ listening, onWake }: { listening: boolean; onWake: () => void }) {
-  return <button type="button" className={`text-button intro-hint${listening ? " intro-hint--listening" : ""}`} onClick={onWake}>
-    {t("introWakeHint")}
+  const [before, say = "", after = ""] = t("introWakeHint").split(/[“”"]/);
+  return <button type="button" className={`intro-hint${listening ? " intro-hint--listening" : ""}`} onClick={onWake}>
+    {before}{say && <em className="intro-hint-say">{say}</em>}{after}
   </button>;
 }
 
