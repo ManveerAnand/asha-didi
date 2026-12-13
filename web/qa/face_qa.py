@@ -93,10 +93,18 @@ def heading(page, name):
     return page.get_by_role("heading", name=name, exact=True)
 
 
+WAKE_HINT = "गोले को छुइए, या बोलिए “नमस्ते दीदी”"
+
+
 async def open_camera(page):
-    """The intro no longer plays on its own: the camera button is on the sleeping screen, so one tap goes to the camera."""
-    await page.locator(".face-orb").wait_for()
-    await page.locator(".face .button--gold").click()
+    """A launch always starts asleep. A device that knows someone has the camera button there; a new device tells its story,
+    so wake her and press Skip, which ends at the same camera button."""
+    await expect(page.locator(".intro-hint")).to_be_visible(timeout=30_000)
+    gold = page.locator(".face .button--gold")
+    if not await gold.is_visible():
+        await page.locator(".intro-hint").click()
+        await page.locator(".intro-skip").click()
+    await gold.click()
 
 
 async def type_name(page, name):
@@ -154,7 +162,13 @@ async def main():
                 page = await open_page(browser, errors, "collins1")
                 page.on("request", lambda req: posts.append(req.post_data) if req.method == "POST" and not req.url.endswith("/api/tts") else None)
                 await open_camera(page)
+                # the privacy note is words only: under the oval while the camera starts and while it scans
+                await expect(page.locator(".face-privacy")).to_contain_text("फ़ोटो सहेजी नहीं जाती।")
+                await expect(page.locator(".face-privacy")).to_contain_text("128")
+                await expect(heading(page, SCANNING)).to_be_visible(timeout=30_000)
+                await shot(page, "scan-privacy-390")
                 await expect(heading(page, NEW)).to_be_visible(timeout=30_000)
+                await expect(page.locator(".face-privacy")).to_have_count(0)
                 assert await page.evaluate(STOPPED), "camera still running after the scan"
                 assert await page.evaluate(LOCAL_FACES) == [], "saved before the user chose"
                 await shot(page, "new-390")
@@ -272,15 +286,24 @@ async def main():
                 later = await page.context.new_page()
                 later.on("pageerror", lambda err: errors.append(str(err)))
                 await later.goto(f"{BASE}/?demo=face")
+                # a known device starts asleep every launch, then the quick scan recognises her
+                await expect(later.locator(".intro-hint")).to_have_text(WAKE_HINT, timeout=30_000)
+                assert await later.locator(".intro-skip").count() == 0, "a known device got the story"
+                await shot(later, "known-asleep-390")
+                await open_camera(later)
                 await expect(heading(later, "नमस्ते रवि जी!")).to_be_visible(timeout=30_000)
                 await expect(later.locator(".supervisor-nav")).to_be_visible(timeout=10_000)
 
-                # Access control: a stranger on a later launch gets the first-run intro, not Ravi's app.
+                # Access control: a stranger on a later launch is scanned as a new face, not let into Ravi's app.
                 await later.evaluate("localStorage.setItem('test-face', 'chawla1')")  # never enrolled
                 stranger = await page.context.new_page()
                 stranger.on("pageerror", lambda err: errors.append(str(err)))
                 await stranger.goto(f"{BASE}/?demo=face")
-                await expect(stranger.get_by_role("button", name="दीदी को जगाइए")).to_be_visible(timeout=30_000)
+                await expect(stranger.locator(".intro-hint")).to_have_text(WAKE_HINT, timeout=30_000)
+                await open_camera(stranger)
+                # she is already awake: the stranger goes on to the new-face questions without waking her a second time
+                await expect(heading(stranger, NEW).or_(heading(stranger, PICK))).to_be_visible(timeout=30_000)
+                assert await stranger.locator(".intro-hint").count() == 0, "a stranger was put back to sleep"
                 assert await stranger.locator(".supervisor-nav").count() == 0, "a stranger got into the Supervisor app"
 
                 # The claims link (#/anm) asks for a supervisor face. Two people are known on this workspace.
@@ -293,7 +316,7 @@ async def main():
 
                 # nobody signed in: the bare link shows the intro, and typing the hash by hand does not get round it
                 bare = await open_page(browser, errors, "none", demo="gate", hash="#/anm")
-                await expect(bare.get_by_role("button", name="दीदी को जगाइए")).to_be_visible(timeout=30_000)
+                await expect(bare.locator(".intro-hint")).to_have_text(WAKE_HINT, timeout=30_000)
                 await bare.evaluate("location.hash = '#/'")
                 await bare.evaluate("location.hash = '#/anm'")
                 await bare.wait_for_timeout(500)

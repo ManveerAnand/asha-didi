@@ -1,4 +1,5 @@
-"""Wake word: on the idle intro screen she wakes when she hears her name, with a stubbed Web Speech recogniser.
+"""Wake word: on the sleeping pre-sign-in screen she wakes when she hears her name, with a stubbed Web Speech recogniser.
+The hint always reads the same (tap the orb, or say her name); its mic icon pulses only while she is really listening.
 
 Covers: the name wakes her; other talk does not; it restarts after silence and after "no-speech"; the recogniser is
 let go when the app is hidden and again before the intro's first clip plays; a refused mic stays tap-only; a tap still
@@ -69,7 +70,7 @@ const play = HTMLMediaElement.prototype.play;
 HTMLMediaElement.prototype.play = function () { window.__liveAtPlay.push(window.__live().length); return play.call(this); };
 """
 HIDDEN = "Object.defineProperty(document, 'hidden', { configurable: true, get: () => %s }); document.dispatchEvent(new Event('visibilitychange'));"
-LISTENING = "Namaste Didi"
+HINT = "Orb ko chhuiye, ya boliye “Namaste Didi”"
 
 
 def listening_hint(page):
@@ -118,7 +119,11 @@ async def main():
 
                 # The name wakes her; other talk does not; silence and no-speech restart quietly.
                 page = await idle_page(browser, errors, requests)
-                await expect(listening_hint(page)).to_contain_text(LISTENING, timeout=5_000)
+                await expect(listening_hint(page)).to_have_text(HINT, timeout=5_000)
+                await expect(page.locator(".intro-hint--listening .intro-mic")).to_have_css("animation-name", "mic-pulse")
+                await page.emulate_media(reduced_motion="reduce")
+                await expect(page.locator(".intro-hint--listening .intro-mic")).to_have_css("animation-name", "none")
+                await page.emulate_media(reduced_motion="no-preference")
                 await page.screenshot(path=str(OUT / "idle-listening-390.png"))
                 await page.evaluate("window.__say('hello, kya haal hai')")
                 await page.evaluate("window.__say('आशा ने दवा दी')")
@@ -168,7 +173,7 @@ async def main():
                 page = await idle_page(browser, errors, requests)
                 await expect(listening_hint(page)).to_be_visible(timeout=5_000)
                 await page.evaluate("window.__end('not-allowed')")
-                await expect(page.locator(".intro-hint")).to_have_text("Didi ko jagaiye", timeout=4_000)
+                await expect(page.locator(".intro-hint")).to_have_text(HINT, timeout=4_000)
                 await page.wait_for_timeout(1_200)
                 assert await starts(page) == 1, "retried after a refusal"
                 await page.locator(".intro-hint").click()
@@ -183,7 +188,7 @@ async def main():
 
                 # Asked and refused: no listening, the tap only.
                 page = await idle_page(browser, errors, requests, grant=False, answer="refuse")
-                await expect(page.locator(".intro-hint")).to_have_text("Didi ko jagaiye")
+                await expect(page.locator(".intro-hint")).to_have_text(HINT)
                 await page.wait_for_timeout(1_500)
                 assert await page.evaluate("window.__asked") == 1, "did not ask for the mic"
                 assert await starts(page) == 0 and await page.locator(".intro-hint--listening").count() == 0, "listened without the mic allowed"
@@ -198,7 +203,7 @@ async def main():
                 bare = await context.new_page()
                 await bare.add_init_script("delete window.webkitSpeechRecognition; delete window.SpeechRecognition;")
                 await bare.goto(f"{BASE}/?demo=first-run-asha")
-                await expect(bare.locator(".intro-hint")).to_have_text("Didi ko jagaiye")
+                await expect(bare.locator(".intro-hint")).to_have_text(HINT)
                 await bare.wait_for_timeout(800)
                 assert await bare.locator(".intro-hint--listening").count() == 0
                 await context.close()

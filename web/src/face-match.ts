@@ -183,6 +183,12 @@ export function signedInName(role: Role): string | null {
   }
 }
 
+/** True on a device that has never signed anyone in: no remembered user and no stored face (faces enrolled elsewhere do not count). */
+export async function isNewDevice(): Promise<boolean> {
+  try { if (localStorage.getItem(USER_KEY)) return false; } catch { /* storage unavailable */ }
+  return !(await idb<KnownFace[]>("readonly", (store) => store.getAll()).catch(() => [])).length;
+}
+
 /** Renames the signed-in user here and on the server, so the supervisor's board shows the new name too. */
 export async function renameSignedIn(name: string): Promise<boolean> {
   let user: { name: string; role: Role } | null = null;

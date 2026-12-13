@@ -79,13 +79,11 @@ async def long_press_orb(page):
 
 
 async def open_camera(page):
-    """The camera button is on the intro from the first moment, asleep or awake."""
-    await page.locator(".face-orb").wait_for()
-    size, ask = page.viewport_size, page.locator(".face .button--gold")
-    while not await ask.is_visible():
-        await page.mouse.click(size["width"] // 2, size["height"] - 40)
-        await page.wait_for_timeout(250)
-    await ask.click()
+    """A new device tells her story when woken: wake her, press Skip, and the camera ask is there."""
+    await expect(page.locator(".intro-hint")).to_be_visible(timeout=30_000)
+    await page.locator(".intro-hint").click()
+    await page.locator(".intro-skip").click()
+    await page.locator(".face .button--gold").click()
 
 
 async def supervisor_home(page):
@@ -110,16 +108,33 @@ async def main():
                 posts = []
                 page.on("request", lambda req: posts.append(req.url) if req.method != "GET" else None)
                 await page.goto(f"{BASE}/?demo=first-run-asha")
-                # Hinglish by default, with the three-way switch; her name or a tap wakes her, she greets once, the camera button is always there.
+                # Hinglish by default, with the three-way switch. A new device sleeps with one wake hint (tap or voice, tap first),
+                # no camera button and no guest entry; a tap wakes her and she tells the story with its live cards.
                 await expect(page.locator(".lang-switch [aria-pressed='true']")).to_have_text("Hinglish")
+                await expect(page.locator(".intro-hint")).to_have_text("Orb ko chhuiye, ya boliye “Namaste Didi”")
                 await page.locator(".lang-switch").get_by_role("button", name="हिं").click()
-                await page.get_by_role("button", name="दीदी को जगाइए").click()
+                await expect(page.locator(".intro-hint")).to_have_text("गोले को छुइए, या बोलिए “नमस्ते दीदी”")
+                assert await page.locator(".face .button--gold, .intro-skip").count() == 0, "a sleeping new device offered a way past the story"
+                await page.locator(".intro-hint").click()
+                skip = page.get_by_role("button", name="कहानी छोड़ें और कैमरे पर जाएँ")
+                await expect(skip).to_be_visible(timeout=5_000)
                 await expect(page.locator(".intro-line")).to_be_visible(timeout=5_000)
-                await shot(page, "intro-hello-390")
-                assert await page.locator(".about-slip, .intro-card, .gcard").count() == 0, "the intro presented her work"
                 assert await page.evaluate("window.__streams.filter(s => s.getVideoTracks().length).length") == 0, "camera opened before she asked"
+                # the live card builds as she speaks (w3 at 11.6 s), and Skip is still there
+                await expect(page.locator(".intro-card .fact-chip").first).to_be_visible(timeout=20_000)
+                await expect(skip).to_be_visible()
+                await shot(page, "story-card-390")
+                # a stray tap does not skip; Skip works from the keyboard and ends the story at the camera ask
+                await page.mouse.click(200, 400)
+                await expect(skip).to_be_visible()
+                await skip.focus()
+                await page.keyboard.press("Enter")
+                await expect(page.get_by_role("button", name="कैमरा चालू करें")).to_be_visible()
+                assert await page.locator(".intro-skip").count() == 0
+                await shot(page, "story-end-390")
                 await page.get_by_role("button", name="कैमरा चालू करें").click()
                 await expect(page.get_by_role("heading", name="कैमरे की तरफ़ देखिए")).to_be_visible()
+                await expect(page.locator(".face-privacy")).to_contain_text("फ़ोटो सहेजी नहीं जाती।")
                 await shot(page, "scan-390")
                 await expect(page.get_by_role("heading", name="आप कौन हैं?")).to_be_visible(timeout=30_000)  # cold scan: load, shader compile, then 6 s
                 await shot(page, "picker-390")

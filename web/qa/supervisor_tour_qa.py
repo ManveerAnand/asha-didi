@@ -62,13 +62,10 @@ def start_server(temp):
 
 
 async def sign_in(page):
-    """Intro, no camera, then the Supervisor lobe."""
-    await page.locator(".face-orb").wait_for()
-    size, ask = page.viewport_size, page.locator(".face .button--gold")
-    while not await ask.is_visible():
-        await page.mouse.click(size["width"] // 2, size["height"] - 40)
-        await page.wait_for_timeout(250)
-    await ask.click()
+    """Wake her, skip the story, no camera, then the Supervisor lobe."""
+    await page.locator(".intro-hint").click()
+    await page.locator(".intro-skip").click()
+    await page.locator(".face .button--gold").click()
     await page.get_by_role("button", name="बिना कैमरा आगे बढ़ें").click()
     await page.locator('[data-role="supervisor"]').click()
 

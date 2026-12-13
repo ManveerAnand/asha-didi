@@ -4,10 +4,10 @@ import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type R
 import { apiUrl } from "./api-base";
 import { bornFromOrb, Threads } from "./born";
 import { isGeminiMode, isLocalOnlyMode } from "./engine";
-import { enrolFace, loadFaceModels, scanFace, setSignedIn, signedInName, type ScanStage } from "./face-match";
+import { enrolFace, isNewDevice, loadFaceModels, scanFace, setSignedIn, signedInName, type ScanStage } from "./face-match";
 import "./face.css";
 import { getActiveLang, readSavedLang, setActiveLang, t, type Lang } from "./i18n";
-import { flyOrb, IntroStory, LangSwitch, playClip, stopClip, useIntro } from "./intro";
+import { flyOrb, IntroStory, LangSwitch, playClip, StoryScene, stopClip, useIntro, useStory } from "./intro";
 import { LivingOrb, type OrbState } from "./orb";
 import { hearMic, orbLevel } from "./speech-meter";
 import { heardRole, heardYes, renamed, spelledName, spokenName } from "./spoken";
@@ -109,10 +109,16 @@ const greeted = () => { try { return sessionStorage.getItem(GREETED_KEY) === "1"
 function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: Role) => void; fallback?: Role; onStranger?: () => void; switched?: boolean }) {
   const video = useRef<HTMLVideoElement>(null);
   const orbBox = useRef<HTMLDivElement>(null);
-  // She sleeps until her name or a tap, greets once and listens; the camera button is always there. The quick scan of a
-  // device that already knows its person, and "switch user" (who has heard it all), go straight to the camera.
-  const [started, setStarted] = useState(!!fallback || !!switched);
-  const opening = useIntro(!started, () => { stopClip(); setStarted(true); });
+  // A new launch always starts asleep. A device that has never signed anyone in gets the story on her wake; a device that
+  // knows someone gets one greeting (the camera button is always there). "Switch user" (who has heard it all) and the
+  // claims link opened mid-session go straight to the camera.
+  const [started, setStarted] = useState(() => !!switched || (!!fallback && greeted()));
+  // Only a new launch with no role or user saved needs the face store to tell: null until it has.
+  const [fresh, setFresh] = useState<boolean | null>(() => (readRole() || read(ROLE_KEY) ? false : null));
+  useEffect(() => { if (fresh === null) void isNewDevice().then(setFresh); }, []);
+  const opening = useIntro(!started && fresh === false, () => { stopClip(); setStarted(true); });
+  const story = useStory(!started && fresh === true);
+  const intro = fresh ? story : opening;
   const [, setLangTick] = useState(0);
   const [name, setName] = useState("");
   const [hearing, setHearing] = useState(false);
@@ -176,7 +182,7 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
     onRole(role);
   }
 
-  // A later launch lets in only a recognised face. A stranger, or no face at all, starts the first-run intro;
+  // A later launch lets in only a recognised face. A stranger, or no face at all, goes on to the new-face questions;
   // only a blocked camera keeps the last role, greeted by name, so a broken camera never locks her out.
   useEffect(() => {
     if (!fallback) return;
@@ -256,7 +262,7 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
   const asking = step === "pick" || step === "new";
   const choosing = step === "pick" || (step === "new" && named); // the two lobes
   const scanning = started && (step === "camera" || step === "scanning");
-  const orb: { state: OrbState; size: number } = !started ? { state: opening.orb, size: judge ? 440 : 320 }
+  const orb: { state: OrbState; size: number } = !started ? { state: intro.orb, size: judge ? 440 : 320 }
     : found ? { state: "roleSelect", size: 300 }
       : step === "denied" ? { state: "thinking", size: 220 }
         // hearing the name is one orb; choosing the role is its two lobes
@@ -277,16 +283,16 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
   const chooseRef = useRef(choose);
   chooseRef.current = choose;
 
-  const scene = started ? "" : opening.beat === "idle" ? " face--intro face--asleep" : " face--intro face--awake";
+  const scene = started ? "" : ` face--intro${intro.scene && ` face--${intro.scene}`}`;
   // the judge on the PC is offered the Supervisor first; both roles stay possible
   const roles = judge && step === "new" ? [...ROLES].reverse() : ROLES;
 
   return <main className={`face${scene}`} onPointerUp={(event) => {
-    if (started || (event.target as Element).closest("button")) return;
-    if (!(event.target as Element).closest("[data-slot]")) opening.tap();
+    if (started || fresh === null || (event.target as Element).closest("button")) return;
+    if (!(event.target as Element).closest("[data-slot]")) intro.tap();
   }}>
     {!fallback && <LangSwitch onChange={() => setLangTick((n) => n + 1)} />}
-    {!started && opening.muted && <button type="button" className="intro-sound" aria-label={t("introSound")} onClick={opening.replay}><Icon name="mute" /></button>}
+    {!started && intro.muted && <button type="button" className="intro-sound" aria-label={t("introSound")} onClick={intro.replay}><Icon name="mute" /></button>}
     {!started && <Threads orb=".face-orb" chips=".face .live .fact.is-born:not(.is-snapped) > .fact-chip" />}
     <div ref={orbBox} className={`face-orb${scanning ? " face-orb--ring" : ""}${found || choosing ? " face-orb--lobes" : ""}`} data-slot="orb-intro" {...profileLongPress}
       {...(asking && !fallback ? {
@@ -294,10 +300,11 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
         onClick: () => { if (!hearing) void converse(); },
         onKeyDown: (event: { key: string }) => { if (event.key === "Enter" && !hearing) void converse(); },
       } : { "aria-hidden": true })}>
-      <LivingOrb state={orb.state} size={orb.size} level={hearing || (!started && opening.phase === "listening") ? orbLevel : opening.level}
+      <LivingOrb state={orb.state} size={orb.size} level={hearing || (!started && intro.phase === "listening") ? orbLevel : intro.level}
         paused={step === "scanning"} /* hidden then: the GPU and CPU belong to face matching */ />
     </div>
-    {!started ? <IntroStory opening={opening} onCamera={() => { stopClip(); setStarted(true); }} /> : <>
+    {!started ? fresh === null ? null : fresh ? <StoryScene opening={story} onCamera={() => { stopClip(); setStarted(true); }} />
+      : <IntroStory opening={opening} onCamera={() => { stopClip(); setStarted(true); }} /> : <>
       <h1 aria-live="polite">{title}</h1>
       <div className={`face-oval face-oval--${step}${step === "scanning" ? ` face-oval--${scanStage}` : ""}`} hidden={!!found || step === "denied" || asking}>
         {/* A blank poster hides the WebView's grey play-button placeholder; the video fades in once frames arrive. */}
@@ -314,6 +321,8 @@ function FaceScan({ onRole, fallback, onStranger, switched }: { onRole: (role: R
       {scanning && <p className="face-status" key={step === "scanning" ? scanStage : "camera"} aria-live="polite">
         {t(step === "camera" ? "faceStageCamera" : scanStage === "warming" ? "faceStageWarming" : scanStage === "looking" ? "faceStageLooking" : "faceStageSeen")}
       </p>}
+      {/* Said in words only, never spoken: the face is kept as 128 numbers, not as a picture. */}
+      {scanning && <p className="face-privacy"><Icon name="lock" size={18} /><span><strong>{t("facePrivacyTitle")}</strong> {t("facePrivacyBody")}</span></p>}
       {found && <div ref={bornFromOrb} className={`born fact-chip face-chip face-result face-result--${found.role}`} style={{ "--wait": "250ms" } as CSSProperties}>
         <span className="tick"><Icon name="check" size={15} /></span>
         <span><strong>{found.name}</strong><small>{roleLabel(found.role)}</small></span>
@@ -375,9 +384,9 @@ export function RoleGate({ asha }: { asha: ReactNode }) {
   setActiveLang(readSavedLang() ?? getActiveLang());
   applyTextScale(readTextScale());
   if (!scanQuick && role === "supervisor") return <Suspense fallback={null}><Supervisor /></Suspense>;
-  // keyed so a stranger on the quick path remounts into the full intro instead of keeping the scan's state
+  // keyed so a stranger on the quick path remounts as a fresh scan (she is already awake) instead of keeping the scan's state
   return <FaceScan key={scanQuick ? "quick" : "full"} fallback={scanQuick ? role ?? undefined : undefined} switched={switched}
-    onStranger={() => { setQuick(false); setRole(null); }} onRole={(next) => {
+    onStranger={() => { setQuick(false); setSwitched(true); setRole(null); }} onRole={(next) => {
     write(ROLE_KEY, next);
     forget(NEXT_KEY);
     try { sessionStorage.setItem(GREETED_KEY, "1"); } catch { /* storage unavailable */ }

@@ -1,4 +1,5 @@
-"""Before sign-in she only wakes, greets once, listens, rests or goes to the camera. In the app she answers about herself as a
+"""Before sign-in a new device sleeps and, once woken, tells the story with a Skip control; a device that knows someone only
+wakes, greets once, listens, rests or goes to the camera. In the app she answers about herself as a
 story of cards (one sentence, one card), with the state line, the speaker and mic toggles, and no replay on unmute.
 
 Runs the first-open intro and the app (signed in as an ASHA) with a hand-driven Web Speech recogniser and instant fake
@@ -80,6 +81,8 @@ HTMLMediaElement.prototype.pause = function () { setTimeout(() => this.onpause &
 """
 HI = "localStorage.setItem('asha-didi:lang', 'hi');"  # no tour-seen: that marks an old install, which skips the intro
 ASHA = "localStorage.setItem('asha-didi:role', 'asha'); localStorage.setItem('asha-didi:tour-seen', '1');"
+# a device that has signed someone in: it gets the greeting, not the story
+KNOWN = HI + "localStorage.setItem('asha-didi:role', 'asha'); localStorage.setItem('asha-didi:user', JSON.stringify({ name: 'सुनीता', role: 'asha' }));"
 MUTE = "माइक बंद करें"
 SOUND = "आवाज़ बंद करें"
 UNSOUND = "आवाज़ चालू करें"
@@ -133,9 +136,10 @@ async def shot(page, name):
 
 
 async def intro(browser, errors):
-    context, page = await open_page(browser, errors, "about-intro")
+    context, page = await open_page(browser, errors, "about-intro", KNOWN)
     await expect(page.locator(".face--asleep")).to_be_visible()
     await expect(page.get_by_role("button", name="कैमरा चालू करें")).to_be_visible()
+    await expect(page.locator(".intro-hint")).to_have_text("गोले को छुइए, या बोलिए “नमस्ते दीदी”")
     await shot(page, "intro-asleep")
     await page.wait_for_timeout(2500)
     assert await clips(page) == [] and await page.locator(".intro-line").count() == 0, "she spoke by herself"
@@ -174,18 +178,44 @@ async def intro(browser, errors):
     await context.close()
 
     # a short "chaliye shuru karein" after the greeting goes to the camera too
-    context, page = await open_page(browser, errors, "about-intro-start")
-    await page.get_by_role("button", name="दीदी को जगाइए").click()
+    context, page = await open_page(browser, errors, "about-intro-start", KNOWN)
+    await page.locator(".intro-hint").click()
     await played(page, "greet-")
     await hear(page, "chaliye shuru karein")
     await expect(page.locator(".intro-line")).to_have_count(0, timeout=5_000)
     await context.close()
 
 
+async def story(browser, errors):
+    """A device that has never signed anyone in: asleep with the wake hint and no camera button; a tap tells the story
+    (w1, w2, ...) with Skip on screen, and Skip ends it at the camera ask. No greeting and no listening before the face."""
+    context, page = await open_page(browser, errors, "about-story")
+    await expect(page.locator(".face--asleep")).to_be_visible()
+    await expect(page.locator(".intro-hint")).to_have_text("गोले को छुइए, या बोलिए “नमस्ते दीदी”")
+    assert await page.locator(".face .button--gold, .intro-skip").count() == 0, "a way past the story while asleep"
+    await page.wait_for_timeout(2500)
+    assert await clips(page) == [], "she spoke by herself"
+    await page.locator(".intro-hint").click()
+    await played(page, "w1")
+    skip = page.get_by_role("button", name="कहानी छोड़ें और कैमरे पर जाएँ")
+    await expect(skip).to_be_visible()
+    await played(page, "w2")
+    await expect(skip).to_be_visible()
+    assert not [n for n in await clips(page) if n.startswith(("greet-", "wake-"))], "the greeting played before the story"
+    assert not await page.evaluate("window.__listening()"), "she listened during the story"
+    await shot(page, "story-asleep-to-w2")
+    await skip.click()
+    await played(page, "w7")
+    await expect(page.get_by_role("button", name="कैमरा चालू करें")).to_be_visible()
+    assert await page.locator(".intro-skip").count() == 0
+    await shot(page, "story-end")
+    await context.close()
+
+
 async def silence(browser, errors):
     """Two silences in a row and she rests, without a word."""
-    context, page = await open_page(browser, errors, "about-quiet")
-    await page.get_by_role("button", name="दीदी को जगाइए").click()
+    context, page = await open_page(browser, errors, "about-quiet", KNOWN)
+    await page.locator(".intro-hint").click()
     await played(page, "greet-")
     for _ in range(2):
         await listening(page)
@@ -288,12 +318,13 @@ async def main():
             async with async_playwright() as p:
                 browser = await p.chromium.launch(args=FAKE)
                 await intro(browser, errors)
+                await story(browser, errors)
                 await silence(browser, errors)
                 await app(browser, errors)
                 await local(browser, errors)
                 await browser.close()
             assert not errors, f"page errors: {errors}"
-            print("OK about: minimal intro (greeting, rest, camera), app story cards, state line, speaker/mic toggles, no replay on unmute")
+            print("OK about: new-device story with Skip, known-device intro (greeting, rest, camera), app story cards, state line, speaker/mic toggles, no replay on unmute")
         finally:
             server.terminate()
             server.wait()
