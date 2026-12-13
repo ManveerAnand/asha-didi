@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ASHA Didi banner</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;600;800;900&family=Noto+Sans+Devanagari:wght@600;800&display=swap" rel="stylesheet">
+<style>
+  /* Exported by render_assets.py: body.readme (1600 x 520) and body.social (1280 x 640). Colours are the app's tokens. */
+  :root { --stage: #12161c; --orange: #f97316; --teal: #2dd4bf; --paper: #f5f4f1; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    font-family: Figtree, "Noto Sans Devanagari", sans-serif; color: #fff; background: var(--stage);
+    background-image:
+      radial-gradient(900px 520px at 82% 40%, rgba(249, 115, 22, .28), transparent 60%),
+      radial-gradient(700px 520px at 96% 90%, rgba(45, 212, 191, .22), transparent 60%),
+      radial-gradient(600px 400px at 0% 0%, rgba(45, 212, 191, .10), transparent 70%);
+    display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 0 90px; gap: 40px;
+  }
+  .copy { display: grid; gap: 22px; }
+  .brand { display: flex; align-items: center; gap: 18px; }
+  .brand img { width: 76px; height: 76px; border-radius: 20px; box-shadow: 0 8px 30px rgba(0, 0, 0, .45); }
+  .brand span { font-size: 40px; font-weight: 800; letter-spacing: -.5px; }
+  h1 { font-size: 64px; white-space: nowrap; line-height: 1.02; font-weight: 900; letter-spacing: -2px; }
+  h1 em { font-style: normal; color: var(--orange); }
+  .hi { font-family: "Noto Sans Devanagari", sans-serif; font-size: 26px; font-weight: 600; color: rgba(255, 255, 255, .72); }
+  p { font-size: 22px; font-weight: 500; line-height: 1.4; color: rgba(255, 255, 255, .8); max-width: 760px; }
+  .tags { display: flex; gap: 12px; flex-wrap: wrap; }
+  .tags b { font-size: 18px; font-weight: 600; padding: 9px 16px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .18);
+            background: rgba(255, 255, 255, .06); }
+  .tags b.hot { border-color: rgba(249, 115, 22, .6); color: #fdba74; }
+  .phones { position: relative; width: 470px; height: 440px; }
+  .phone { position: absolute; width: 186px; border-radius: 30px; border: 7px solid #0b0d11; overflow: hidden;
+           box-shadow: 0 30px 70px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .08); }
+  .phone img { display: block; width: 100%; }
+  .phone.a { left: 0; top: 34px; transform: rotate(-6deg); }
+  .phone.b { left: 132px; top: 0; z-index: 2; width: 204px; }
+  .phone.c { left: 284px; top: 34px; transform: rotate(6deg); }
+  body.readme { width: 1600px; height: 520px; }
+  body.social { width: 1280px; height: 640px; padding: 0 60px; grid-template-columns: 1fr 420px; }
+  body.social h1 { font-size: 50px; }
+  body.social p { font-size: 23px; }
+  body.social .phones { width: 420px; transform: scale(.86); transform-origin: left center; }
+  body.social .tags b:nth-child(n+4) { display: none; }
+</style>
+</head>
+<body class="readme">
+  <div class="copy">
+    <div class="brand"><img src="icons/icon-512.png" alt=""><span>ASHA Didi</span></div>
+    <h1>Visit boliye. <em>Hisaab rakhiye.</em></h1>
+    <div class="hi">घर की जाँच बोलिए, दीदी सब लिख लेगी।</div>
+    <p>A voice-first register for India's ASHA health workers: speak a home visit in Hindi, catch danger signs, track every rupee earned.</p>
+    <div class="tags"><b class="hot">Hindi · Hinglish · Bhojpuri</b><b>Works offline</b><b>44 danger rules</b><b>Android + Web</b></div>
+  </div>
+  <div class="phones">
+    <div class="phone a"><img src="../docs/screenshots/home.png" alt=""></div>
+    <div class="phone b"><img src="../docs/screenshots/orb-live.png" alt=""></div>
+    <div class="phone c"><img src="../docs/screenshots/readback.png" alt=""></div>
+  </div>
+</body>
+</html>

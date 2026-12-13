@@ -343,6 +343,7 @@ export class ApiError extends Error {
   }
 }
 
+const NATIVE_WS_KEY = "asha-didi:native-ws";
 // Private demo village: `?demo=<name>` shares one village; otherwise a random id kept for a day in a cookie.
 function demoWorkspace(): string {
   const clean = (value: string | null | undefined) => {
@@ -352,16 +353,25 @@ function demoWorkspace(): string {
   const named = clean(new URLSearchParams(location.search).get("demo"));
   // Remembered, so the bare address later opens the same village instead of a fresh private one.
   if (named) { document.cookie = `asha_ws=${named}; Max-Age=2592000; Path=/; SameSite=Lax`; return named; }
-  // One village for the finale: the Android app and the finale host both use "finale", so the phone and the PC
-  // (asha.foldback.tech or ?demo=finale) always show the same data, even after the app's data is cleared.
-  if (isNativeApp() || location.hostname === "asha.foldback.tech") {
-    return "finale";
+  const id = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+  if (isNativeApp()) {
+    // The demo phone is built with VITE_NATIVE_WS=finale so it shares the PC's village (?demo=finale), even after
+    // its data is cleared. The public APK leaves it unset: each install keeps its own private village.
+    const pinned = clean((import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.VITE_NATIVE_WS);
+    if (pinned) return pinned;
+    try {
+      const kept = clean(localStorage.getItem(NATIVE_WS_KEY)) ?? id();
+      localStorage.setItem(NATIVE_WS_KEY, kept);
+      return kept;
+    } catch {
+      return id();
+    }
   }
   const saved = clean(document.cookie.match(/(?:^|;\s*)asha_ws=([^;]*)/)?.[1]);
   if (saved) return saved;
-  const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
-  document.cookie = `asha_ws=${id}; Max-Age=86400; Path=/; SameSite=Lax`;
-  return id;
+  const fresh = id();
+  document.cookie = `asha_ws=${fresh}; Max-Age=86400; Path=/; SameSite=Lax`;
+  return fresh;
 }
 
 export const workspaceId = demoWorkspace();
