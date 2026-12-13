@@ -70,7 +70,7 @@ const play = HTMLMediaElement.prototype.play;
 HTMLMediaElement.prototype.play = function () { window.__liveAtPlay.push(window.__live().length); return play.call(this); };
 """
 HIDDEN = "Object.defineProperty(document, 'hidden', { configurable: true, get: () => %s }); document.dispatchEvent(new Event('visibilitychange'));"
-HINT = "Orb ko chhuiye, ya boliye “Namaste Didi”"
+HINT = "Orb ko chhuiye, ya boliye Namaste Didi"
 
 
 def listening_hint(page):
