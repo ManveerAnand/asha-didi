@@ -2,6 +2,7 @@
 // bounds.json is a copy of backend/app/data/bounds.json (a backend test keeps them identical).
 import BOUNDS from "./bounds.json" with { type: "json" };
 import type { Fields } from "./extract.ts";
+import { numberWordsHi } from "./numbers.ts";
 
 type Range = [number, number];
 type Spec = { hard: Range; plausible: Range | Record<string, Range> };
@@ -19,6 +20,13 @@ const inside = (value: number, [low, high]: Range) => value >= low && value <= h
 export function halfBp(readings: { bp_sys?: number; bp_dia?: number }): string | null {
   if (readings.bp_sys !== undefined && readings.bp_dia === undefined) return "bp_dia";
   return readings.bp_dia !== undefined && readings.bp_sys === undefined ? "bp_sys" : null;
+}
+
+/** One BP number heard: "half_bp_dia:130" asks for the other half and repeats the one she has. */
+export function halfBpMarker(readings: { bp_sys?: number; bp_dia?: number }): string | null {
+  const missing = halfBp(readings);
+  if (!missing) return null;
+  return `half_${missing}:${missing === "bp_dia" ? readings.bp_sys : readings.bp_dia}`;
 }
 
 export function screen(fields: Fields): { fields: Fields; misheard: string[]; unusual: string[] } {
@@ -48,6 +56,13 @@ export function screen(fields: Fields): { fields: Fields; misheard: string[]; un
 }
 
 export function misheardQuestion(key: string): { text: string; speech: string } {
+  if (key.startsWith("half_")) {
+    const [missing, heard] = key.slice("half_".length).split(":");
+    const words = numberWordsHi(Number(heard));
+    return missing === "bp_dia"
+      ? { text: `BP ${heard} by...? Doosra bhi bataiye.`, speech: `बीपी ${words} बाय? दूसरा भी बताइए।` }
+      : { text: `BP ... by ${heard}? Pehla bhi bataiye.`, speech: `बीपी बाय ${words}? पहला भी बताइए।` };
+  }
   const [text, speech] = LABELS[key] ?? ["woh number", "वो नंबर"];
   return {
     text: `Maaf kijiye, shayad mujhse sunne mein galti hui. ${text[0].toUpperCase() + text.slice(1)} ek baar phir bataiye?`,

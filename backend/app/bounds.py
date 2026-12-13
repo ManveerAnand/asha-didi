@@ -67,7 +67,23 @@ def half_bp(readings):
     return "bp_sys" if "bp_dia" in readings and "bp_sys" not in readings else None
 
 
+def half_bp_marker(readings):
+    """One BP number heard: "half_bp_dia:130" asks for the other half and repeats the one she has."""
+    missing = half_bp(readings)
+    if not missing:
+        return None
+    return f"half_{missing}:{readings['bp_sys' if missing == 'bp_dia' else 'bp_dia']}"
+
+
 def misheard_question(key):
+    if key.startswith("half_"):  # every word has a baked clip, so the phone says it offline too
+        from app.nlu.numbers import number_words_hi
+        missing, heard = key.removeprefix("half_").split(":")
+        if missing == "bp_dia":
+            return {"text": f"BP {heard} by...? Doosra bhi bataiye.",
+                    "speech": f"बीपी {number_words_hi(int(heard))} बाय? दूसरा भी बताइए।"}
+        return {"text": f"BP ... by {heard}? Pehla bhi bataiye.",
+                "speech": f"बीपी बाय {number_words_hi(int(heard))}? पहला भी बताइए।"}
     text, speech = LABELS.get(key, ("woh number", "वो नंबर"))
     return {
         "text": f"Maaf kijiye, shayad mujhse sunne mein galti hui. {text[0].upper() + text[1:]} ek baar phir bataiye?",

@@ -41,3 +41,14 @@ def test_phone_copy_of_bounds_matches():
     root = Path(__file__).resolve().parents[2]
     assert (root / "web/src/nlu/bounds.json").read_text(encoding="utf-8") == \
         (root / "backend/app/data/bounds.json").read_text(encoding="utf-8")
+
+
+def test_half_bp_asks_for_the_other_number_and_repeats_the_heard_one():
+    draft = routes.prepare_draft({"visit_type": "ANC", "readings": {"bp_sys": 130}}, [])
+    assert draft["missing"][0] == "misheard:half_bp_dia:130"
+    question = routes.draft_details(draft, [])["question"]
+    assert question["text"] == "BP 130 by...? Doosra bhi bataiye."
+    assert question["speech"] == "बीपी एक सौ तीस बाय? दूसरा भी बताइए।"
+    assert "galti" not in question["text"]
+    draft = routes.prepare_draft({"visit_type": "ANC", "readings": {"bp_dia": 90}}, [])
+    assert routes.draft_details(draft, [])["question"]["text"] == "BP ... by 90? Pehla bhi bataiye."
