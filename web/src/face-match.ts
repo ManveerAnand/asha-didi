@@ -206,6 +206,11 @@ export async function enrolFace(name: string, role: Role): Promise<boolean> {
   try { localStorage.removeItem(FORGOTTEN_KEY); } catch { /* storage unavailable */ }
   const upload = server().then((api) => api.addFace(face)).then(() => true, () => false);
   try {
+    // One person, one identity here too (the server does the same): drop this person's older entries.
+    const local = await idb<KnownFace[]>("readonly", (store) => store.getAll()).catch(() => []);
+    for (const old of local) {
+      if (faceDistance(old.descriptor, face.descriptor) < MATCH_THRESHOLD) await idb("readwrite", (store) => store.delete([old.name, old.role]));
+    }
     await idb("readwrite", (store) => store.put(face));
     return true; // the server copy is best effort, so enrolment works offline
   } catch {

@@ -46,7 +46,7 @@ def test_rejects_anything_but_a_named_descriptor(client, body):
 
 def test_the_list_is_capped(client):
     for number in range(23):
-        client.post("/api/faces", json=face(f"p{number}"))
+        client.post("/api/faces", json=face(f"p{number}", value=number / 20 - 0.6))  # 0.05 apart: different people
     names = [item["name"] for item in client.get("/api/faces").json()]
     assert len(names) == 20 and names[-1] == "p22" and "p0" not in names
 
@@ -72,3 +72,10 @@ def test_rename_keeps_the_face_and_replaces_a_clash(client):
     assert client.post("/api/faces/rename", json=body).json() == {"ok": True}
     assert client.get("/api/faces").json() == [face("Manveer"), face("Meena", "supervisor", -0.2)]
     assert client.post("/api/faces/rename", json={**body, "name": "   "}).status_code == 422
+
+
+def test_one_person_keeps_one_identity(client):
+    client.post("/api/faces", json=face("Manveer", "supervisor", 0.10))
+    client.post("/api/faces", json=face("Junk name", "asha", 0.11))  # same face, distance 0.11: replaces
+    client.post("/api/faces", json=face("Rinki", "asha", 0.50))  # different person: kept
+    assert [(f["name"], f["role"]) for f in client.get("/api/faces").json()] == [("Junk name", "asha"), ("Rinki", "asha")]

@@ -1,4 +1,5 @@
 import json
+import math
 import os
 from datetime import date, datetime, timedelta
 from html import escape
@@ -1225,6 +1226,7 @@ def claim_form(month: str | None = None):
 
 Descriptor = Annotated[float, Field(ge=-2, le=2, allow_inf_nan=False)]
 MAX_FACES = 20
+SAME_PERSON = 0.45
 
 
 class FaceInput(BaseModel):
@@ -1239,6 +1241,11 @@ class FaceInput(BaseModel):
 @router.post("/faces", status_code=201)
 def add_face(face: FaceInput):
     with connect(write=True) as db:
+        # One person, one identity: a face this close is the same person (MATCH_THRESHOLD in face-match.ts),
+        # so an older entry under another name or role would make the scan pick a role at random.
+        for row in db.execute("SELECT name, role, descriptor FROM faces").fetchall():
+            if math.dist(json.loads(row["descriptor"]), face.descriptor) < SAME_PERSON:
+                db.execute("DELETE FROM faces WHERE name = ? AND role = ?", (row["name"], row["role"]))
         db.execute("INSERT OR REPLACE INTO faces (name, role, descriptor) VALUES (?, ?, ?)",
                    (face.name, face.role, json.dumps(face.descriptor)))
         db.execute("DELETE FROM faces WHERE rowid NOT IN (SELECT rowid FROM faces ORDER BY rowid DESC LIMIT ?)", (MAX_FACES,))
