@@ -54,7 +54,10 @@ ASHA Didi replaces manual register entry with a spoken loop:
 
 - **Voice visit logging:** handles natural Hindi, Bhojpuri, and Hinglish with pauses, fillers, and spoken vitals (BP, temperature, weight, Hb). Disambiguates households that share a first name using husband's name, tola, or life stage. Hands-free turn-taking reopens the mic after Didi asks a question; tap the orb to interrupt.
 - **Natural read-back:** a Hindi sentence realiser reads back the draft cleanly before saving. Short voice corrections update only the corrected field, and visits save only after an explicit yes to a fresh read-back.
-- **Danger alerts:** evaluated strictly by deterministic rules in `backend/app/data/danger_rules.json` (bleeding, high BP, swelling with headache, newborn fever, not feeding, fast breathing, etc.), never by a generative model. The app flags danger signs for PHC referral and never diagnoses or prescribes.
+- **Danger alerts:** 44 deterministic rules in `backend/app/data/danger_rules.json` for pregnancy, after delivery and newborns (bleeding, high or very low BP, Hb below 7, convulsions, fast breathing, cord bleeding, etc.), each citing its source (HBNC, NHM ASHA modules, ANC guidelines, IMNCI; see [research/danger-signs.md](research/danger-signs.md)). Never decided by a generative model; 189 edge-case tests cover the thresholds, negation and wrong-person readings. The app flags danger signs for PHC referral and never diagnoses or prescribes.
+- **Talk to Didi:** say her name to wake her, ask what she can do, or hold the mic for orb mode, where the visit builds as cards while you speak. "Didi, so jao" puts her to rest.
+- **Face sign-in:** the ASHA and the supervisor sign in by face. Only a 128-number face descriptor is stored, never a photo, and one person keeps one identity. Names can be fixed by voice or in **Settings**.
+- **Supervisor board:** every ASHA in the sector on one screen, with danger homes first, claims to approve or question, and an inbox that updates live as ASHAs log visits on their phones.
 - **Hisaab (NHM 2025-26 incentives):** computes task claims from `backend/app/data/incentives.json` (JSY ANC/delivery, high-risk pregnancy visits and outcomes, HBNC, HBYC, immunisation, and family planning, alongside routine monthly pay). Spoken money figures are rendered strictly from tool outputs and validated so models cannot invent numbers. Shows pending follow-ups holding up payment (*"paisa kahan atka hai"*).
 - **Offline mode:** installs as a PWA and keeps working with no internet after the first load. Runs on-device NLU (tested for parity with the backend), plays stitched pre-baked Hindi Bulbul audio clips (`web/public/audio/offline/`), fires local danger alerts, and queues visits (or recorded voice memos + checklist fallback) in IndexedDB until connectivity returns.
 - **Engine modes:** switchable in **Settings** or via `?engine=auto|online|local`:
@@ -117,7 +120,7 @@ For stage demos using a local server plus a free HTTPS Cloudflare Quick Tunnel (
 
 All automated checks below run keyless (no Sarvam or Gemini calls):
 
-1. Backend suite (728 tests, including NLU/danger TS-Python parity, grounded money replies, engine modes, offline sync, and security/privacy checks):
+1. Backend suite (1150+ tests, including NLU/danger TS-Python parity, grounded money replies, engine modes, offline sync, and security/privacy checks):
 
 ```bash
 cd backend
