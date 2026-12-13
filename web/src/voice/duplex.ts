@@ -10,6 +10,7 @@ import { diag } from "./debug";
 import * as classic from "./index";
 import { whenUnmuted } from "./native-speech.ts";
 import { playback, resetPlayback } from "../speech-meter";
+import { NearVoiceGate } from "./gate";
 import { isGarbledTranscript, MIC_AUDIO_CONSTRAINTS } from "./vad";
 
 export { isGarbledTranscript, MIC_AUDIO_CONSTRAINTS } from "./vad";
@@ -23,6 +24,9 @@ declare global {
 }
 
 const enabled = typeof location === "undefined" || new URLSearchParams(location.search).get("duplex") !== "0";
+// `?gate=0` sends the mic as is (no near-voice gate), for comparing in a noisy room.
+const nearGateOn = typeof location === "undefined" || new URLSearchParams(location.search).get("gate") !== "0";
+const nearGate = new NearVoiceGate();
 const FRAME = 320; // 20 ms at 16 kHz
 const SEND_FRAMES = 5; // 100 ms per socket message
 const PREROLL_FRAMES = 15; // 300 ms kept so a barge-in's first syllable reaches STT
@@ -54,7 +58,7 @@ let speakFloor = 0.015; // adaptive echo floor while Didi is speaking
 let pending: Int16Array[] = [];
 let preroll: Int16Array[] = [];
 let loudFrames = 0;
-let floor = 0.01;
+let floor = 0.005; // idle-learned room level; the near-voice gate and barge-in both read it
 let barged = false;
 let turnId = 0;
 let lastSpeechText = "";
@@ -147,6 +151,7 @@ function frame(samples: Float32Array) {
       gate = "listen";
       pending = preroll;
       preroll = [];
+      nearGate.reset();
       speechDone?.(true);
     }
     return;
@@ -155,7 +160,9 @@ function frame(samples: Float32Array) {
     floor = floor * 0.95 + rms * 0.05;
     return;
   }
-  pending.push(pcm);
+  // Not a near voice: zeros go up instead, so Sarvam's VAD hears silence at the real pace and ends the utterance.
+  const out = nearGateOn ? nearGate.push(pcm, rms, floor) : pcm;
+  if (out) pending.push(out);
   if (pending.length >= SEND_FRAMES && socket?.readyState === WebSocket.OPEN) {
     const out = new Int16Array(pending.reduce((size, chunk) => size + chunk.length, 0));
     let offset = 0;
@@ -351,6 +358,7 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
   if (opts.signal?.aborted) throw new Error("no-speech");
   barged = false;
   lostMidListen = false;
+  nearGate.reset();
   gate = "listen";
   opts.onState?.("listening");
   mark("listen-start");

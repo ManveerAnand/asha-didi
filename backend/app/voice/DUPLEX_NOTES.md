@@ -186,3 +186,25 @@ Probed live: Sarvam's VAD gives no `transcript.final` until ~18 s of nonstop sou
 3. `{"type": "stt_failed"}`: the phone says and shows "Phir se boliye", uses `/api/stt` for 60 s, then retries duplex.
 Noise cap: `vad.speech_start` for more than `DUPLEX_MAX_UTTERANCE_SECONDS` (default 8) without a final closes Sarvam's socket, batch-transcribes the buffer, sends it as `final` and reconnects. No Sarvam flush event: `endpointing=manual` would change the whole turn model.
 Quota errors still take the old key-rotation path.
+
+## Near-voice gate (13 Dec)
+
+Probed live (Mini, Sarvam realtime): steady hiss and fan hum are ignored, but faint background chatter makes the VAD say speech started and never end, so a speaker with chatter behind got no final in 12 s.
+`web/src/voice/gate.ts` (`NearVoiceGate`, used in `frame()` while listening) sends zeros for frames that are not a near voice. Zeros, not skipped frames: the VAD needs the silence, the pace stays real time and the server's noise cap and STT meter keep working.
+A frame passes when its RMS beats `max(MIN 0.004, 2.2 x idle floor, 0.5 x decaying peak of passed frames)`, after 3 loud frames in a row (RUN), with the last 6 frames (120 ms lookahead) sent along so the first syllable is kept, then a 300 ms hangover. Barge-in and the echo gate are untouched. `?gate=0` turns the gate off.
+`web/qa/gate_probe.py` runs the scenarios (offline gate stats, or live against Sarvam); `web/qa/gate_test.ts` is the unit check.
+
+| scenario (10 s, speaker starts at 1 s) | no gate | gate |
+|---|---|---|
+| quiet room, soft hiss, loud hiss, fan hum | nothing | nothing |
+| far chatter alone (20%) | speech_start, no final | nothing |
+| near chatter alone (45%, 60%) | speech_start, no final | nothing |
+| speaker alone | final, 5.0 s | final, 4.5 s, correct |
+| speaker + far chatter (20%) | no final | final, 5.1 s, correct |
+| speaker + near chatter (45%) | no final | final, 5.3 s, one stray word from chatter ("...दिन ही नवंबर") |
+| soft speaker (50% gain) + far chatter | no final | final, 5.4 s, one trailing chatter word |
+| speaker at 35% gain + far chatter | no final | final, 5.0 s, partly wrong ("आज परीक्षा का दूसरा दिन ही नवजा") |
+| speaker at 25% gain + far chatter | speech_start, no final | nothing (taken for chatter) |
+| speaker at 15% gain, quiet room | final | final, correct |
+
+Limits: a gate on level cannot separate voices that overlap in time, so chatter at the same moment as the speaker still leaks a word or two. The speaker must be roughly 2x louder than the chatter (each doubling of distance from the mic is -6 dB): at about 1.75x the transcript is partly wrong, at about 1.25x she is not heard and the phone says "phir se boliye". In a quiet room even a speaker at 15% of the clip level passes. The first 120 ms of every turn waits in the lookahead, so a turn ends about 120 ms later. 3x (the lead's first value) zeroed a speaker only 2.2x above chatter. The floor is learned while the mic is idle; chatter that starts while Didi is speaking is only handled by the peak term once the speaker starts.
