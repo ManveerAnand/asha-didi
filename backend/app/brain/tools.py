@@ -27,6 +27,10 @@ CATEGORIES = {
     "child": ("bachche wali", "बच्चे वाली", "child|bachche wali|bachcha wali|बच्चे वाली|बच्चे वालीं"),
     "eligible_couple": ("parivar niyojan", "परिवार नियोजन", "eligible couple|parivar niyojan|परिवार नियोजन"),
 }
+_STAGE_WALI = {
+    "pregnant": ("garbhvati wali", "गर्भवती वाली"), "newborn": ("navjaat bachche wali", "नवजात बच्चे वाली"),
+    "child": ("bachche wali", "बच्चे वाली"), "eligible_couple": ("parivar niyojan wali", "परिवार नियोजन वाली"),
+}
 IDENTITY = ("husband_name", "father_name", "tola", "landmark")
 PLACE_WORDS_HI = {
     "uttar": "उत्तर", "dakshin": "दक्षिण", "purab": "पूरब", "paschim": "पश्चिम",
@@ -408,14 +412,23 @@ def disambiguation(candidates):
     relatives = [h.get("husband_name") or h.get("father_name") or "" for h in candidates]
     relative_counts = Counter(words(name) for name in relatives)
     tola_counts = Counter(words(h.get("tola") or "") for h in candidates)
+    stage_counts = Counter(h["category"] for h in candidates)
+    age_counts = Counter(h.get("age") or 0 for h in candidates)
     options = []
     for h, relative in zip(candidates, relatives, strict=True):
+        tola, age = h.get("tola"), h.get("age") or 0
         if relative and relative_counts[words(relative)] == 1:
             options.append(pair(f"{relative} ji wali", f"{hi_name(relative)} जी वाली"))
-        elif relative and (tola := h.get("tola")) and tola_counts[words(tola)] == 1:
+        elif tola and tola_counts[words(tola)] == 1:
             options.append(pair(f"{tola} wali", f"{hi_name(tola)} वाली"))
+        elif stage_counts[h["category"]] == 1:
+            options.append(pair(*_STAGE_WALI[h["category"]]))
+        elif age and age_counts[age] == 1:
+            said = number(age)
+            options.append(pair(f"{said['text']} saal wali", f"{said['speech']} साल वाली"))
         else:
-            return pair(f"{text} Screen par sahi ghar chuniye.", f"{speech} स्क्रीन पर सही घर चुनिए।")
+            # Nothing tells them apart on the card: she can still say a relative's name or a tola aloud.
+            return pair(f"{text} Pati ya pita ka naam, ya tola bataiye.", f"{speech} पति या पिता का नाम, या टोला बताइए।")
 
     separator = ", " if len(options) > 2 else " "
     roman = ", ".join(option["text"] for option in options[:-1])

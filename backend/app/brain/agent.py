@@ -30,14 +30,14 @@ async def close_clients() -> None:
 
 from app.nlu.extract import _household_age, apply_correction
 from app.nlu.intent import classify, is_filler, is_no_symptoms, is_silent_turn, is_uncertain, readback_assent
-from app.nlu.lexicon import contains, normalize_token, tokenize
+from app.nlu.lexicon import ASK_MORE, contains, normalize_token, tokenize
 from app.nlu.speech import enforce_single_question, unclear_reply
 
 from . import llm, smalltalk
 from .grounding import normalize_glossary_reply, validate_tool_grounded_reply
 from .rules_brain import (
     ADD, ASK, PRONOUN_REF, is_work_query, names_nobody, nav_target, open_request, parse_household, pending_turn,
-    report_request, rule_extract, rules_turn, select_household,
+    has_visit_facts, report_request, rule_extract, rules_turn, select_household,
 )
 from .tools import (
     DRAFT_STATE_KEYS, IDENTITY, TOOLS, Turn, find_matches, has_recent_readback, household_question, identity_query,
@@ -63,7 +63,8 @@ _FAKE_SAVE_RE = re.compile(
 _CODE_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.S)
 _QUERY_CUES = (
     "kya|kaun|kaunsa|kitna|kitne|kitni|what|which|how|whose|who|when|where|why|tell|show|open|status|about|details|"
-    "batao|bataiye|dikhao|dikhaiye|kholo|kholiye|क्या|कौन|कौनसा|कितना|कितने|कितनी|क्यों|बताओ|बताइए|दिखाओ|दिखाइए|खोलो|खोलिए"
+    "batao|bataiye|dikhao|dikhaiye|kholo|kholiye|क्या|कौन|कौनसा|कितना|कितने|कितनी|क्यों|बताओ|बताइए|दिखाओ|दिखाइए|खोलो|खोलिए|"
+    + ASK_MORE
 )
 
 SYSTEM = """You are ASHA Didi, a warm, understanding voice assistant for an ASHA health worker in rural Bihar.
@@ -347,7 +348,9 @@ async def provider_turn(make_turn, providers, budget, visit_statement):
             budget.fallback_reason = f"{name}_{type(exc).__name__}"
             return None
         else:
-            if handled and (not visit_statement or turn.draft_dirty or turn.write or turn.state.get("switch_visit")):
+            # A read-only answer (she asked to see a house) stands even on a visit-shaped sentence; visit facts still need a draft.
+            answered = turn.recapped and not has_visit_facts(turn.transcript)
+            if handled and (not visit_statement or answered or turn.draft_dirty or turn.write or turn.state.get("switch_visit")):
                 return turn
             budget.fallback_reason = f"{name}_no_visit_action" if visit_statement else f"{name}_no_action"
             return None

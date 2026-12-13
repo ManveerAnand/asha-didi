@@ -66,14 +66,17 @@ NAV_FILLERS = (
     "खोलो खोलिए खोल दो दीजिए दे दिखाओ दिखाइए दिखाइये दिखा ले लो लीजिए करो"
 )
 # "X ka ghar kholo / khol dijiye" or "X ke ghar ... dikhao".
-OPEN_CUES = "kholo|kholiye|kholen|kholein|khol do|khol dijiye|khol|खोलो|खोलिए|खोलें|खोल दो|खोल दीजिए|खोल"
+# "...khol kar batao", "...dikhaun": asking to see something while standing in the house (mirrored in web/src/nlu/lexicon.ts).
+ASK_MORE = "kholkar|khol kar|khol ke|kholke|bataun|bataoon|dikhaun|dikhaoon|खोलकर|खोल कर|खोल के|खोलके|बताऊँ|बताऊं|बताउं|दिखाऊँ|दिखाऊं"
+OPEN_CUES = ASK_MORE + "|kholo|kholiye|kholen|kholein|khol do|khol dijiye|khol|खोलो|खोलिए|खोलें|खोल दो|खोल दीजिए|खोल"
 HOUSE_SHOW = "ghar dikhao|ghar dikhaiye|घर दिखाओ|घर दिखाइए"
 # "Lalita ki report dikhao" asks to see a house. It never starts a draft.
 REPORT_CUES = (
     "report|jaankari|jankari|detail|details|pichli visit|pichhli visit|pichle visit|pichli mulaqat|pichhli mulaqat|last visit|"
+    "purani visit|purana visit|puraani visit|purani mulaqat|purane visit|pehle wali visit|pehle vali visit|pichhla visit|पुरानी विज़िट|पुरानी विजिट|पुराना विज़िट|पुराना विजिट|पुराने विजिट|पुरानी मुलाकात|पहले वाली विजिट|पहले वाली विज़िट|पुराना visit|पुरानी visit|पुराने visit|पहले वाली visit|पिछला विजिट|पिछला visit|पिछली visit|"
     "रिपोर्ट|जानकारी|डिटेल|डिटेल्स|पिछली विज़िट|पिछली विजिट|पिछली मुलाकात"
 )
-ASK_CUES = (
+ASK_CUES = ASK_MORE + "|" + (
     "dikhao|dikhaiye|dikha|batao|bataiye|bata|sunao|sunaiye|kholo|kholiye|dekhna|dekhni|dekho|chahiye|kya|show|open|"
     "दिखाओ|दिखाइए|दिखा|बताओ|बताइए|बता|सुनाओ|सुनाइए|खोलो|खोलिए|देखना|देखनी|देखो|चाहिए|क्या"
 )

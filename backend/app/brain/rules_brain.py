@@ -90,6 +90,13 @@ def report_request(transcript):
             or (len(_core(transcript)) <= 5 and not lex.contains(words, lex.TOLD_VERBS)))
 
 
+def has_visit_facts(transcript):
+    """Symptoms, services, ages or numbers: something to record, so never answered as a plain lookup."""
+    words = lex.tokenize(transcript)
+    return bool(symptoms_in(words)[1] or any(lex.contains(words, forms) for forms in lex.SERVICES.values())
+                or set(_core(transcript)) & (MONTH_UNITS | DAY_UNITS) or any(char.isdigit() for char in transcript))
+
+
 def open_request(transcript):
     """Asking to open a house ("X ke ghar ko khol dijiye"), with no visit facts in it."""
     words = lex.tokenize(transcript)
