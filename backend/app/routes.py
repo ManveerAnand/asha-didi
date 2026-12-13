@@ -1245,6 +1245,27 @@ def add_face(face: FaceInput):
     return {"ok": True}
 
 
+class FaceRename(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["asha", "supervisor"]
+    old: str = Field(min_length=1, max_length=60)
+    name: str = Field(min_length=1, max_length=60)
+
+
+@router.post("/faces/rename")
+def rename_face(change: FaceRename):
+    """The signed-in user fixes a misheard name; the supervisor's board reads it from here."""
+    name = change.name.strip()
+    if not name:
+        raise HTTPException(422, "empty name")
+    with connect(write=True) as db:
+        # The new name may already exist (renamed back and forth): the renamed face replaces it.
+        db.execute("DELETE FROM faces WHERE name = ? AND role = ? AND name != ?", (name, change.role, change.old))
+        db.execute("UPDATE faces SET name = ? WHERE name = ? AND role = ?", (name, change.old, change.role))
+    return {"ok": True}
+
+
 @router.get("/faces")
 def list_faces():
     with connect() as db:

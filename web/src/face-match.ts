@@ -183,6 +183,20 @@ export function signedInName(role: Role): string | null {
   }
 }
 
+/** Renames the signed-in user here and on the server, so the supervisor's board shows the new name too. */
+export async function renameSignedIn(name: string): Promise<boolean> {
+  let user: { name: string; role: Role } | null = null;
+  try { user = JSON.parse(localStorage.getItem(USER_KEY) ?? "null"); } catch { /* storage unavailable */ }
+  const clean = name.trim().slice(0, 60);
+  if (!user || !clean) return false;
+  if (clean === user.name) return true;
+  const old = user.name;
+  setSignedIn({ name: clean, role: user.role });
+  const face = await idb<KnownFace | undefined>("readonly", (store) => store.get([old, user!.role])).catch(() => undefined);
+  if (face) await idb("readwrite", (store) => { store.delete([old, user!.role]); return store.put({ ...face, name: clean }); }).catch(() => {});
+  return server().then((api) => api.renameFace(user!.role, old, clean)).then(() => true, () => !!face);
+}
+
 /** Saves the face from the last "new" scan under this name and role. False if there is nothing to save. */
 export async function enrolFace(name: string, role: Role): Promise<boolean> {
   if (!unknown.length || !name.trim()) return false;

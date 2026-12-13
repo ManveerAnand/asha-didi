@@ -5,7 +5,7 @@ import {
 } from "./api-base";
 import type { EngineMode } from "./engine";
 import { switchUser } from "./face";
-import { forgetFaces } from "./face-match";
+import { forgetFaces, renameSignedIn, signedInName } from "./face-match";
 import { LANG_OPTIONS, t, type Lang, type StringKey } from "./i18n";
 import { Icon } from "./ui";
 import {
@@ -73,6 +73,9 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode
   const [speechInfo, setSpeechInfo] = useState<OfflineSpeechAvailability | null>(null);
   const [packFeedback, setPackFeedback] = useState(false);
   const [faceState, setFaceState] = useState<"idle" | "done" | "failed">("idle");
+  const signedIn = signedInName("asha") ?? signedInName("supervisor");
+  const [nameInput, setNameInput] = useState(signedIn ?? "");
+  const [nameState, setNameState] = useState<"idle" | "done" | "failed">("idle");
   const [serverInput, setServerInput] = useState(() => (native ? getApiBaseUrl() : ""));
   const [serverStatus, setServerStatus] = useState<"idle" | "checking" | "saved" | "invalid" | "unreachable">("idle");
   const [hasCustomServer, setHasCustomServer] = useState(() => (native ? hasCustomApiBaseUrl() : false));
@@ -233,6 +236,17 @@ export function SettingsPanel({ lang, onLang, textScale, onTextScale, engineMode
       {serverStatus === "saved" && <p className="anm-feedback" role="status">{t("nativeServerSaved")}</p>}
       {serverStatus === "invalid" && <p className="anm-feedback" role="status">{t("nativeServerInvalid")}</p>}
       {serverStatus === "unreachable" && <p className="anm-feedback" role="status">{t("nativeServerUnreachable")}</p>}
+    </section>}
+
+    {signedIn !== null && <section className="card settings-section">
+      <label className="settings-privacy-body" htmlFor="settings-name">{t("renameLabel")}</label>
+      <input id="settings-name" type="text" className="text-input" maxLength={60} value={nameInput}
+        onChange={(event) => { setNameInput(event.target.value); setNameState("idle"); }} />
+      <button type="button" className="button button--ink" disabled={!nameInput.trim()}
+        onClick={() => void renameSignedIn(nameInput).then((ok) => setNameState(ok ? "done" : "failed"))}>
+        {t("renameSave")}
+      </button>
+      {nameState !== "idle" && <p className="anm-feedback" role="status">{t(nameState === "done" ? "renameDone" : "resetDemoFailed")}</p>}
     </section>}
 
     <section className="card settings-section">

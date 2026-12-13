@@ -343,7 +343,6 @@ export class ApiError extends Error {
   }
 }
 
-const WS_KEY = "asha-didi:ws";
 // Private demo village: `?demo=<name>` shares one village; otherwise a random id kept for a day in a cookie.
 function demoWorkspace(): string {
   const clean = (value: string | null | undefined) => {
@@ -353,19 +352,10 @@ function demoWorkspace(): string {
   const named = clean(new URLSearchParams(location.search).get("demo"));
   // Remembered, so the bare address later opens the same village instead of a fresh private one.
   if (named) { document.cookie = `asha_ws=${named}; Max-Age=2592000; Path=/; SameSite=Lax`; return named; }
-  // The Android app joins the finale sector so the PC Supervisor sees its visits live. A phone that already used the
-  // app stays the home ASHA ("finale"); a fresh install is a new ASHA of the same supervisor ("finale--<id>").
-  if (isNativeApp()) {
-    try {
-      const kept = clean(localStorage.getItem(WS_KEY));
-      if (kept) return kept;
-      const used = Object.keys(localStorage).some((key) => key.startsWith("asha-didi:") || key.startsWith("asha:"));
-      const ws = used ? "finale" : `finale--${Array.from(crypto.getRandomValues(new Uint8Array(3)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
-      localStorage.setItem(WS_KEY, ws);
-      return ws;
-    } catch {
-      return "finale";
-    }
+  // One village for the finale: the Android app and the finale host both use "finale", so the phone and the PC
+  // (asha.foldback.tech or ?demo=finale) always show the same data, even after the app's data is cleared.
+  if (isNativeApp() || location.hostname === "asha.foldback.tech") {
+    return "finale";
   }
   const saved = clean(document.cookie.match(/(?:^|;\s*)asha_ws=([^;]*)/)?.[1]);
   if (saved) return saved;
@@ -455,6 +445,7 @@ export const api = {
   query: (id: number, note: string) => request<Line>(`/anm/claims/${id}/query`, { note }),
   faces: () => request<KnownFace[]>("/faces", undefined, { timeoutMs: 2_500 }),
   addFace: (face: KnownFace) => request<{ ok: boolean }>("/faces", face),
+  renameFace: (role: string, old: string, name: string) => request<{ ok: boolean }>("/faces/rename", { role, old, name }),
   forgetFaces: () => request<{ ok: boolean }>("/faces", undefined, { method: "DELETE" }),
   resetWorkspace: () => request<{ ok: boolean }>("/workspace/reset", {}),
   deleteWorkspace: async () => {

@@ -62,3 +62,13 @@ def test_match_threshold_on_real_descriptors():
     result = subprocess.run(["node", "--experimental-strip-types", str(ROOT / "web" / "qa" / "face_match_test.ts")],
                             capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr
+
+
+def test_rename_keeps_the_face_and_replaces_a_clash(client):
+    client.post("/api/faces", json=face("तो मैंने already"))
+    client.post("/api/faces", json=face("Manveer", value=0.4))  # an older face already under the new name
+    client.post("/api/faces", json=face("Meena", "supervisor", -0.2))
+    body = {"role": "asha", "old": "तो मैंने already", "name": " Manveer "}
+    assert client.post("/api/faces/rename", json=body).json() == {"ok": True}
+    assert client.get("/api/faces").json() == [face("Manveer"), face("Meena", "supervisor", -0.2)]
+    assert client.post("/api/faces/rename", json={**body, "name": "   "}).status_code == 422
