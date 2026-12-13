@@ -176,3 +176,13 @@ rate against the corpus text, after removing punctuation.
 5. Bandwidth: PCM is 32 KB/s each way. Use Opus for TTS output and WebCodecs Opus upstream on weak networks.
 6. A UI toggle or health-based default instead of the URL flag, plus a log line per turn for STT, brain and TTS latency.
 7. Run the qa harness scenarios with `?duplex=1` (confirmations, corrections, duplicates, tour) before turning it on for the demo.
+
+## Never silent (13 Dec)
+
+Probed live: Sarvam's VAD gives no `transcript.final` until ~18 s of nonstop sound, and a fatal `error` event once ended a stream after 8.5 s of audio.
+`Session` now keeps the PCM since the last final (cap 20 s) and recovers in this order:
+1. Reconnect Sarvam STT once and replay the buffer (the phone's socket stays open). The fatal `code` and `message` are logged.
+2. Batch chain on the buffer: `/api/stt` (Sarvam REST, then Gemini STT only for speech-to-text). Sent as a normal `final`.
+3. `{"type": "stt_failed"}`: the phone says and shows "Phir se boliye", uses `/api/stt` for 60 s, then retries duplex.
+Noise cap: `vad.speech_start` for more than `DUPLEX_MAX_UTTERANCE_SECONDS` (default 8) without a final closes Sarvam's socket, batch-transcribes the buffer, sends it as `final` and reconnects. No Sarvam flush event: `endpointing=manual` would change the whole turn model.
+Quota errors still take the old key-rotation path.

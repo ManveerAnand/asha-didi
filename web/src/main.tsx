@@ -1145,6 +1145,12 @@ function App() {
             continue;
           }
           if (code === "not-allowed" && isNativeApp()) openOfflineForm(null);
+          // The live stream died under her: always say so, even on a hands-free listen. The next one uses /api/stt.
+          if (code === "stt-retry") {
+            missed(offlineLines["not-heard"]);
+            setVoiceMessage(voiceErrorText("no-speech"));
+            return;
+          }
           // A silent follow-up listen she did not ask for stays quiet.
           if (!auto) {
             if (code === "no-speech") missed(offlineLines["not-heard"]);

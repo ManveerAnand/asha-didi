@@ -40,6 +40,7 @@ let socket: WebSocket | undefined;
 let opening: Promise<WebSocket> | undefined;
 let broken = !enabled;
 let brokenAt = 0;
+let lostMidListen = false; // the live stream died under her: she is asked to repeat, never left in silence
 const RETRY_DUPLEX_MS = 60_000; // one failure must not cost the whole demo its duplex voice
 let capture: { stream: MediaStream; context: AudioContext } | undefined;
 let player: AudioContext | undefined;
@@ -66,6 +67,7 @@ let speechDone: ((interrupted: boolean) => void) | undefined;
 let speech: Promise<boolean> | undefined; // settles when the streamed reply finished or was interrupted
 let listener: {
   onPartial?: (text: string) => void; onFinal: (text: string) => void; onVad: (speaking: boolean) => void;
+  onLost: () => void;
 } | undefined;
 const heard: string[] = []; // finals that arrived while nobody was listening (barge-in speech)
 
@@ -260,7 +262,15 @@ async function open(): Promise<WebSocket> {
       const message = JSON.parse(data);
       if (message.type === "partial") listener?.onPartial?.(message.text);
       else if (message.type === "vad") listener?.onVad(message.speaking);
-      else if (message.type === "final") {
+      else if (message.type === "stt_failed") {
+        // Server tried reconnect, then batch transcription, and nothing heard her: use /api/stt next, retry duplex later.
+        mark("stt-failed");
+        broken = true;
+        brokenAt = Date.now();
+        lostMidListen = true;
+        listener?.onLost();
+        ws.close(1000);
+      } else if (message.type === "final") {
         mark("final", message.text.length);
         if (listener) listener.onFinal(message.text);
         else if (!NOISE.test(message.text)) heard.push(message.text);
@@ -302,7 +312,13 @@ async function open(): Promise<WebSocket> {
         turns.clear();
         if (gate === "speak") speechFailed = true;
         speechDone?.(false);
-        listener?.onFinal("");
+        if (listener && ev.code !== 1000) {
+          // Closed under a live listen: the next utterance goes through REST /api/stt for a minute, then duplex retries.
+          broken = true;
+          brokenAt = Date.now();
+          lostMidListen = true;
+        }
+        listener?.onLost();
       }
     };
     socket = ws;
@@ -334,6 +350,7 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
   try { await open(); } catch { return classic.listenOnce(opts); }
   if (opts.signal?.aborted) throw new Error("no-speech");
   barged = false;
+  lostMidListen = false;
   gate = "listen";
   opts.onState?.("listening");
   mark("listen-start");
@@ -354,7 +371,7 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
       gate = "idle";
       const text = [...parts, latest].join(" ").trim();
       mark("transcript", text.length);
-      if (error || !text) reject(error ?? new Error(socket ? "no-speech" : "network"));
+      if (error || !text) reject(error ?? new Error(lostMidListen ? "stt-retry" : socket ? "no-speech" : "network"));
       else if (isGarbledTranscript(text)) {
         diag("stt:garbled", { source: "duplex", len: text.length });
         reject(new Error("no-speech"));
@@ -368,6 +385,7 @@ export async function listenOnce(opts: ListenOptions = {}): Promise<string> {
     }
     opts.signal?.addEventListener("abort", abort, { once: true });
     listener = {
+      onLost: () => { latest = ""; finish(); }, // what she already finished saying still counts; an empty turn becomes "stt-retry"
       onPartial: (text) => { latest = text; opts.onPartial?.([...parts, text].join(" ").trim()); },
       onVad: (now) => { speaking = now; if (now) clearTimeout(merge); },
       onFinal: (text) => {

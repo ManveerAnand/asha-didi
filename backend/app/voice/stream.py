@@ -3,7 +3,10 @@
 Client -> server: binary 16 kHz PCM16 mono frames; JSON {"type": "turn"|"speak"|"interrupt", ...}.
 Server -> client: JSON partial/final/vad/turn/speech_end/error events; binary audio frames tagged by
 their first byte (1 = whole cached file, 2 = raw PCM16 at 16 kHz from streaming TTS).
-Keys never leave the server. Any failure closes the socket and the client falls back to /api/stt.
+Keys never leave the server. If Sarvam's live STT dies or hears only noise, the server recovers on its own:
+reconnect and replay the unfinished audio, else the batch chain (Sarvam REST, then Gemini STT), else a
+{"type": "stt_failed"} event so the phone asks her to repeat. Anything else closes the socket and the client
+falls back to /api/stt.
 """
 import asyncio
 import base64
@@ -17,14 +20,15 @@ import threading
 import wave
 
 import websockets
-from fastapi import HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
+from starlette.datastructures import Headers
 
 from app import security
 from app.brain.routes import ConverseInput, converse
 
 from . import cache, sarvam
-from .routes import router
+from .routes import router, speech_to_text
 
 try:  # per-visitor demo workspaces; HTTP middleware sets them, but WebSockets bypass it
     from app import workspace as demo
@@ -47,6 +51,9 @@ SENTENCES = re.compile(r"[^।?!.]+[।?!.]*")
 DEFAULT_MAX_PER_IP = 2
 DEFAULT_MAX_TOTAL = 10
 DEFAULT_MAX_LIFETIME_SECONDS = 600.0
+DEFAULT_MAX_UTTERANCE_SECONDS = 8.0  # measured: Sarvam's VAD gives no final until ~18 s of nonstop sound
+BUFFER_BYTES = 20 * 32000  # the unfinished utterance kept for replay: 20 s of 16 kHz PCM16
+QUOTA_MARKERS = ("insufficient_quota", "no credits", "out of credits")
 
 _ws_lock = threading.Lock()
 _ws_by_ip: dict[str, int] = {}
@@ -118,6 +125,21 @@ def wav_bytes(pcm):
     return buffer.getvalue()
 
 
+class SttDied(Exception):
+    """Sarvam's live STT sent a fatal error that is not a quota problem."""
+
+
+async def batch_transcribe(pcm):
+    """The /api/stt chain on buffered audio: Sarvam REST, then Gemini STT. None means every provider failed."""
+    for engine in ("auto", "gemini"):
+        clip = UploadFile(io.BytesIO(wav_bytes(pcm)), filename="duplex.wav", headers=Headers({"content-type": "audio/wav"}))
+        try:
+            return (await asyncio.wait_for(speech_to_text(clip, engine), 20))["transcript"]
+        except (HTTPException, asyncio.TimeoutError):
+            continue
+    return None
+
+
 class Session:
     def __init__(self, client, key):
         self.client = client
@@ -127,6 +149,11 @@ class Session:
         self.tts = None
         self.send_lock = asyncio.Lock()
         self.stt_seconds = 0.0
+        self.stt = None
+        self.pcm = bytearray()  # audio sent since the last final, so a dead Sarvam stream loses nothing
+        self.speech_since = None  # loop time of Sarvam's vad.speech_start, until a final or speech_end
+        self.cut = False  # the noise cap closed the Sarvam socket on purpose
+        self.background = set()
 
     async def send(self, message):
         async with self.send_lock:
@@ -228,22 +255,81 @@ class Session:
         if not message.get("silent"):  # silent replies: the phone shows the slips and asks only for a danger line
             await self.start_speaking(result["reply"]["speech"], turn_id)
 
-    async def upstream(self, stt):
+    async def read(self, stt):
         async for raw in stt:
             message = json.loads(raw)
             event = message.get("event")
             if event == "transcript.partial":
                 await self.send({"type": "partial", "text": message["text"]})
             elif event == "transcript.final":
+                self.pcm.clear()  # shortcut: also drops audio sent since the final, at most ~1 s; fine for a recovery buffer
+                self.speech_since = None
                 text = message.get("text") or ""
                 if not sarvam.is_garbled_transcript(text):
                     await self.send({"type": "final", "text": text})
             elif event in ("vad.speech_start", "vad.speech_end"):
-                await self.send({"type": "vad", "speaking": event == "vad.speech_start"})
+                started = event == "vad.speech_start"
+                self.speech_since = asyncio.get_running_loop().time() if started else None
+                await self.send({"type": "vad", "speaking": started})
             elif event == "error" and message.get("is_fatal"):
-                raise ConnectionError(message.get("code"))
+                code, detail = str(message.get("code"))[:200], str(message.get("message"))[:200]
+                logger.warning("duplex Sarvam STT fatal error: code=%s message=%s", code, detail)
+                if any(marker in f"{code} {detail}".lower() for marker in QUOTA_MARKERS):
+                    raise ConnectionError(f"{code} {detail}")  # the quota path in voice_stream handles it
+                raise SttDied(code)
 
-    async def downstream(self, stt):
+    async def upstream(self, stt):
+        """Reads Sarvam events; when the stream dies or is cut for noise, recovers instead of going silent."""
+        while True:
+            error = None
+            try:
+                await self.read(self.stt)
+            except (SttDied, websockets.ConnectionClosed) as exc:
+                error = exc
+            if not (self.cut or self.pcm or isinstance(error, SttDied)):
+                if error:  # idle: Sarvam's 60 s no-audio close. The phone reconnects on its next listen.
+                    raise error
+                return
+            await self.recover(error)
+
+    async def attach_stt(self):
+        """Opens a fresh Sarvam socket and replays the unfinished utterance into it."""
+        stt = await websockets.connect(STT_URL.format(silence=SILENCE_MS), additional_headers=self.headers, open_timeout=5)
+        try:
+            sent = 0
+            while sent < len(self.pcm):  # frames arriving meanwhile are buffered too, so catch up before going live
+                chunk = bytes(self.pcm[sent:sent + MAX_FRAME])
+                sent += len(chunk)
+                await stt.send(json.dumps({"event": "audio_input", "audio": base64.b64encode(chunk).decode()}))
+        except BaseException:
+            with contextlib.suppress(Exception):
+                await stt.close()
+            raise
+        self.stt = stt
+
+    async def recover(self, error):
+        """Reconnect once and replay; else transcribe the buffer in batch; else tell the phone to ask her again."""
+        cut, self.cut = self.cut, False
+        why = "noise cap" if cut else f"{type(error).__name__}: {error}"[:200] if error else "closed"
+        logger.warning("duplex STT lost (%s); %d bytes buffered", why, len(self.pcm))
+        old, self.stt, self.speech_since = self.stt, None, None  # audio keeps buffering while self.stt is None
+        with contextlib.suppress(Exception):
+            await old.close()
+        if not cut:
+            try:
+                return await self.attach_stt()
+            except Exception as exc:
+                logger.warning("duplex STT reconnect failed: %s", type(exc).__name__)
+        pcm, self.pcm = bytes(self.pcm), bytearray()
+        text = await batch_transcribe(pcm) if len(pcm) >= 3200 else None
+        await self.send({"type": "vad", "speaking": False})
+        await self.send({"type": "final", "text": text or ""} if text is not None else {"type": "stt_failed"})
+        if cut:
+            await self.attach_stt()  # a failure here closes the phone socket; the phone then uses /api/stt
+        else:
+            raise ConnectionError("stt lost")
+
+    async def downstream(self):
         turns = set()
         while True:
             message = await self.client.receive()
@@ -256,7 +342,18 @@ class Session:
                 frame_seconds = len(frame) / 32000.0
                 self.stt_seconds += frame_seconds
                 sarvam.record_stt_usage(self.key, frame_seconds, calls=0, log=False)
-                await stt.send(json.dumps({"event": "audio_input", "audio": base64.b64encode(frame).decode()}))
+                self.pcm += frame
+                del self.pcm[:max(0, len(self.pcm) - BUFFER_BYTES)]
+                if self.stt is not None:  # a dead socket is upstream's to notice; the audio stays buffered
+                    with contextlib.suppress(Exception):
+                        await self.stt.send(json.dumps({"event": "audio_input", "audio": base64.b64encode(frame).decode()}))
+                limit = _float_env("DUPLEX_MAX_UTTERANCE_SECONDS", DEFAULT_MAX_UTTERANCE_SECONDS)
+                if self.speech_since is not None and asyncio.get_running_loop().time() - self.speech_since > limit:
+                    # Nonstop sound: Sarvam would wait ~18 s for a final. Close it and upstream transcribes the buffer.
+                    self.cut, self.speech_since = True, None
+                    closing = asyncio.ensure_future(self.stt.close())
+                    self.background.add(closing)
+                    closing.add_done_callback(self.background.discard)
                 continue
             data = json.loads(message.get("text") or "{}")
             kind = data.get("type")
@@ -290,24 +387,24 @@ async def voice_stream(client: WebSocket):
                 return
             session = Session(client, key)
             try:
-                async with websockets.connect(STT_URL.format(silence=SILENCE_MS), additional_headers=session.headers,
-                                              open_timeout=5) as stt:
-                    await session.tts_socket()  # pre-opened so the first reply skips the ~0.4 s handshake
-                    await session.send({"type": "ready"})
-                    reader = asyncio.create_task(session.upstream(stt))
-                    writer = asyncio.create_task(session.downstream(stt))
-                    done, pending = await asyncio.wait(
-                        {reader, writer},
-                        timeout=max_lifetime,
-                        return_when=asyncio.FIRST_COMPLETED,
-                    )
-                    for task in pending:
-                        task.cancel()
-                    for task in done:
-                        task.result()
-                    if not done:
-                        with contextlib.suppress(Exception):
-                            await client.close(1000, "session lifetime reached")
+                session.stt = stt = await websockets.connect(
+                    STT_URL.format(silence=SILENCE_MS), additional_headers=session.headers, open_timeout=5)
+                await session.tts_socket()  # pre-opened so the first reply skips the ~0.4 s handshake
+                await session.send({"type": "ready"})
+                reader = asyncio.create_task(session.upstream(stt))
+                writer = asyncio.create_task(session.downstream())
+                done, pending = await asyncio.wait(
+                    {reader, writer},
+                    timeout=max_lifetime,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                for task in pending:
+                    task.cancel()
+                for task in done:
+                    task.result()
+                if not done:
+                    with contextlib.suppress(Exception):
+                        await client.close(1000, "session lifetime reached")
                 return
             except (WebSocketDisconnect, asyncio.CancelledError):
                 return
@@ -318,7 +415,7 @@ async def voice_stream(client: WebSocket):
                     (status_code is not None and sarvam.is_quota_response(status_code, body))
                     or (
                         status_code != 429
-                        and any(marker in body.lower() for marker in ("insufficient_quota", "no credits", "out of credits"))
+                        and any(marker in body.lower() for marker in QUOTA_MARKERS)
                     )
                 )
                 if confirmed_quota:
@@ -333,6 +430,9 @@ async def voice_stream(client: WebSocket):
                     await client.close(1011, "voice stream unavailable")
                 return
             finally:
+                if session.stt is not None:  # a recovered socket is not the one `async with` closes
+                    with contextlib.suppress(Exception):
+                        await session.stt.close()
                 if session.stt_seconds > 0:
                     sarvam.record_stt_usage(session.key, 0.0, calls=1, log=True)
                 await session.interrupt()
